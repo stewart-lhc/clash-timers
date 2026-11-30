@@ -78,6 +78,7 @@ import com.kuswa.clashtimer.ui.SwitchRow
 import com.kuswa.clashtimer.ui.UnknownItemsSection
 import com.kuswa.clashtimer.ui.theme.ClashTimerTheme
 import com.kuswa.clashtimer.widget.WidgetAlarm
+import com.kuswa.clashtimer.widget.WidgetConfigActivity
 import com.kuswa.clashtimer.widget.WidgetIcons
 import com.kuswa.clashtimer.widget.WidgetRenderer
 import com.kuswa.clashtimer.widget.WidgetUpdater
@@ -133,6 +134,7 @@ private fun SyncScreen(modifier: Modifier = Modifier, onLanguageChanged: () -> U
     val settings by repo.settings.collectAsState(AppSettings())
     val storedSettings by repo.settings.collectAsState<AppSettings, AppSettings?>(null)
     val log by repo.syncLog.collectAsState(SyncLog())
+    val widgetConfigs by repo.widgetConfigs.collectAsState(com.kuswa.clashtimer.core.WidgetConfigs())
 
     if (storedSettings?.needsPlayerName == true) {
         val answer = { name: String ->
@@ -257,14 +259,27 @@ private fun SyncScreen(modifier: Modifier = Modifier, onLanguageChanged: () -> U
         }
         if (accounts.byTag.size > 1) {
             Text(
-                stringResource(R.string.saved_villages_header) + "\n" + accounts.all.joinToString("\n") { (tag, s) ->
-                    val e = s.export
-                    "${if (tag == accounts.current) "> " else "  "}$tag" +
-                        (e?.townHallLevel?.let { if (strings.isChinese) " ${it}本" else " TH$it" } ?: "") +
-                        (e?.let { " · ${context.getString(R.string.synced_label, fmt(it.timestamp, strings.isChinese))}" } ?: "")
-                },
-                style = MaterialTheme.typography.bodySmall,
+                if (strings.isChinese) "已保存的村庄（点击切换当前显示）：" else "Saved villages (tap to switch active village):",
+                fontWeight = FontWeight.Bold,
             )
+            accounts.all.forEach { (tag, s) ->
+                val e = s.export
+                val display = accounts.displayNameFor(tag, tag)
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            repo.updateAccounts { it.copy(current = tag) to Unit }
+                            SyncRunner.refreshWidgets(context, "app")
+                        }
+                    },
+                    enabled = tag != accounts.current,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val activePrefix = if (tag == accounts.current) (if (strings.isChinese) "当前: " else "Active: ") else ""
+                    val thSuffix = e?.townHallLevel?.let { if (strings.isChinese) " · ${it}本" else " · TH$it" } ?: ""
+                    Text("$activePrefix$display ($tag)$thSuffix")
+                }
+            }
         }
 
         HorizontalDivider()
@@ -298,6 +313,15 @@ private fun SyncScreen(modifier: Modifier = Modifier, onLanguageChanged: () -> U
             },
         )
         if (widgetSizes.isNotEmpty()) Text(widgetSizes, style = MaterialTheme.typography.bodySmall)
+        WidgetUpdater.widgetIds(context).forEach { wid ->
+            val cfg = widgetConfigs.configFor(wid)
+            OutlinedButton(
+                onClick = { context.startActivity(WidgetConfigActivity.intent(context, wid)) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Configure Widget #$wid (${cfg.accountTag ?: "Auto"} · ${cfg.themeStyle.name} · ${cfg.listMode.name})")
+            }
+        }
         Text(
             stringResource(
                 R.string.diag_icons_times,

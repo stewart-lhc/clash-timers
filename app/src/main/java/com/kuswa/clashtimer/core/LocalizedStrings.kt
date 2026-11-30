@@ -119,6 +119,8 @@ object EnglishCoreStrings : CoreStrings {
             job.category == JobCategory.LAB && job.isGoblin -> "Goblin Researcher done: $title"
             job.category == JobCategory.LAB -> "Lab free"
             job.category == JobCategory.PET -> "Pet house free"
+            job.category == JobCategory.BB_LAB -> "Star Lab free"
+            job.category == JobCategory.BB_BUILDER -> "Builder Base free: $title"
             job.isGoblin -> "Goblin Builder done: $title"
             else -> "Builder free: $title"
         }
@@ -175,6 +177,7 @@ object EnglishCoreStrings : CoreStrings {
         BoostType.RESEARCH_POTION -> "Research potion"
         BoostType.PET_POTION -> "Pet potion"
         BoostType.STUDY_SOUP -> "Study Soup"
+        BoostType.CLOCK_TOWER -> "Clock Tower"
     }
 
     override fun actionBoostAdd(type: BoostType, ignored: Boolean): String =
@@ -268,6 +271,8 @@ object ChineseCoreStrings : CoreStrings {
             job.category == JobCategory.LAB && job.isGoblin -> "哥布林研究员完工：$title"
             job.category == JobCategory.LAB -> "实验室研究完成"
             job.category == JobCategory.PET -> "战宠小屋升级完成"
+            job.category == JobCategory.BB_LAB -> "星空实验室研究完成"
+            job.category == JobCategory.BB_BUILDER -> "夜世界建筑大师空闲：$title"
             job.isGoblin -> "哥布林建筑工完工：$title"
             else -> "建筑工人空闲：$title"
         }
@@ -323,6 +328,7 @@ object ChineseCoreStrings : CoreStrings {
         BoostType.RESEARCH_POTION -> "研究药水"
         BoostType.PET_POTION -> "战宠药水"
         BoostType.STUDY_SOUP -> "研究浓汤"
+        BoostType.CLOCK_TOWER -> "时光钟塔"
     }
 
     override fun actionBoostAdd(type: BoostType, ignored: Boolean): String =

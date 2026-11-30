@@ -101,6 +101,23 @@
                     android:ellipsize="end"
                     android:text="BUILDERS" />
 
+                <TextView
+                    android:id="@+id/idle_badge"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/pill_off"
+                    android:paddingStart="6dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="2dp"
+                    android:text="1 FREE"
+                    android:textColor="#FFD24A"
+                    android:textSize="9dp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
                 <!-- bite: tap targets are fixed at 40 x 40 dp or more (plan 1.1 §3.4); the visible pill is
                      the inset background, so the "−" appearing never shrinks the "add" area. -->
                 <LinearLayout

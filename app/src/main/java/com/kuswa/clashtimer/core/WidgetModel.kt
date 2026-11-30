@@ -68,6 +68,7 @@ data class WidgetModel(
     val bbLabRow: WidgetRow = WidgetModelBuilder.idleRow("Star Laboratory", WidgetModelBuilder.STAR_LABORATORY),
 ) {
     val buildersLabel: String get() = strings.buildersLabel(buildersBusy, buildersTotal)
+    val idleBuildersCount: Int get() = (buildersTotal - buildersBusy).coerceAtLeast(0)
     val bbBuildersLabel: String get() = if (strings.isChinese) "夜世界工人 $bbBuildersBusy/$bbBuildersTotal" else "BB BUILDERS $bbBuildersBusy/$bbBuildersTotal"
     val title: String
         get() = when {
@@ -82,6 +83,12 @@ data class WidgetModel(
             VillageScope.BUILDER_BASE -> bbBuilderRows + bbLabRow
             VillageScope.MIXED -> builderRows + labRows + petRow + bbBuilderRows + bbLabRow
         }
+    /** Soonest up to 3 running upgrades (used by Compact Top 3 widget theme). */
+    val top3Rows: List<WidgetRow>
+        get() = allRows.filter { it.kind == RowKind.RUNNING }
+            .sortedBy { it.finishAt ?: Long.MAX_VALUE }
+            .take(3)
+            .ifEmpty { listOf(summaryRows.first) }
 
     /**
      * The one-line-per-section layout for very small widgets: the next builder job to finish (or, if

@@ -35,8 +35,14 @@ import com.kuswa.clashtimer.core.WidgetRow
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.LayoutMode
+<<<<<<< HEAD
 import com.kuswa.clashtimer.core.VillageScope
+=======
+import com.kuswa.clashtimer.core.WidgetConfig
+>>>>>>> feat/multi-widget-binding
 import com.kuswa.clashtimer.core.WidgetLayout
+import com.kuswa.clashtimer.core.WidgetListMode
+import com.kuswa.clashtimer.core.WidgetThemeStyle
 import com.kuswa.clashtimer.sync.SyncActivity
 import java.io.File
 import kotlin.math.roundToInt
@@ -53,8 +59,21 @@ class WidgetRenderer(private val context: Context) {
         liveCountdown: Boolean,
         options: Bundle?,
         style: CountdownStyle = CountdownStyle.TIME_LEFT,
+        config: WidgetConfig = WidgetConfig(0),
     ): RemoteViews {
+        val wid = config.widgetId
+        val panelBg = when (config.themeStyle) {
+            WidgetThemeStyle.DARK_SLATE -> R.drawable.widget_panel_dark
+            WidgetThemeStyle.COMPACT_TOP3 -> R.drawable.widget_panel_compact
+            WidgetThemeStyle.CLASSIC_WOOD -> R.drawable.widget_panel
+        }
+
+        if (config.listMode == WidgetListMode.SCROLLABLE) {
+            return renderScrollable(model, panelBg, config)
+        }
+
         val rv = RemoteViews(pkg, R.layout.widget_root)
+        rv.setInt(R.id.panel, "setBackgroundResource", panelBg)
         val sync = syncIntent()
         rv.setOnClickPendingIntent(R.id.header, sync)
         rv.setOnClickPendingIntent(R.id.sync_button, sync)
@@ -75,35 +94,41 @@ class WidgetRenderer(private val context: Context) {
         rv.setTextViewText(R.id.builders_label, buildersLabel(model))
         rv.setTextViewText(R.id.lab_label, model.strings.labSection)
         rv.setTextViewText(R.id.pets_label, model.strings.petsSection)
+        val idleCount = model.idleBuildersCount
+        rv.setViewVisibility(R.id.idle_badge, if (idleCount > 0) View.VISIBLE else View.GONE)
+        if (idleCount > 0) {
+            rv.setTextViewText(R.id.idle_badge, if (model.strings.isChinese) "$idleCount 空闲" else "$idleCount FREE")
+        }
         pill(rv, PillIds(R.id.pill_bite, R.id.pill_bite_add, R.id.pill_bite_undo, R.id.pill_bite_icon, R.id.pill_bite_text),
-            model.bite, "builder_bite", R.drawable.ic_builder_bite)
+            model.bite, "builder_bite", R.drawable.ic_builder_bite, wid)
         pill(rv, PillIds(R.id.pill_bpot, R.id.pill_bpot_add, R.id.pill_bpot_undo, R.id.pill_bpot_icon, R.id.pill_bpot_text),
-            model.builderPotion, "builder_potion", R.drawable.ic_builder_potion)
+            model.builderPotion, "builder_potion", R.drawable.ic_builder_potion, wid)
         pill(rv, PillIds(R.id.pill_rpot, R.id.pill_rpot_add, R.id.pill_rpot_undo, R.id.pill_rpot_icon, R.id.pill_rpot_text),
-            model.researchPotion, "research_potion", R.drawable.ic_research_potion)
+            model.researchPotion, "research_potion", R.drawable.ic_research_potion, wid)
         pill(rv, PillIds(R.id.pill_ppot, R.id.pill_ppot_add, R.id.pill_ppot_undo, R.id.pill_ppot_icon, R.id.pill_ppot_text),
-            model.petPotion, "pet_potion", R.drawable.ic_pet_potion)
+            model.petPotion, "pet_potion", R.drawable.ic_pet_potion, wid)
         // One Study Soup button, next to the research potion; its window speeds up the lab and the pets.
         pill(rv, PillIds(R.id.pill_lsoup, R.id.pill_lsoup_add, R.id.pill_lsoup_undo, R.id.pill_lsoup_icon, R.id.pill_lsoup_text),
-            model.studySoup, "study_soup", R.drawable.ic_study_soup)
+            model.studySoup, "study_soup", R.drawable.ic_study_soup, wid)
 
         val mode = layoutMode(options, model.allRows.size)
-        val compact = mode != LayoutMode.NORMAL
+        val compact = mode != LayoutMode.NORMAL || config.themeStyle == WidgetThemeStyle.COMPACT_TOP3
         val nowMs = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtime()
         fun fill(@IdRes container: Int, rows: List<WidgetRow>) {
             rv.removeAllViews(container)
-            rows.take(MAX_BUILDER_ROWS).forEach { rv.addView(container, row(it, compact, liveCountdown, style, nowMs, elapsed)) }
+            rows.take(MAX_BUILDER_ROWS).forEach {
+                rv.addView(container, renderRow(it, compact, liveCountdown, style, nowMs, elapsed, widgetId = wid))
+            }
         }
-        // Very small widget (issue #1): one line per section, the next finish only; no section lines,
-        // no footer, nothing to scroll.
+        val compactTop3 = config.themeStyle == WidgetThemeStyle.COMPACT_TOP3
         val summary = mode == LayoutMode.SUMMARY
-        val showHome = !summary && model.villageScope != VillageScope.BUILDER_BASE
-        val showBb = !summary && model.villageScope != VillageScope.HOME
+        val showHome = !summary && !compactTop3 && model.villageScope != VillageScope.BUILDER_BASE
+        val showBb = !summary && !compactTop3 && model.villageScope != VillageScope.HOME
         val homeVis = if (showHome) View.VISIBLE else View.GONE
         val bbVis = if (showBb) View.VISIBLE else View.GONE
-        rv.setViewVisibility(R.id.line_builders, homeVis)
-        rv.setViewVisibility(R.id.rows_builders, if (summary || showHome) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.line_builders, if (summary) View.GONE else if (compactTop3) View.VISIBLE else homeVis)
+        rv.setViewVisibility(R.id.rows_builders, if (summary || compactTop3 || showHome) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.line_lab, homeVis)
         rv.setViewVisibility(R.id.rows_lab, if (summary || showHome) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.line_pets, homeVis)
@@ -113,7 +138,12 @@ class WidgetRenderer(private val context: Context) {
         rv.setViewVisibility(R.id.line_bb_lab, bbVis)
         rv.setViewVisibility(R.id.rows_bb_lab, bbVis)
         rv.setViewVisibility(R.id.footer, if (summary) View.GONE else View.VISIBLE)
-        if (summary) {
+        if (compactTop3) {
+            val topTitle = if (model.strings.isChinese) "即将完成 Top3 · ${model.buildersBusy}/${model.buildersTotal}"
+                else "SOONEST 3 · ${model.buildersBusy}/${model.buildersTotal}"
+            rv.setTextViewText(R.id.builders_label, topTitle)
+            fill(R.id.rows_builders, model.top3Rows)
+        } else if (summary) {
             val (b, l, p) = model.summaryRows
             fill(R.id.rows_builders, listOf(b))
             fill(R.id.rows_lab, listOf(l))
@@ -126,12 +156,14 @@ class WidgetRenderer(private val context: Context) {
             }
             if (showBb) {
                 rv.setTextViewText(R.id.bb_builders_label, model.bbBuildersLabel)
+                rv.setTextViewText(R.id.bb_lab_label, if (model.strings.isChinese) "星空实验室" else "STAR LAB")
                 pill(
                     rv,
                     PillIds(R.id.pill_ct, R.id.pill_ct_add, R.id.pill_ct_undo, R.id.pill_ct_icon, R.id.pill_ct_text),
                     model.clockTower,
                     "clock_tower",
                     R.drawable.ic_clock_tower,
+                    wid,
                 )
                 fill(R.id.rows_bb_builders, model.bbBuilderRows)
                 fill(R.id.rows_bb_lab, listOf(model.bbLabRow))
@@ -139,6 +171,37 @@ class WidgetRenderer(private val context: Context) {
         }
 
         footer(rv, model.footerLeft, model, nowMs / 1000)
+        rv.setTextViewText(R.id.foot_right, model.footerRight)
+        return rv
+    }
+
+    private fun renderScrollable(model: WidgetModel, @DrawableRes panelBg: Int, config: WidgetConfig): RemoteViews {
+        val rv = RemoteViews(pkg, R.layout.widget_root_scrollable)
+        rv.setInt(R.id.panel, "setBackgroundResource", panelBg)
+        val sync = syncIntent()
+        rv.setOnClickPendingIntent(R.id.header, sync)
+        rv.setOnClickPendingIntent(R.id.sync_button, sync)
+        rv.setTextViewText(R.id.who, title(model))
+
+        val idleCount = model.idleBuildersCount
+        rv.setViewVisibility(R.id.idle_badge, if (model.hasData && idleCount > 0) View.VISIBLE else View.GONE)
+        if (model.hasData && idleCount > 0) {
+            rv.setTextViewText(R.id.idle_badge, if (model.strings.isChinese) "$idleCount 空闲" else "$idleCount FREE")
+        }
+
+        if (!model.hasData) {
+            rv.setViewVisibility(R.id.widget_list, View.GONE)
+            rv.setViewVisibility(R.id.empty, View.VISIBLE)
+            rv.setOnClickPendingIntent(R.id.empty, sync)
+            rv.setTextViewText(R.id.empty_text, if (model.syncFailed) model.strings.syncFailed else model.strings.noData)
+            return rv
+        }
+        rv.setViewVisibility(R.id.empty, View.GONE)
+        rv.setViewVisibility(R.id.widget_list, View.VISIBLE)
+        @Suppress("DEPRECATION")
+        rv.setRemoteAdapter(R.id.widget_list, ClashWidgetListService.serviceIntent(context, config.widgetId))
+        rv.setPendingIntentTemplate(R.id.widget_list, tapTemplateIntent(config.widgetId))
+        rv.setTextViewText(R.id.foot_line1, model.footerLeft.firstOrNull()?.text ?: "")
         rv.setTextViewText(R.id.foot_right, model.footerRight)
         return rv
     }
@@ -173,13 +236,15 @@ class WidgetRenderer(private val context: Context) {
         }
     }
 
-    private fun row(
+    fun renderRow(
         model: WidgetRow,
         compact: Boolean,
         live: Boolean,
         style: CountdownStyle,
         nowMs: Long,
         elapsed: Long,
+        widgetId: Int = 0,
+        useFillInIntent: Boolean = false,
     ): RemoteViews {
         // The model already marks a row done Finish.GRACE_SEC early. This also covers a model built a
         // moment before this render, so a chronometer is never started at or past its finish.
@@ -261,7 +326,11 @@ class WidgetRenderer(private val context: Context) {
         }
 
         if (row.button != RowButton.NONE && row.jobKey != null) {
-            v.setOnClickPendingIntent(R.id.row_btn, tapIntent(WidgetActions.HELPER, row.jobKey))
+            if (useFillInIntent) {
+                v.setOnClickFillInIntent(R.id.row_btn, tapFillInIntent(WidgetActions.HELPER, row.jobKey, widgetId))
+            } else {
+                v.setOnClickPendingIntent(R.id.row_btn, tapIntent(WidgetActions.HELPER, row.jobKey, widgetId))
+            }
         }
         v.setViewVisibility(
             R.id.row_recurrent,
@@ -306,29 +375,46 @@ class WidgetRenderer(private val context: Context) {
         @param:IdRes val icon: Int, @param:IdRes val text: Int,
     )
 
-    private fun pill(rv: RemoteViews, ids: PillIds, pill: BoostPill, asset: String, @DrawableRes fallback: Int) {
+    private fun pill(rv: RemoteViews, ids: PillIds, pill: BoostPill, asset: String, @DrawableRes fallback: Int, widgetId: Int = 0) {
         val bmp = icons.bitmap(asset, (14 * density).roundToInt())
         if (bmp != null) rv.setImageViewBitmap(ids.icon, bmp) else rv.setImageViewResource(ids.icon, fallback)
         rv.setTextViewText(ids.text, pill.text)
         rv.setTextColor(ids.text, if (pill.active) COLOR_GOLD else COLOR_WHITE)
         rv.setInt(ids.box, "setBackgroundResource", if (pill.active || pill.canUndo) R.drawable.pill_on else R.drawable.pill_off)
-        rv.setOnClickPendingIntent(ids.add, tapIntent(WidgetActions.ADD_BOOST, pill.type.name))
+        rv.setOnClickPendingIntent(ids.add, tapIntent(WidgetActions.ADD_BOOST, pill.type.name, widgetId))
         rv.setViewVisibility(ids.undo, if (pill.canUndo) View.VISIBLE else View.GONE)
-        if (pill.canUndo) rv.setOnClickPendingIntent(ids.undo, tapIntent(WidgetActions.UNDO_BOOST, pill.type.name))
+        if (pill.canUndo) rv.setOnClickPendingIntent(ids.undo, tapIntent(WidgetActions.UNDO_BOOST, pill.type.name, widgetId))
+    }
+
+    private fun tapUri(action: String, arg: String, widgetId: Int): Uri =
+        Uri.Builder().scheme("clashtimer").authority("tap").appendPath(action).appendPath(arg)
+            .apply { if (widgetId != 0) appendQueryParameter("wid", widgetId.toString()) }
+            .build()
+
+    private fun tapFillInIntent(action: String, arg: String, widgetId: Int): Intent =
+        Intent().setData(tapUri(action, arg, widgetId))
+
+    private fun tapTemplateIntent(widgetId: Int): PendingIntent {
+        val intent = Intent(context, ClashWidgetReceiver::class.java).setAction(ClashWidgetReceiver.ACTION_TAP)
+        val mutability = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        return PendingIntent.getBroadcast(
+            context, TapCodes.requestCode("list", "template", widgetId), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or mutability,
+        )
     }
 
     /**
      * Broadcast to [ClashWidgetReceiver] for a button tap, handled in the background (no activity, no popup).
-     * Every button gets its own PendingIntent: a distinct URI (action + argument) and a distinct request
-     * code, so no two buttons or rows can ever share or overwrite each other's intent (plan 1.1 §3.4).
+     * Every button gets its own PendingIntent: a distinct URI (widget + action + argument) and a distinct request
+     * code, so no two buttons or rows can ever share or overwrite each other's intent.
      */
-    private fun tapIntent(action: String, arg: String): PendingIntent {
-        val uri = Uri.Builder().scheme("clashtimer").authority("tap").appendPath(action).appendPath(arg).build()
+    private fun tapIntent(action: String, arg: String, widgetId: Int = 0): PendingIntent {
+        val uri = tapUri(action, arg, widgetId)
         val intent = Intent(context, ClashWidgetReceiver::class.java)
             .setAction(ClashWidgetReceiver.ACTION_TAP)
             .setData(uri)
         return PendingIntent.getBroadcast(
-            context, TapCodes.requestCode(action, arg), intent,
+            context, TapCodes.requestCode(action, arg, widgetId), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }

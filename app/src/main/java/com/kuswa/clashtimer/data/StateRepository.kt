@@ -14,6 +14,7 @@ import com.kuswa.clashtimer.core.SyncLog
 import com.kuswa.clashtimer.core.SyncLogEntry
 import com.kuswa.clashtimer.core.UpgradeTimes
 import com.kuswa.clashtimer.core.UserItems
+import com.kuswa.clashtimer.core.WidgetConfigs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -92,6 +93,14 @@ class StateRepository(context: Context) {
         store.edit { prefs -> prefs[USER_ITEMS] = transform(UserItems.decode(prefs[USER_ITEMS])).encode() }
     }
 
+    val widgetConfigs: Flow<WidgetConfigs> = store.data.map { WidgetConfigs.decode(it[WIDGET_CONFIGS]) }.distinctUntilChanged()
+
+    suspend fun currentWidgetConfigs(): WidgetConfigs = widgetConfigs.first()
+
+    suspend fun updateWidgetConfigs(transform: (WidgetConfigs) -> WidgetConfigs) {
+        store.edit { prefs -> prefs[WIDGET_CONFIGS] = transform(WidgetConfigs.decode(prefs[WIDGET_CONFIGS])).encode() }
+    }
+
     private companion object {
         /** 1.0.x single state; read once for the migration, then removed. */
         val STATE = stringPreferencesKey("state_json")
@@ -99,6 +108,7 @@ class StateRepository(context: Context) {
         val SETTINGS = stringPreferencesKey("settings_json")
         val SYNC_LOG = stringPreferencesKey("sync_log_json")
         val USER_ITEMS = stringPreferencesKey("user_items_json")
+        val WIDGET_CONFIGS = stringPreferencesKey("widget_configs_json")
     }
 }
 

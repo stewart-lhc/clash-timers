@@ -14,9 +14,20 @@ data class Accounts(
     val current: String? = null,
     /** State before any account exists (only "sync failed" can be in it). */
     val unsynced: AppState = AppState(),
+    /** Optional per-account custom display names keyed by village tag. */
+    val displayNames: Map<String, String> = emptyMap(),
 ) {
     /** What the widget shows. */
     val currentState: AppState get() = current?.let(byTag::get) ?: unsynced
+
+    fun displayNameFor(tag: String?, fallback: String): String =
+        tag?.let { displayNames[it]?.trim()?.takeIf(String::isNotEmpty) } ?: fallback
+
+    fun withDisplayName(tag: String, name: String): Accounts {
+        val cleaned = AppSettings.cleanName(name)
+        val next = if (cleaned.isEmpty()) displayNames - tag else displayNames + (tag to cleaned)
+        return copy(displayNames = next)
+    }
 
     /** Every stored account, the current one first. */
     val all: List<Pair<String, AppState>>
