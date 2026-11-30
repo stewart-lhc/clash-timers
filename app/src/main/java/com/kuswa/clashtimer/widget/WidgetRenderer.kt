@@ -20,6 +20,7 @@ import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
 import com.kuswa.clashtimer.R
+import com.kuswa.clashtimer.core.AllHelpers
 import com.kuswa.clashtimer.core.BoostPill
 import com.kuswa.clashtimer.core.WidgetActions
 import com.kuswa.clashtimer.core.Countdown
@@ -108,13 +109,13 @@ class WidgetRenderer(private val context: Context) {
             fill(R.id.rows_pet, listOf(model.petRow))
         }
 
-        footer(rv, model.footerLeft)
+        footer(rv, model.footerLeft, model, nowMs / 1000)
         rv.setTextViewText(R.id.foot_right, model.footerRight)
         return rv
     }
 
-    /** Up to two footer lines (one per helper), each with an optional drawn ✓. */
-    private fun footer(rv: RemoteViews, lines: List<FooterPart>) {
+    /** Up to two footer lines (one per helper), each with an optional drawn ✓, plus utility helpers strip. */
+    private fun footer(rv: RemoteViews, lines: List<FooterPart>, model: WidgetModel, now: Long) {
         fun line(@IdRes text: Int, @IdRes check: Int, part: FooterPart?) {
             rv.setTextViewText(text, part?.text ?: "")
             rv.setTextColor(text, when (part?.tone) {
@@ -127,6 +128,20 @@ class WidgetRenderer(private val context: Context) {
         line(R.id.foot_line1, R.id.foot_check1, lines.getOrNull(0))
         line(R.id.foot_line2, R.id.foot_check2, lines.getOrNull(1))
         rv.setViewVisibility(R.id.foot_row2, if (lines.size > 1) View.VISIBLE else View.GONE)
+
+        val utilSummary = if (!model.syncFailed) AllHelpers.compactUtilitySummary(model.allHelperStatuses, now) else null
+        if (utilSummary != null) {
+            val (text, hasReady) = utilSummary
+            rv.setViewVisibility(R.id.foot_ready_bar, View.VISIBLE)
+            rv.setTextViewText(R.id.foot_util_text, text)
+            rv.setTextColor(R.id.foot_util_text, if (hasReady) COLOR_IDLE else COLOR_SUB)
+            rv.setImageViewResource(
+                R.id.foot_util_icon,
+                if (hasReady) R.drawable.ic_helper_alchemist else R.drawable.ic_helper_prospector,
+            )
+        } else {
+            rv.setViewVisibility(R.id.foot_ready_bar, View.GONE)
+        }
     }
 
     private fun row(
@@ -201,6 +216,14 @@ class WidgetRenderer(private val context: Context) {
         if (row.button != RowButton.NONE && row.jobKey != null) {
             v.setOnClickPendingIntent(R.id.row_btn, tapIntent(WidgetActions.HELPER, row.jobKey))
         }
+        v.setViewVisibility(
+            R.id.row_recurrent,
+            if (row.helperRecurrent && (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT)) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            },
+        )
         when (row.button) {
             RowButton.NONE -> v.setViewVisibility(R.id.row_btn, View.INVISIBLE)
             RowButton.LINK -> Unit // green + is the layout default

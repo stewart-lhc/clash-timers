@@ -58,12 +58,18 @@ object AccountNotices {
      * With more than one account each title says which village (`· TH16`), and the notification keys
      * carry the tag so two accounts' identical upgrades don't replace each other's notification.
      */
-    fun check(accounts: Accounts, settings: AppSettings, names: NameMap, now: Long): Pair<Accounts, List<FinishNotice>> {
+    fun check(
+        accounts: Accounts,
+        settings: AppSettings,
+        names: NameMap,
+        now: Long,
+        includeAllHelpers: Boolean = false,
+    ): Pair<Accounts, List<FinishNotice>> {
         var next = accounts
         val notices = mutableListOf<FinishNotice>()
         val several = accounts.byTag.size > 1
         for ((tag, state) in accounts.all) {
-            val r = FinishNotices.check(state, settings, names, now)
+            val r = FinishNotices.check(state, settings, names, now, includeAllHelpers)
             val fresh = r.notices.filter { it.jobKey !in state.notified }
             next = next.update(tag) { it.copy(notified = r.notified) }
             val th = state.export?.townHallLevel?.let { " · TH$it" } ?: " · $tag"
@@ -75,8 +81,12 @@ object AccountNotices {
     }
 
     /** Earliest wake-up over all accounts (finish or helper ready, + [Finish.GRACE_SEC]). */
-    fun alarmAt(accounts: Accounts, settings: AppSettings, now: Long): Long? =
-        accounts.byTag.values.mapNotNull { FinishNotices.alarmAt(it, settings, now) }.minOrNull()
+    fun alarmAt(
+        accounts: Accounts,
+        settings: AppSettings,
+        now: Long,
+        includeAllHelpers: Boolean = false,
+    ): Long? = accounts.byTag.values.mapNotNull { FinishNotices.alarmAt(it, settings, now, includeAllHelpers) }.minOrNull()
 }
 
 /** Sync for several accounts: the export's tag picks the account it goes into. */

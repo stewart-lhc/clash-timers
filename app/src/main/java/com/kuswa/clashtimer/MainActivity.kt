@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.appwidget.AppWidgetManager
 import com.kuswa.clashtimer.core.Accounts
+import com.kuswa.clashtimer.core.AllHelperStatus
+import com.kuswa.clashtimer.core.AllHelpers
 import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.LayoutMode
@@ -169,7 +171,25 @@ private fun SyncScreen(modifier: Modifier = Modifier) {
                 color = if (last?.ok == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
         }
-        state.export?.let { Text("Export copied at ${fmt(it.timestamp)} (village ${it.tag})") }
+        state.export?.let { export ->
+            Text("Export copied at ${fmt(export.timestamp)} (village ${export.tag})")
+            val allHelpers = remember(state, settings.boosts, now) { AllHelpers.of(state, settings.boosts, now) }
+            if (allHelpers.isNotEmpty()) {
+                HorizontalDivider()
+                Text("Helpers (${allHelpers.size}/4)", fontWeight = FontWeight.Bold)
+                allHelpers.forEach { h ->
+                    val statusText = when (h) {
+                        is AllHelperStatus.Working -> {
+                            val recur = if (h.isRecurrent) " · Recurrent" else ""
+                            "Working on ${names.title(h.job)}$recur"
+                        }
+                        is AllHelperStatus.Cooldown -> "Cooldown · ${com.kuswa.clashtimer.core.HelperStatuses.formatCooldown(h.readyAt - now)}"
+                        is AllHelperStatus.Ready -> "Ready"
+                    }
+                    Text("${h.kind.fullName} Lv.${h.level}: $statusText", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         if (accounts.byTag.size > 1) {
             // Per-account storage (1.1): the widget shows the most recently synced village.
             Text(

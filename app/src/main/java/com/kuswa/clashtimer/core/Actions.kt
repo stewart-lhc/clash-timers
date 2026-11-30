@@ -93,7 +93,13 @@ object FinishNotices {
      * Jobs finished at [now] that haven't been announced yet, and the new [AppState.notified] set
      * (only keys that are still finished, so a job that is "un-finished" by an undo can be announced again).
      */
-    fun check(state: AppState, settings: AppSettings, names: NameMap, now: Long): Result {
+    fun check(
+        state: AppState,
+        settings: AppSettings,
+        names: NameMap,
+        now: Long,
+        includeAllHelpers: Boolean = false,
+    ): Result {
         val export = state.export ?: return Result(emptyList(), emptySet())
         val engine = TimerEngine(settings.boosts)
         val finished = export.jobs
@@ -111,17 +117,45 @@ object FinishNotices {
         val readyNotices = ready
             .filter { readyKey(it) !in state.notified && it.readyAt > now - MAX_AGE_SEC }
             .map(::readyNotice)
-        return Result(notices + readyNotices, finished.map { it.first.key }.toSet() + ready.map(::readyKey))
+        val utilityReady = if (includeAllHelpers) {
+            AllHelpers.of(state, settings.boosts, now)
+                .filterIsInstance<AllHelperStatus.Ready>()
+                .filter { it.kind.isUtilityHelper && it.hasExplicitCooldown && it.readyAt > export.timestamp }
+        } else {
+            emptyList()
+        }
+        val utilityReadyNotices = utilityReady
+            .filter { AllHelpers.utilityReadyKey(it.kind, it.readyAt) !in state.notified && it.readyAt > now - MAX_AGE_SEC }
+            .map(AllHelpers::utilityReadyNotice)
+        return Result(
+            notices + readyNotices + utilityReadyNotices,
+            finished.map { it.first.key }.toSet() +
+                ready.map(::readyKey) +
+                utilityReady.map { AllHelpers.utilityReadyKey(it.kind, it.readyAt) },
+        )
     }
 
     /** Next finish time (epoch s) of a job that isn't [Finish.isDone] at [now], or a helper's cooldown end. */
-    fun nextFinish(state: AppState, settings: AppSettings, now: Long): Long? {
+    fun nextFinish(
+        state: AppState,
+        settings: AppSettings,
+        now: Long,
+        includeAllHelpers: Boolean = false,
+    ): Long? {
         val export = state.export ?: return null
         val engine = TimerEngine(settings.boosts)
         val jobs = export.jobs.map { engine.finishTime(it, export, state.links, state.boosts) }
             .filter { !Finish.isDone(it, now) }
         val helpers = HelperStatuses.of(state, settings.boosts, now).filterIsInstance<HelperStatus.Cooldown>().map { it.readyAt }
-        return (jobs + helpers).minOrNull()
+        val utilityHelpers = if (includeAllHelpers) {
+            AllHelpers.of(state, settings.boosts, now)
+                .filterIsInstance<AllHelperStatus.Cooldown>()
+                .filter { it.kind.isUtilityHelper }
+                .map { it.readyAt }
+        } else {
+            emptyList()
+        }
+        return (jobs + helpers + utilityHelpers).minOrNull()
     }
 
     fun readyKey(status: HelperStatus.Ready): String = "helper:${status.kind.name}:${status.readyAt}"
@@ -136,8 +170,12 @@ object FinishNotices {
      * Epoch s for the wakeup finish alarm: [Finish.GRACE_SEC] after the next finish, so the redraw it
      * triggers is certain to see the job as done.
      */
-    fun alarmAt(state: AppState, settings: AppSettings, now: Long): Long? =
-        nextFinish(state, settings, now)?.plus(Finish.GRACE_SEC)
+    fun alarmAt(
+        state: AppState,
+        settings: AppSettings,
+        now: Long,
+        includeAllHelpers: Boolean = false,
+    ): Long? = nextFinish(state, settings, now, includeAllHelpers)?.plus(Finish.GRACE_SEC)
 
     fun notice(job: Job, names: NameMap): FinishNotice {
         val title = names.title(job)

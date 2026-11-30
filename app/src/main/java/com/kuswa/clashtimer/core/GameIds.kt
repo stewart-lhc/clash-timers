@@ -6,11 +6,12 @@ object GameIds {
     const val BUILDERS_HUT = 1000015
     const val BOBS_HUT = 1000064
 
-    // Helper IDs, confirmed against clash-of-clans-data@0.19.1 (`data/home/other/helpers`).
+    // Helper IDs, confirmed against clash-of-clans-data@0.19.1 + village export.
     const val HELPER_BUILDERS_APPRENTICE = 93000000
     const val HELPER_LAB_ASSISTANT = 93000001
     const val HELPER_PROSPECTOR = 93000002
+    const val HELPER_ALCHEMIST = 93000003
 
-    // Not in the data package; Alchemist by elimination (only four helpers exist). Unused by the app.
-    const val HELPER_ALCHEMIST_GUESS = 93000003
+    // Kept for backwards compatibility with earlier tests.
+    const val HELPER_ALCHEMIST_GUESS = HELPER_ALCHEMIST
 }
