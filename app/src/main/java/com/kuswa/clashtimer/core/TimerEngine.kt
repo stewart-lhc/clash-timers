@@ -28,6 +28,8 @@ data class BoostSettings(
     val researchPotionSavingSec: Long = 23 * HOUR,
     val petPotionSavingSec: Long = 23 * HOUR,
     val studySoupSavingSec: Long = 3 * HOUR,
+    /** Clock Tower saves 9 h per hour of boost (10× speed over the tower's active window). */
+    val clockTowerSavingSec: Long = 9 * HOUR,
     /** null = use the Apprentice's level from the export (level hours). */
     val apprenticeSavingSecOverride: Long? = null,
     /** null = use the Lab Assistant's level from the export (level hours). */
@@ -42,6 +44,7 @@ data class BoostSettings(
         BoostType.RESEARCH_POTION -> researchPotionSavingSec
         BoostType.PET_POTION -> petPotionSavingSec
         BoostType.STUDY_SOUP -> studySoupSavingSec
+        BoostType.CLOCK_TOWER -> clockTowerSavingSec
     }
 }
 
@@ -61,6 +64,8 @@ enum class BoostType(val categories: Set<JobCategory>) {
     PET_POTION(setOf(JobCategory.PET)),
     /** Study Soup (snack): lab, Goblin Researcher and pet house. */
     STUDY_SOUP(setOf(JobCategory.LAB, JobCategory.PET)),
+    /** Builder Base Clock Tower (10× speed for BB builders and Star Lab). */
+    CLOCK_TOWER(setOf(JobCategory.BB_BUILDER, JobCategory.BB_LAB)),
     ;
 
     fun affects(job: Job): Boolean = job.category in categories

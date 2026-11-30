@@ -57,6 +57,8 @@ data class AppSettings(
     val playerName: String? = null,
     /** Time left (default), finish time (`Thu 18:36`) or both (`1d 4h · Thu 18:36`) on running rows. */
     val countdownStyle: CountdownStyle = CountdownStyle.TIME_LEFT,
+    /** Which village(s) to display: Home, Builder Base, or Mixed (both). */
+    val villageScope: VillageScope = VillageScope.HOME,
 ) {
     /** The name the widget shows: [playerName], or [DEFAULT_PLAYER_NAME] if it is missing or blank. */
     val displayName: String get() = playerName?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_PLAYER_NAME
@@ -69,6 +71,11 @@ data class AppSettings(
         val base = totalBuildersOverride ?: export?.derivedTotalBuilders ?: DEFAULT_TOTAL_BUILDERS
         // Never show fewer builders than there are running regular builder jobs (the Goblin is extra).
         return maxOf(base, export?.regularBuilderJobs?.size ?: 0)
+    }
+
+    fun totalBbBuilders(export: VillageExport?): Int {
+        val base = export?.derivedBbBuilders ?: 1
+        return maxOf(base, export?.bbBuilderJobs?.size ?: 0)
     }
 
     fun encode(): String = AppState.JSON.encodeToString(serializer(), this)

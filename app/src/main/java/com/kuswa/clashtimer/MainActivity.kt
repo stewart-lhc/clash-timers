@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import android.appwidget.AppWidgetManager
 import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AppSettings
+import com.kuswa.clashtimer.core.ClockTower
+import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.LayoutMode
 import com.kuswa.clashtimer.core.WidgetLayout
@@ -169,7 +172,37 @@ private fun SyncScreen(modifier: Modifier = Modifier) {
                 color = if (last?.ok == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
         }
-        state.export?.let { Text("Export copied at ${fmt(it.timestamp)} (village ${it.tag})") }
+        state.export?.let { export ->
+            Text("Export copied at ${fmt(export.timestamp)} (village ${export.tag})")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                for ((vs, label) in listOf(
+                    VillageScope.HOME to "Home",
+                    VillageScope.BUILDER_BASE to "Builder Base",
+                    VillageScope.MIXED to "Both",
+                )) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                repo.updateSettings { it.copy(villageScope = vs) }
+                                SyncRunner.refreshWidgets(context, "app")
+                            }
+                        },
+                        enabled = settings.villageScope != vs,
+                        modifier = Modifier.weight(1f),
+                    ) { Text(label) }
+                }
+            }
+            export.builderHallLevel?.let { bh ->
+                val ctText = export.clockTowerLevel?.let { lvl ->
+                    " · Clock Tower Lv.$lvl (${ClockTower.durationSec(lvl) / 60}m 10x)"
+                } ?: ""
+                val cooldownText = export.clockTowerCooldownRemaining?.let { " · Cooldown ${it / 60}m" } ?: ""
+                Text(
+                    "Builder Base BH$bh (${export.bbBuilderJobs.size}/${settings.totalBbBuilders(export)} busy)$ctText$cooldownText",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
         if (accounts.byTag.size > 1) {
             // Per-account storage (1.1): the widget shows the most recently synced village.
             Text(

@@ -69,7 +69,26 @@ object ExportParser {
         // Pet house.
         visitAll("pets", JobCategory.PET, JobSource.PET)
 
-        // Active home-village potions, seconds left at T0 (Builder Base `clocktower_*` is ignored).
+        // Builder Base sections (kept separate from Home village `jobs` and `items`).
+        val bbJobs = mutableListOf<Job>()
+        val bbItems = LinkedHashSet<ExportItem>()
+        fun visitBb(section: String, category: JobCategory, source: JobSource) {
+            root.array(section).objects().forEach { obj ->
+                obj.int("data")?.let { bbItems += ExportItem(source.itemKind, it) }
+                obj.toJob(category, source)?.let { bbJobs += it }
+            }
+        }
+        visitBb("buildings2", JobCategory.BB_BUILDER, JobSource.BB_BUILDING)
+        visitBb("traps2", JobCategory.BB_BUILDER, JobSource.BB_TRAP)
+        visitBb("heroes2", JobCategory.BB_BUILDER, JobSource.BB_HERO)
+        visitBb("units2", JobCategory.BB_LAB, JobSource.BB_UNIT)
+
+        val buildings2 = root.array("buildings2").objects()
+        val builderHallLevel = buildings2.firstOrNull { it.int("data") == GameIds.BUILDER_HALL }?.int("lvl")
+        val clockTowerLevel = buildings2.firstOrNull { it.int("data") == GameIds.CLOCK_TOWER }?.int("lvl")
+        val hasOttoOutpost = buildings2.any { it.int("data") == GameIds.OTTO_OUTPOST }
+
+        // Active potions and Builder Base Clock Tower.
         val boosts = root["boosts"] as? JsonObject
         fun boostLeft(key: String): Long? = boosts?.long(key)?.takeIf { it > 0 }
 
@@ -99,6 +118,13 @@ object ExportParser {
                 labBoostRemaining = boostLeft("lab_boost"),
                 petBoostRemaining = boostLeft("pet_boost"),
                 items = items.toList(),
+                bbJobs = assignOccurrences(bbJobs),
+                bbItems = bbItems.toList(),
+                builderHallLevel = builderHallLevel,
+                clockTowerLevel = clockTowerLevel,
+                hasOttoOutpost = hasOttoOutpost,
+                clockTowerBoostRemaining = boostLeft("clocktower_boost"),
+                clockTowerCooldownRemaining = boostLeft("clocktower_cooldown"),
             )
         )
     }

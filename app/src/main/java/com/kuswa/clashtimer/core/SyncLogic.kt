@@ -39,6 +39,7 @@ object SyncLogic {
         fromExport(BoostType.BUILDER_POTION, export.builderBoostRemaining)
         fromExport(BoostType.RESEARCH_POTION, export.labBoostRemaining)
         fromExport(BoostType.PET_POTION, export.petBoostRemaining)
+        fromExport(BoostType.CLOCK_TOWER, export.clockTowerBoostRemaining)
 
         return Outcome.Synced(
             AppState(
@@ -46,7 +47,7 @@ object SyncLogic {
                 links = links,
                 boosts = boosts,
                 syncFailed = false,
-                firstRemaining = export.jobs.associate { job ->
+                firstRemaining = (export.jobs + export.bbJobs).associate { job ->
                     // max(): a key can be reused by a different instance (e.g. the second of two
                     // identical upgrades after the first finished); never shrink the bar's length.
                     job.key to maxOf(old.firstRemaining[job.key] ?: 0L, job.remainingAtT0)

@@ -20,6 +20,8 @@ class UpgradeTimes(private val times: Map<Int, Map<Int, Long>>) {
     /** Full time of [job]'s current upgrade (to `lvl + 1`), or null if the data doesn't have it. */
     fun fullTime(job: Job): Long? = timeTo(job.dataId, job.targetLevel)?.takeIf { it > 0 }
 
+    fun merge(other: UpgradeTimes): UpgradeTimes = UpgradeTimes(times + other.times)
+
     companion object {
         val EMPTY = UpgradeTimes(emptyMap())
 

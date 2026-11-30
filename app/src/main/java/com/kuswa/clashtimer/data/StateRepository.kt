@@ -104,9 +104,10 @@ object Names {
         cached ?: run {
             val assets = context.applicationContext.assets
             val generated = assets.open("names.json").bufferedReader().use { it.readText() }
+            val bbNames = runCatching { assets.open("names_bb.json").bufferedReader().use { it.readText() } }.getOrNull()
             // A broken overrides file must never take the generated names down with it.
             val overrides = runCatching { assets.open("names_overrides.json").bufferedReader().use { it.readText() } }.getOrNull()
-            runCatching { NameMap.fromJson(generated, overrides) }.getOrElse { NameMap.fromJson(generated) }
+            runCatching { NameMap.fromJson(generated, overrides, bbNames) }.getOrElse { NameMap.fromJson(generated) }
         }.also { cached = it }
     }
 
@@ -115,15 +116,18 @@ object Names {
         get(context).withUser(StateRepository(context).currentUserItems().names)
 }
 
-/** Bundled `assets/upgrade_times.json` (full upgrade durations for the progress bars), loaded once. */
+/** Bundled `assets/upgrade_times.json` + `assets/upgrade_times_bb.json` (full upgrade durations), loaded once. */
 object Times {
     @Volatile private var cached: UpgradeTimes? = null
 
     fun get(context: Context): UpgradeTimes = cached ?: synchronized(this) {
+        val assets = context.applicationContext.assets
         cached ?: runCatching {
-            context.applicationContext.assets.open("upgrade_times.json").bufferedReader().use {
-                UpgradeTimes.fromJson(it.readText())
-            }
+            val home = assets.open("upgrade_times.json").bufferedReader().use { UpgradeTimes.fromJson(it.readText()) }
+            val bb = runCatching {
+                assets.open("upgrade_times_bb.json").bufferedReader().use { UpgradeTimes.fromJson(it.readText()) }
+            }.getOrDefault(UpgradeTimes.EMPTY)
+            home.merge(bb)
         }.getOrDefault(UpgradeTimes.EMPTY).also { cached = it }
     }
 }
