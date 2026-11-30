@@ -43,6 +43,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kuswa.clashtimer.core.Accounts
+import com.kuswa.clashtimer.core.AllHelperStatus
+import com.kuswa.clashtimer.core.AllHelpers
 import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.Countdown
@@ -186,8 +188,31 @@ private fun SyncScreen(modifier: Modifier = Modifier, onLanguageChanged: () -> U
                 color = if (last?.ok == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
         }
-        state.export?.let {
-            Text(stringResource(R.string.export_copied_at, fmt(it.timestamp, strings.isChinese), it.tag))
+        state.export?.let { export ->
+            Text(stringResource(R.string.export_copied_at, fmt(export.timestamp, strings.isChinese), export.tag))
+            val allHelpers = remember(state, settings.boosts, now) { AllHelpers.of(state, settings.boosts, now) }
+            if (allHelpers.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    if (strings.isChinese) "帮手 (${allHelpers.size}/4)" else "Helpers (${allHelpers.size}/4)",
+                    fontWeight = FontWeight.Bold,
+                )
+                allHelpers.forEach { h ->
+                    val statusText = when (h) {
+                        is AllHelperStatus.Working -> {
+                            val recur = if (h.isRecurrent) (if (strings.isChinese) " · 连续循环" else " · Recurrent") else ""
+                            val workingLabel = if (strings.isChinese) "协助中: " else "Working on "
+                            "$workingLabel${names.title(h.job, strings)}$recur"
+                        }
+                        is AllHelperStatus.Cooldown -> {
+                            val cd = com.kuswa.clashtimer.core.HelperStatuses.formatCooldown(h.readyAt - now)
+                            if (strings.isChinese) "冷却中 · $cd" else "Cooldown · $cd"
+                        }
+                        is AllHelperStatus.Ready -> if (strings.isChinese) "已就绪" else "Ready"
+                    }
+                    Text("${h.kind.fullName} Lv.${h.level}: $statusText", style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
         if (accounts.byTag.size > 1) {
             Text(

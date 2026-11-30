@@ -64,12 +64,13 @@ object AccountNotices {
         names: NameMap,
         now: Long,
         strings: CoreStrings = EnglishCoreStrings,
+        includeAllHelpers: Boolean = false,
     ): Pair<Accounts, List<FinishNotice>> {
         var next = accounts
         val notices = mutableListOf<FinishNotice>()
         val several = accounts.byTag.size > 1
         for ((tag, state) in accounts.all) {
-            val r = FinishNotices.check(state, settings, names, now, strings)
+            val r = FinishNotices.check(state, settings, names, now, strings, includeAllHelpers)
             val fresh = r.notices.filter { it.jobKey !in state.notified }
             next = next.update(tag) { it.copy(notified = r.notified) }
             val th = state.export?.townHallLevel?.let { if (strings.isChinese) " · ${it}本" else " · TH$it" } ?: " · $tag"
@@ -81,8 +82,12 @@ object AccountNotices {
     }
 
     /** Earliest wake-up over all accounts (finish or helper ready, + [Finish.GRACE_SEC]). */
-    fun alarmAt(accounts: Accounts, settings: AppSettings, now: Long): Long? =
-        accounts.byTag.values.mapNotNull { FinishNotices.alarmAt(it, settings, now) }.minOrNull()
+    fun alarmAt(
+        accounts: Accounts,
+        settings: AppSettings,
+        now: Long,
+        includeAllHelpers: Boolean = false,
+    ): Long? = accounts.byTag.values.mapNotNull { FinishNotices.alarmAt(it, settings, now, includeAllHelpers) }.minOrNull()
 }
 
 /** Sync for several accounts: the export's tag picks the account it goes into. */

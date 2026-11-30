@@ -166,7 +166,9 @@ object WidgetUpdater {
             // sent in the same atomic update so two alarms can't double-post.
             // Own try: a notification failure must never skip the finish alarm below.
             try {
-                val notices = repo.updateAccounts { accounts -> AccountNotices.check(accounts, settings, names, now, strings) }
+                val notices = repo.updateAccounts { accounts ->
+                    AccountNotices.check(accounts, settings, names, now, strings, includeAllHelpers = true)
+                }
                 if (notices.isNotEmpty()) {
                     if (settings.notificationsEnabled) {
                         val posted = Notifier.post(locCtx, notices)
@@ -181,7 +183,10 @@ object WidgetUpdater {
             }
 
             // Finish + GRACE_SEC, so the redraw it triggers sees the job as done. Earliest over all accounts.
-            WidgetAlarm.scheduleFinish(app, AccountNotices.alarmAt(repo.currentAccounts(), settings, now)?.times(1000))
+            WidgetAlarm.scheduleFinish(
+                app,
+                AccountNotices.alarmAt(repo.currentAccounts(), settings, now, includeAllHelpers = true)?.times(1000),
+            )
             ids.size
         } catch (t: Throwable) {
             repo.log(source, false, "Widget refresh failed: ${t.javaClass.simpleName}: ${t.message}")

@@ -56,6 +56,8 @@ data class WidgetModel(
     /** The event Goblin Researcher's research while it runs (GOBLIN row under the lab row); null when done. */
     val labGoblinRow: WidgetRow? = null,
     val strings: CoreStrings = EnglishCoreStrings,
+    /** Full status for all 4 village helpers (Apprentice, Lab Assistant, Prospector, Alchemist). */
+    val allHelperStatuses: List<AllHelperStatus> = emptyList(),
 ) {
     val buildersLabel: String get() = strings.buildersLabel(buildersBusy, buildersTotal)
     val title: String get() = townHall?.let { "$playerName TH$it" } ?: playerName
@@ -148,6 +150,8 @@ data class WidgetRow(
     /** Local finish day and time, `Thu 18:36`, for the "Finish time" display setting. */
     val finishClock: String? = null,
     val strings: CoreStrings = EnglishCoreStrings,
+    /** True when export marks this upgrade with `helper_recurrent: true`. */
+    val helperRecurrent: Boolean = false,
 ) {
     /** `Inferno Tower → 12`, `Super Wizard Tower (new)`. */
     val label: String
@@ -253,6 +257,7 @@ object WidgetModelBuilder {
                 unknownId = job.dataId.takeUnless { names.isKnown(job) },
                 finishClock = strings.finishClockFormatter.format(Instant.ofEpochSecond(finishAt).atZone(zone)),
                 strings = strings,
+                helperRecurrent = job.helperLinked,
             )
         }
 
@@ -268,6 +273,7 @@ object WidgetModelBuilder {
         val petRow = sorted(export.petJobs).firstOrNull()?.let(::row) ?: idleRow(strings.petHouseName, PET_HOUSE, strings)
 
         val helpers = HelperStatuses.of(state, settings.boosts, now)
+        val allHelpers = AllHelpers.of(state, settings.boosts, now)
         val footerLeft = if (state.syncFailed) {
             listOf(FooterPart(strings.syncFailed, FooterTone.ERROR))
         } else {
@@ -292,6 +298,9 @@ object WidgetModelBuilder {
                     is HelperStatus.Ready -> Unit
                 }
             }
+            allHelpers.filterIsInstance<AllHelperStatus.Cooldown>()
+                .filter { it.kind.isUtilityHelper }
+                .forEach { c -> add(c.readyAt); HelperStatuses.cooldownTextEdge(c.readyAt, now)?.let(::add) }
         }
 
         return WidgetModel(
@@ -315,6 +324,7 @@ object WidgetModelBuilder {
             syncFailed = state.syncFailed,
             nextChangeAt = edges.filter { it > now }.minOrNull(),
             strings = strings,
+            allHelperStatuses = allHelpers,
         )
     }
 
