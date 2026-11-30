@@ -73,7 +73,9 @@ class NameMap(
             }.toMap()
         }
 
-        fun fromJson(text: String, overridesText: String? = null): NameMap =
-            NameMap(parse(text), overridesText?.let(::parse) ?: emptyMap())
+        fun fromJson(text: String, overridesText: String? = null, extraText: String? = null): NameMap {
+            val base = parse(text) + (extraText?.let(::parse) ?: emptyMap())
+            return NameMap(base, overridesText?.let(::parse) ?: emptyMap())
+        }
     }
 }

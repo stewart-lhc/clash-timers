@@ -464,6 +464,119 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
 
+            <!-- Builder Base: BB BUILDERS   [Clock] -->
+            <LinearLayout
+                android:id="@+id/line_bb_builders"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="2dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/bb_builders_label"
+                    style="@style/WidgetText.Section"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:text="BB BUILDERS 0/1" />
+
+                <LinearLayout
+                    android:id="@+id/pill_ct"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:background="@drawable/pill_off"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/pill_ct_add"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:minWidth="40dp"
+                        android:orientation="horizontal"
+                        android:paddingStart="7dp"
+                        android:paddingEnd="7dp">
+
+                        <ImageView
+                            android:id="@+id/pill_ct_icon"
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:layout_marginEnd="3dp"
+                            android:src="@drawable/ic_clock_tower" />
+
+                        <TextView
+                            android:id="@+id/pill_ct_text"
+                            style="@style/WidgetText.Pill"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Clock" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/pill_ct_undo"
+                        android:layout_width="40dp"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="1dp"
+                            android:layout_height="12dp"
+                            android:scaleType="fitXY"
+                            android:src="@drawable/pill_divider" />
+
+                        <ImageView
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:layout_marginStart="14dp"
+                            android:src="@drawable/ic_minus" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/rows_bb_builders"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
+            <!-- STAR LAB -->
+            <LinearLayout
+                android:id="@+id/line_bb_lab"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="2dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/bb_lab_label"
+                    style="@style/WidgetText.Section"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:text="STAR LAB" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/rows_bb_lab"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
             <!-- Footer: one line per helper on the left, sync age on the right. -->
             <LinearLayout
                 android:id="@+id/footer"

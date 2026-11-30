@@ -58,12 +58,30 @@ data class WidgetModel(
     val strings: CoreStrings = EnglishCoreStrings,
     /** Full status for all 4 village helpers (Apprentice, Lab Assistant, Prospector, Alchemist). */
     val allHelperStatuses: List<AllHelperStatus> = emptyList(),
+    val villageScope: VillageScope = VillageScope.HOME,
+    val builderHall: Int? = null,
+    val bbBuildersBusy: Int = 0,
+    val bbBuildersTotal: Int = 1,
+    val clockTower: BoostPill = BoostPill(BoostType.CLOCK_TOWER, null),
+    val clockTowerCooldownLeft: Long? = null,
+    val bbBuilderRows: List<WidgetRow> = emptyList(),
+    val bbLabRow: WidgetRow = WidgetModelBuilder.idleRow("Star Laboratory", WidgetModelBuilder.STAR_LABORATORY),
 ) {
     val buildersLabel: String get() = strings.buildersLabel(buildersBusy, buildersTotal)
-    val title: String get() = townHall?.let { "$playerName TH$it" } ?: playerName
+    val bbBuildersLabel: String get() = if (strings.isChinese) "夜世界工人 $bbBuildersBusy/$bbBuildersTotal" else "BB BUILDERS $bbBuildersBusy/$bbBuildersTotal"
+    val title: String
+        get() = when {
+            villageScope == VillageScope.BUILDER_BASE && builderHall != null -> "$playerName BH$builderHall"
+            else -> townHall?.let { "$playerName TH$it" } ?: playerName
+        }
     /** The LAB section: own research first, then the Goblin Researcher's. */
     val labRows: List<WidgetRow> get() = listOfNotNull(labRow, labGoblinRow)
-    val allRows: List<WidgetRow> get() = builderRows + labRows + petRow
+    val allRows: List<WidgetRow>
+        get() = when (villageScope) {
+            VillageScope.HOME -> builderRows + labRows + petRow
+            VillageScope.BUILDER_BASE -> bbBuilderRows + bbLabRow
+            VillageScope.MIXED -> builderRows + labRows + petRow + bbBuilderRows + bbLabRow
+        }
 
     /**
      * The one-line-per-section layout for very small widgets: the next builder job to finish (or, if
@@ -91,6 +109,7 @@ data class BoostPill(
         get() = secondsLeft?.let(WidgetModelBuilder::formatPill) ?: when (type) {
             BoostType.BUILDER_BITE -> strings.bitePill
             BoostType.STUDY_SOUP -> strings.soupPill
+            BoostType.CLOCK_TOWER -> if (strings.isChinese) "钟塔" else "Clock"
             else -> strings.potionAddPill
         }
 }
@@ -218,12 +237,14 @@ object WidgetModelBuilder {
                 footerLeft = if (state.syncFailed) listOf(FooterPart(strings.syncFailed, FooterTone.ERROR)) else emptyList(),
                 footerRight = "", syncFailed = state.syncFailed, nextChangeAt = null,
                 strings = strings,
+                villageScope = settings.villageScope,
             )
         }
 
         val engine = TimerEngine(settings.boosts)
         val at = maxOf(now, export.timestamp) // the engine starts at T0
-        val timings = export.jobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
+        val allExportJobs = export.jobs + export.bbJobs
+        val timings = allExportJobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
         val finish = timings.toMap().mapKeys { it.key.key }
         fun running(job: Job) = !Finish.isDone(finish.getValue(job.key), now)
 
@@ -276,6 +297,11 @@ object WidgetModelBuilder {
         val labGoblinRow = sorted(export.labJobs.filter { it.isGoblin && running(it) }).firstOrNull()?.let(::row)
         val petRow = sorted(export.petJobs).firstOrNull()?.let(::row) ?: idleRow(strings.petHouseName, PET_HOUSE, strings)
 
+        val bbBuilderRows = sorted(export.bbBuilderJobs).map(::row)
+        val bbLabRow = sorted(export.bbLabJobs).firstOrNull()?.let(::row) ?: idleRow("Star Laboratory", STAR_LABORATORY)
+        val ctCooldownLeft = export.clockTowerCooldownRemaining
+            ?.let { (export.timestamp + it - now).takeIf { rem -> rem > 0 } }
+
         val helpers = HelperStatuses.of(state, settings.boosts, now)
         val allHelpers = AllHelpers.of(state, settings.boosts, now)
         val footerLeft = if (state.syncFailed) {
@@ -288,7 +314,7 @@ object WidgetModelBuilder {
         val edges = buildList {
             // A row turns Completed GRACE_SEC before its finish; redraw again GRACE_SEC after it as a safety net.
             finish.values.forEach { add(it - Finish.GRACE_SEC); add(it + Finish.GRACE_SEC) }
-            export.jobs.filter(::running).forEach { job ->
+            allExportJobs.filter(::running).forEach { job ->
                 engine.boostsFor(job, export, state.links, state.boosts).mapNotNull { it.nextEdgeAfter(at) }.forEach(::add)
             }
             state.boosts.filter { it.end > now }.forEach { add(if (it.start > now) it.start else it.end) }
@@ -329,11 +355,20 @@ object WidgetModelBuilder {
             nextChangeAt = edges.filter { it > now }.minOrNull(),
             strings = strings,
             allHelperStatuses = allHelpers,
+            villageScope = settings.villageScope,
+            builderHall = export.builderHallLevel,
+            bbBuildersBusy = export.regularBbBuilderJobs.count(::running),
+            bbBuildersTotal = settings.totalBbBuilders(export),
+            clockTower = pills(BoostType.CLOCK_TOWER),
+            clockTowerCooldownLeft = ctCooldownLeft,
+            bbBuilderRows = bbBuilderRows,
+            bbLabRow = bbLabRow,
         )
     }
 
     const val LABORATORY = 1000007
     const val PET_HOUSE = 1000068
+    const val STAR_LABORATORY = GameIds.STAR_LABORATORY
 
     internal fun idleRow(name: String, iconId: Int, strings: CoreStrings = EnglishCoreStrings) = WidgetRow(
         kind = RowKind.IDLE, name = name, levelText = null, showArrow = false, iconIds = listOf(iconId),

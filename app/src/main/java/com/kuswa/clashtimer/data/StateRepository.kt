@@ -119,14 +119,19 @@ object Names {
         } ?: synchronized(this) {
             val assets = context.applicationContext.assets
             val generated = assets.open("names.json").bufferedReader().use { it.readText() }
+            val bbNames = runCatching { assets.open("names_bb.json").bufferedReader().use { it.readText() } }.getOrNull()
             val overrides = runCatching { assets.open("names_overrides.json").bufferedReader().use { it.readText() } }.getOrNull()
-            val enMap = runCatching { NameMap.fromJson(generated, overrides) }.getOrElse { NameMap.fromJson(generated) }
+            val enMap = runCatching { NameMap.fromJson(generated, overrides, bbNames) }.getOrElse { NameMap.fromJson(generated) }
             cachedEn = enMap
             if (!zh) return@synchronized enMap
 
             val zhText = runCatching { assets.open("names_zh.json").bufferedReader().use { it.readText() } }.getOrNull()
             val zhMap = if (zhText != null) {
-                val combined = (NameMap.parse(generated) + (overrides?.let(NameMap::parse) ?: emptyMap()))
+                val combined = (
+                    NameMap.parse(generated) +
+                        (bbNames?.let(NameMap::parse) ?: emptyMap()) +
+                        (overrides?.let(NameMap::parse) ?: emptyMap())
+                    )
                 NameMap(combined, NameMap.parse(zhText))
             } else enMap
             cachedZh = zhMap
@@ -139,15 +144,18 @@ object Names {
         get(context).withUser(StateRepository(context).currentUserItems().names)
 }
 
-/** Bundled `assets/upgrade_times.json` (full upgrade durations for the progress bars), loaded once. */
+/** Bundled `assets/upgrade_times.json` + `assets/upgrade_times_bb.json` (full upgrade durations), loaded once. */
 object Times {
     @Volatile private var cached: UpgradeTimes? = null
 
     fun get(context: Context): UpgradeTimes = cached ?: synchronized(this) {
+        val assets = context.applicationContext.assets
         cached ?: runCatching {
-            context.applicationContext.assets.open("upgrade_times.json").bufferedReader().use {
-                UpgradeTimes.fromJson(it.readText())
-            }
+            val home = assets.open("upgrade_times.json").bufferedReader().use { UpgradeTimes.fromJson(it.readText()) }
+            val bb = runCatching {
+                assets.open("upgrade_times_bb.json").bufferedReader().use { UpgradeTimes.fromJson(it.readText()) }
+            }.getOrDefault(UpgradeTimes.EMPTY)
+            home.merge(bb)
         }.getOrDefault(UpgradeTimes.EMPTY).also { cached = it }
     }
 }

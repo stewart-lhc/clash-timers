@@ -20,17 +20,22 @@ object WidgetActions {
                 links.copy(apprenticeJobKey = if (links.apprenticeJobKey == jobKey) null else jobKey)
             JobCategory.LAB -> if (job.isGoblin) return state else // no Lab Assistant on Goblin research
                 links.copy(labAssistantJobKey = if (links.labAssistantJobKey == jobKey) null else jobKey)
-            JobCategory.PET -> return state
+            JobCategory.PET, JobCategory.BB_BUILDER, JobCategory.BB_LAB -> return state
         }
         return state.copy(links = newLinks)
     }
 
-    /** Potion / Bite button: one more hour of [type] from [now], or right after the running one. */
+    /** Potion / Bite / Clock Tower button: adds one window of [type] from [now], or right after the running one. */
     fun addBoost(state: AppState, type: BoostType, now: Long, settings: BoostSettings): AppState {
         if (state.export == null) return state
         // Windows that ended before the export are already in its timers; drop them while we're here.
         val kept = state.boosts.filter { it.end > (state.export?.timestamp ?: 0) }
-        return state.copy(boosts = BoostStacking.add(kept, type, now, settings.boostDurationSec))
+        val duration = if (type == BoostType.CLOCK_TOWER) {
+            ClockTower.durationSec(state.export?.clockTowerLevel)
+        } else {
+            settings.boostDurationSec
+        }
+        return state.copy(boosts = BoostStacking.add(kept, type, now, duration))
     }
 
     /** Small `−` next to a running boost: undo the last hour of [type]. */
@@ -111,7 +116,8 @@ object FinishNotices {
     ): Result {
         val export = state.export ?: return Result(emptyList(), emptySet())
         val engine = TimerEngine(settings.boosts)
-        val timings = export.jobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
+        val trackedJobs = export.jobs + if (settings.villageScope != VillageScope.HOME) export.bbJobs else emptyList()
+        val timings = trackedJobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
         val finished = timings.filter { (_, at) -> Finish.isDone(at, now) }
         val notices = finished
             .filter { (job, at) -> job.key !in state.notified && at > now - MAX_AGE_SEC }
@@ -214,7 +220,8 @@ object FinishNotices {
     ): Long? {
         val export = state.export ?: return null
         val engine = TimerEngine(settings.boosts)
-        val timings = export.jobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
+        val trackedJobs = export.jobs + if (settings.villageScope != VillageScope.HOME) export.bbJobs else emptyList()
+        val timings = trackedJobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
         val jobs = timings.map { it.second }.filter { !Finish.isDone(it, now) }
         val helpers = HelperStatuses.of(state, settings.boosts, now).filterIsInstance<HelperStatus.Cooldown>().map { it.readyAt }
         val utilityHelpers = if (includeAllHelpers) {
@@ -265,9 +272,24 @@ object FinishNotices {
         includeAllHelpers: Boolean = false,
     ): Long? = nextFinish(state, settings, now, includeAllHelpers)?.plus(Finish.GRACE_SEC)
 
+<<<<<<< HEAD
     fun notice(job: Job, names: NameMap, strings: CoreStrings = EnglishCoreStrings): FinishNotice {
         val title = names.title(job, strings)
         val (heading, text) = strings.upgradeNotice(job, title)
+=======
+    fun notice(job: Job, names: NameMap): FinishNotice {
+        val title = names.title(job)
+        val text = if (job.isNewBuilding) "$title is built." else "$title reached level ${job.targetLevel}."
+        val heading = when {
+            job.category == JobCategory.LAB && job.isGoblin -> "Goblin Researcher done: $title"
+            job.category == JobCategory.LAB -> "Lab free"
+            job.category == JobCategory.PET -> "Pet house free"
+            job.category == JobCategory.BB_LAB -> "Star Lab free"
+            job.category == JobCategory.BB_BUILDER -> "Builder Base free: $title"
+            job.isGoblin -> "Goblin Builder done: $title"
+            else -> "Builder free: $title"
+        }
+>>>>>>> feat/builder-base
         return FinishNotice(job.key, heading, text)
     }
 }

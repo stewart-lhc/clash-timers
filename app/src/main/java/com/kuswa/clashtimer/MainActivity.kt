@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,8 +47,13 @@ import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AllHelperStatus
 import com.kuswa.clashtimer.core.AllHelpers
 import com.kuswa.clashtimer.core.AppSettings
+<<<<<<< HEAD
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.Countdown
+=======
+import com.kuswa.clashtimer.core.ClockTower
+import com.kuswa.clashtimer.core.VillageScope
+>>>>>>> feat/builder-base
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.LayoutMode
 import com.kuswa.clashtimer.core.RowButton
@@ -190,6 +196,41 @@ private fun SyncScreen(modifier: Modifier = Modifier, onLanguageChanged: () -> U
         }
         state.export?.let { export ->
             Text(stringResource(R.string.export_copied_at, fmt(export.timestamp, strings.isChinese), export.tag))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                for ((vs, label) in listOf(
+                    VillageScope.HOME to (if (strings.isChinese) "家乡" else "Home"),
+                    VillageScope.BUILDER_BASE to (if (strings.isChinese) "夜世界" else "Builder Base"),
+                    VillageScope.MIXED to (if (strings.isChinese) "双村" else "Both"),
+                )) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                repo.updateSettings { it.copy(villageScope = vs) }
+                                SyncRunner.refreshWidgets(context, "app")
+                            }
+                        },
+                        enabled = settings.villageScope != vs,
+                        modifier = Modifier.weight(1f),
+                    ) { Text(label) }
+                }
+            }
+            export.builderHallLevel?.let { bh ->
+                val ctText = export.clockTowerLevel?.let { lvl ->
+                    if (strings.isChinese) " · 时光钟塔 ${lvl}级 (${ClockTower.durationSec(lvl) / 60}分钟 10倍)"
+                    else " · Clock Tower Lv.$lvl (${ClockTower.durationSec(lvl) / 60}m 10x)"
+                } ?: ""
+                val cooldownText = export.clockTowerCooldownRemaining?.let {
+                    if (strings.isChinese) " · 冷却 ${it / 60}分钟" else " · Cooldown ${it / 60}m"
+                } ?: ""
+                Text(
+                    if (strings.isChinese) {
+                        "建筑大师大本营 BH$bh (${export.bbBuilderJobs.size}/${settings.totalBbBuilders(export)} 忙碌)$ctText$cooldownText"
+                    } else {
+                        "Builder Base BH$bh (${export.bbBuilderJobs.size}/${settings.totalBbBuilders(export)} busy)$ctText$cooldownText"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             val allHelpers = remember(state, settings.boosts, now) { AllHelpers.of(state, settings.boosts, now) }
             if (allHelpers.isNotEmpty()) {
                 HorizontalDivider()

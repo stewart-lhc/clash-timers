@@ -1,9 +1,9 @@
 package com.kuswa.clashtimer.core
 
-enum class JobCategory { BUILDER, LAB, PET }
+enum class JobCategory { BUILDER, LAB, PET, BB_BUILDER, BB_LAB }
 
 /** Where in the export a job was found. */
-enum class JobSource { BUILDING, MODULE, TRAP, HERO, GUARDIAN, UNIT, SPELL, SIEGE_MACHINE, PET }
+enum class JobSource { BUILDING, MODULE, TRAP, HERO, GUARDIAN, UNIT, SPELL, SIEGE_MACHINE, PET, BB_BUILDING, BB_TRAP, BB_HERO, BB_UNIT }
 
 /**
  * One running upgrade from the export.
@@ -70,10 +70,27 @@ data class VillageExport(
     val petBoostRemaining: Long? = null,
     /** Every item the export lists in the sections the app names (for the "Unknown items" screen). */
     val items: List<ExportItem> = emptyList(),
+    /** Builder Base running upgrades (kept separate from Home [jobs]). */
+    val bbJobs: List<Job> = emptyList(),
+    val bbItems: List<ExportItem> = emptyList(),
+    val builderHallLevel: Int? = null,
+    val clockTowerLevel: Int? = null,
+    val hasOttoOutpost: Boolean = false,
+    val clockTowerBoostRemaining: Long? = null,
+    val clockTowerCooldownRemaining: Long? = null,
 ) {
     /** Builders derived from the export: huts + B.O.B. Null if no huts were found. */
     val derivedTotalBuilders: Int?
         get() = if (builderHutCount > 0) builderHutCount + (if (hasBobsHut) 1 else 0) else null
+
+    /** Builder Base builders derived from Builder Hall + O.T.T.O's Outpost (max 2 regular). */
+    val derivedBbBuilders: Int?
+        get() = if (builderHallLevel != null) (if (hasOttoOutpost) 2 else 1) else null
+
+    val bbBuilderJobs: List<Job> get() = bbJobs.filter { it.category == JobCategory.BB_BUILDER }
+    val regularBbBuilderJobs: List<Job> get() = bbBuilderJobs.filter { !it.isGoblin }
+    val bbLabJobs: List<Job> get() = bbJobs.filter { it.category == JobCategory.BB_LAB }
+    val bbLabJob: Job? get() = bbLabJobs.firstOrNull()
 
     val builderJobs: List<Job> get() = jobs.filter { it.category == JobCategory.BUILDER }
     /** Builder jobs done by the regular builders (excludes the Goblin Builder). */
@@ -113,6 +130,10 @@ val JobSource.itemKind: ItemKind
         JobSource.SPELL -> ItemKind.SPELL
         JobSource.SIEGE_MACHINE -> ItemKind.SIEGE_MACHINE
         JobSource.PET -> ItemKind.PET
+        JobSource.BB_BUILDING -> ItemKind.BUILDING
+        JobSource.BB_TRAP -> ItemKind.TRAP
+        JobSource.BB_HERO -> ItemKind.HERO
+        JobSource.BB_UNIT -> ItemKind.TROOP
     }
 
 sealed interface ParseResult {

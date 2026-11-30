@@ -60,6 +60,8 @@ data class AppSettings(
     /** In-app language override: SYSTEM / ZH_CN / EN. */
     val language: AppLanguage = AppLanguage.SYSTEM,
     val notifications: NotificationPrefs = NotificationPrefs(),
+    /** Which village(s) to display: Home, Builder Base, or Mixed (both). */
+    val villageScope: VillageScope = VillageScope.HOME,
 ) {
     /** The name the widget shows: [playerName], or [DEFAULT_PLAYER_NAME] if it is missing or blank. */
     val displayName: String get() = displayName(EnglishCoreStrings)
@@ -75,6 +77,11 @@ data class AppSettings(
         val base = totalBuildersOverride ?: export?.derivedTotalBuilders ?: DEFAULT_TOTAL_BUILDERS
         // Never show fewer builders than there are running regular builder jobs (the Goblin is extra).
         return maxOf(base, export?.regularBuilderJobs?.size ?: 0)
+    }
+
+    fun totalBbBuilders(export: VillageExport?): Int {
+        val base = export?.derivedBbBuilders ?: 1
+        return maxOf(base, export?.bbBuilderJobs?.size ?: 0)
     }
 
     fun encode(): String = AppState.JSON.encodeToString(serializer(), this)

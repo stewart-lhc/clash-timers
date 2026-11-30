@@ -35,6 +35,7 @@ import com.kuswa.clashtimer.core.WidgetRow
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.LayoutMode
+import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.WidgetLayout
 import com.kuswa.clashtimer.sync.SyncActivity
 import java.io.File
@@ -97,20 +98,44 @@ class WidgetRenderer(private val context: Context) {
         // Very small widget (issue #1): one line per section, the next finish only; no section lines,
         // no footer, nothing to scroll.
         val summary = mode == LayoutMode.SUMMARY
-        val sections = if (summary) View.GONE else View.VISIBLE
-        rv.setViewVisibility(R.id.line_builders, sections)
-        rv.setViewVisibility(R.id.line_lab, sections)
-        rv.setViewVisibility(R.id.line_pets, sections)
-        rv.setViewVisibility(R.id.footer, sections)
+        val showHome = !summary && model.villageScope != VillageScope.BUILDER_BASE
+        val showBb = !summary && model.villageScope != VillageScope.HOME
+        val homeVis = if (showHome) View.VISIBLE else View.GONE
+        val bbVis = if (showBb) View.VISIBLE else View.GONE
+        rv.setViewVisibility(R.id.line_builders, homeVis)
+        rv.setViewVisibility(R.id.rows_builders, if (summary || showHome) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.line_lab, homeVis)
+        rv.setViewVisibility(R.id.rows_lab, if (summary || showHome) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.line_pets, homeVis)
+        rv.setViewVisibility(R.id.rows_pet, if (summary || showHome) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.line_bb_builders, bbVis)
+        rv.setViewVisibility(R.id.rows_bb_builders, bbVis)
+        rv.setViewVisibility(R.id.line_bb_lab, bbVis)
+        rv.setViewVisibility(R.id.rows_bb_lab, bbVis)
+        rv.setViewVisibility(R.id.footer, if (summary) View.GONE else View.VISIBLE)
         if (summary) {
             val (b, l, p) = model.summaryRows
             fill(R.id.rows_builders, listOf(b))
             fill(R.id.rows_lab, listOf(l))
             fill(R.id.rows_pet, listOf(p))
         } else {
-            fill(R.id.rows_builders, model.builderRows)
-            fill(R.id.rows_lab, model.labRows)
-            fill(R.id.rows_pet, listOf(model.petRow))
+            if (showHome) {
+                fill(R.id.rows_builders, model.builderRows)
+                fill(R.id.rows_lab, model.labRows)
+                fill(R.id.rows_pet, listOf(model.petRow))
+            }
+            if (showBb) {
+                rv.setTextViewText(R.id.bb_builders_label, model.bbBuildersLabel)
+                pill(
+                    rv,
+                    PillIds(R.id.pill_ct, R.id.pill_ct_add, R.id.pill_ct_undo, R.id.pill_ct_icon, R.id.pill_ct_text),
+                    model.clockTower,
+                    "clock_tower",
+                    R.drawable.ic_clock_tower,
+                )
+                fill(R.id.rows_bb_builders, model.bbBuilderRows)
+                fill(R.id.rows_bb_lab, listOf(model.bbLabRow))
+            }
         }
 
         footer(rv, model.footerLeft, model, nowMs / 1000)
@@ -308,12 +333,17 @@ class WidgetRenderer(private val context: Context) {
         )
     }
 
-    /** Player name + small gold `TH18`. */
+    /** Player name + small gold `TH18` (or `BH10` in Builder Base mode). */
     private fun title(model: WidgetModel): CharSequence {
         val sb = SpannableStringBuilder(model.playerName)
-        model.townHall?.let { th ->
+        val badge = when {
+            model.villageScope == VillageScope.BUILDER_BASE && model.builderHall != null -> " BH${model.builderHall}"
+            model.townHall != null -> " TH${model.townHall}"
+            else -> null
+        }
+        badge?.let { text ->
             val start = sb.length
-            sb.append(" TH$th")
+            sb.append(text)
             sb.setSpan(AbsoluteSizeSpan(12, true), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             sb.setSpan(ForegroundColorSpan(COLOR_GOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
