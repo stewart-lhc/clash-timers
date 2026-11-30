@@ -5,6 +5,7 @@ import android.content.Context
 import com.kuswa.clashtimer.core.AccountSync
 import com.kuswa.clashtimer.core.SyncLogic
 import com.kuswa.clashtimer.core.describe
+import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.widget.WidgetUpdater
@@ -36,14 +37,19 @@ object SyncRunner {
         val app = context.applicationContext
         val repo = StateRepository(app)
         val result = try {
-            val names = Names.load(app)
+            val locCtx = LocaleController.wrap(app)
+            val strings = LocaleController.coreStrings(locCtx)
+            val names = Names.load(locCtx)
             // The export's village tag picks the account; other accounts are left as they are.
             val (outcome, accountCount) = repo.updateAccounts { accounts ->
                 val (next, o) = AccountSync.apply(accounts, clipboard)
                 next to (o to next.byTag.size)
             }
-            val text = outcome.describe(names) +
-                if (outcome is SyncLogic.Outcome.Synced && accountCount > 1) " · account ${outcome.export.tag} ($accountCount saved)" else ""
+            val extra = if (outcome is SyncLogic.Outcome.Synced && accountCount > 1) {
+                if (strings.isChinese) " · 账号 ${outcome.export.tag}（已保存 $accountCount 个）"
+                else " · account ${outcome.export.tag} ($accountCount saved)"
+            } else ""
+            val text = outcome.describe(names, strings) + extra
             Result(outcome is SyncLogic.Outcome.Synced, plainText(text))
         } catch (t: Throwable) {
             Result(false, "Error: ${t.javaClass.simpleName}: ${t.message}")

@@ -61,12 +61,13 @@
                     android:src="@drawable/ic_sync" />
 
                 <TextView
+                    android:id="@+id/sync_text"
                     style="@style/WidgetText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:shadowRadius="0"
                     android:shadowDy="0"
-                    android:text="Sync"
+                    android:text="@string/widget_sync_btn"
                     android:textColor="@color/w_sync_text"
                     android:textSize="13dp" />
             </LinearLayout>
@@ -568,11 +569,12 @@
                 android:textSize="15dp" />
 
             <TextView
+                android:id="@+id/empty_hint"
                 style="@style/WidgetText.Footer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Clash: Settings, Data Export, Copy"
+                android:text="@string/widget_empty_hint"
                 android:textSize="12dp" />
         </LinearLayout>
     </LinearLayout>

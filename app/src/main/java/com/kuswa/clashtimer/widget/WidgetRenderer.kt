@@ -56,19 +56,23 @@ class WidgetRenderer(private val context: Context) {
         val sync = syncIntent()
         rv.setOnClickPendingIntent(R.id.header, sync)
         rv.setOnClickPendingIntent(R.id.sync_button, sync)
+        rv.setTextViewText(R.id.sync_text, context.getString(R.string.widget_sync_btn))
+        rv.setTextViewText(R.id.empty_hint, context.getString(R.string.widget_empty_hint))
         rv.setTextViewText(R.id.who, title(model))
 
         if (!model.hasData) {
             rv.setViewVisibility(R.id.content, View.GONE)
             rv.setViewVisibility(R.id.empty, View.VISIBLE)
             rv.setOnClickPendingIntent(R.id.empty, sync)
-            rv.setTextViewText(R.id.empty_text, if (model.syncFailed) WidgetModelBuilder.SYNC_FAILED else WidgetModelBuilder.NO_DATA)
+            rv.setTextViewText(R.id.empty_text, if (model.syncFailed) model.strings.syncFailed else model.strings.noData)
             return rv
         }
         rv.setViewVisibility(R.id.empty, View.GONE)
         rv.setViewVisibility(R.id.content, View.VISIBLE)
 
         rv.setTextViewText(R.id.builders_label, buildersLabel(model))
+        rv.setTextViewText(R.id.lab_label, model.strings.labSection)
+        rv.setTextViewText(R.id.pets_label, model.strings.petsSection)
         pill(rv, PillIds(R.id.pill_bite, R.id.pill_bite_add, R.id.pill_bite_undo, R.id.pill_bite_icon, R.id.pill_bite_text),
             model.bite, "builder_bite", R.drawable.ic_builder_bite)
         pill(rv, PillIds(R.id.pill_bpot, R.id.pill_bpot_add, R.id.pill_bpot_undo, R.id.pill_bpot_icon, R.id.pill_bpot_text),
@@ -159,6 +163,7 @@ class WidgetRenderer(private val context: Context) {
 
         if (row.goblin) {
             v.setViewVisibility(R.id.row_goblin, View.VISIBLE)
+            v.setTextViewText(R.id.row_goblin_text, row.strings.goblinTag)
             icons.bitmap("goblin", (11 * density).roundToInt())?.let {
                 v.setImageViewBitmap(R.id.row_goblin_icon, it)
                 v.setViewVisibility(R.id.row_goblin_icon, View.VISIBLE)
@@ -280,7 +285,7 @@ class WidgetRenderer(private val context: Context) {
         val sb = SpannableStringBuilder(model.buildersLabel)
         if (model.goblinWorking) {
             val start = sb.length
-            sb.append(" + Goblin")
+            sb.append(model.strings.goblinPlus)
             sb.setSpan(ForegroundColorSpan(COLOR_GOBLIN), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return sb

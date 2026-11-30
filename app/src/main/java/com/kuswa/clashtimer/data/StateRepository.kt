@@ -27,7 +27,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
  * 1.0.x kept a single [AppState] under `state_json`; it is moved into its account on first use.
  */
 class StateRepository(context: Context) {
-    private val store = context.applicationContext.dataStore
+    private val appContext = context.applicationContext
+    private val store = appContext.dataStore
 
     val accounts: Flow<Accounts> = store.data.map(::accountsOf).distinctUntilChanged()
     /** The account the widget shows (the most recently synced one). */
@@ -73,7 +74,13 @@ class StateRepository(context: Context) {
     }
 
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        store.edit { prefs -> prefs[SETTINGS] = transform(AppSettings.decode(prefs[SETTINGS])).encode() }
+        var nextLang: com.kuswa.clashtimer.core.AppLanguage? = null
+        store.edit { prefs ->
+            val next = transform(AppSettings.decode(prefs[SETTINGS]))
+            prefs[SETTINGS] = next.encode()
+            nextLang = next.language
+        }
+        nextLang?.let { LocaleController.setLanguage(appContext, it) }
     }
 
     /** Names and icons the player added on the "Unknown items" screen (all accounts share them). */
@@ -95,19 +102,36 @@ class StateRepository(context: Context) {
     }
 }
 
-/** Bundled `assets/names.json` + `assets/names_overrides.json`, loaded once per process. */
+/** Bundled `assets/names.json` + `assets/names_overrides.json` (+ `names_zh.json` in ZH locale). */
 object Names {
-    @Volatile private var cached: NameMap? = null
+    @Volatile private var cachedEn: NameMap? = null
+    @Volatile private var cachedZh: NameMap? = null
 
     /** Bundled names only (the "Unknown items" screen compares against these). */
-    fun get(context: Context): NameMap = cached ?: synchronized(this) {
-        cached ?: run {
+    fun get(context: Context, zh: Boolean = LocaleController.isChinese(context)): NameMap {
+        if (zh) {
+            cachedZh?.let { return it }
+        } else {
+            cachedEn?.let { return it }
+        }
+        return synchronized(this) {
+            if (zh) cachedZh else cachedEn
+        } ?: synchronized(this) {
             val assets = context.applicationContext.assets
             val generated = assets.open("names.json").bufferedReader().use { it.readText() }
-            // A broken overrides file must never take the generated names down with it.
             val overrides = runCatching { assets.open("names_overrides.json").bufferedReader().use { it.readText() } }.getOrNull()
-            runCatching { NameMap.fromJson(generated, overrides) }.getOrElse { NameMap.fromJson(generated) }
-        }.also { cached = it }
+            val enMap = runCatching { NameMap.fromJson(generated, overrides) }.getOrElse { NameMap.fromJson(generated) }
+            cachedEn = enMap
+            if (!zh) return@synchronized enMap
+
+            val zhText = runCatching { assets.open("names_zh.json").bufferedReader().use { it.readText() } }.getOrNull()
+            val zhMap = if (zhText != null) {
+                val combined = (NameMap.parse(generated) + (overrides?.let(NameMap::parse) ?: emptyMap()))
+                NameMap(combined, NameMap.parse(zhText))
+            } else enMap
+            cachedZh = zhMap
+            zhMap
+        }
     }
 
     /** What the widget shows: bundled names with the player's own names on top. */

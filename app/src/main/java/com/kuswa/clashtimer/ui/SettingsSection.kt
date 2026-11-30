@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,54 +30,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kuswa.clashtimer.R
+import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.BoostSettings
 import com.kuswa.clashtimer.core.CountdownStyle
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.semantics.Role
 import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.VillageExport
+import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.notify.Notifier
 
 private const val H = 3600L
 
-/**
- * Settings on the launcher screen: boost amounts, helper interval,
- * total builders, countdown style and notifications. Every change is saved at once and
- * the widget is redrawn by [onChange]'s caller.
- */
 @Composable
 fun SettingsSection(
     settings: AppSettings,
     export: VillageExport?,
-    /** The screen's 1-second clock, so the notification permission state is re-read after a trip to settings. */
     now: Long,
     onChange: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val context = LocalContext.current
+    val strings = remember(context) { LocaleController.coreStrings(context) }
     val b = settings.boosts
     fun boosts(f: (BoostSettings) -> BoostSettings) = onChange { it.copy(boosts = f(it.boosts)) }
 
-    // Re-read notification permission after the system dialog or a trip to the settings app.
     var permissionTick by remember { mutableIntStateOf(0) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
     val notificationsAllowed = remember(now, permissionTick) { Notifier.allowed(context) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Settings", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
 
         var editName by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text("Player name")
-                Text(settings.displayName, style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.setting_player_name))
+                Text(settings.displayName(strings), style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = { editName = true }) { Text("Change") }
+            TextButton(onClick = { editName = true }) { Text(stringResource(R.string.btn_change)) }
         }
         if (editName) {
             PlayerNameDialog(
@@ -85,11 +83,30 @@ fun SettingsSection(
             )
         }
 
-        Text("Widget times", style = MaterialTheme.typography.labelLarge)
-        for ((style, label) in listOf(
-            CountdownStyle.TIME_LEFT to "Time left (10:57:12)",
-            CountdownStyle.FINISH_TIME to "Finish time (Thu 18:36)",
-            CountdownStyle.BOTH to "Both (1d 4h · Thu 18:36)",
+        Text(stringResource(R.string.setting_language), style = MaterialTheme.typography.labelLarge)
+        for ((lang, labelRes) in listOf(
+            AppLanguage.SYSTEM to R.string.lang_system,
+            AppLanguage.ZH_CN to R.string.lang_zh_cn,
+            AppLanguage.EN to R.string.lang_en,
+        )) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().selectable(
+                    selected = settings.language == lang,
+                    onClick = { onChange { it.copy(language = lang) } },
+                    role = Role.RadioButton,
+                ),
+            ) {
+                RadioButton(selected = settings.language == lang, onClick = null)
+                Text(stringResource(labelRes), modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+
+        Text(stringResource(R.string.setting_widget_times), style = MaterialTheme.typography.labelLarge)
+        for ((style, labelRes) in listOf(
+            CountdownStyle.TIME_LEFT to R.string.time_style_left,
+            CountdownStyle.FINISH_TIME to R.string.time_style_finish,
+            CountdownStyle.BOTH to R.string.time_style_both,
         )) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -100,50 +117,46 @@ fun SettingsSection(
                 ),
             ) {
                 RadioButton(selected = settings.countdownStyle == style, onClick = null)
-                Text(label, modifier = Modifier.padding(start = 8.dp))
+                Text(stringResource(labelRes), modifier = Modifier.padding(start = 8.dp))
             }
         }
 
-        Text("Potions and snacks: hours saved per hour of use", style = MaterialTheme.typography.labelLarge)
-        HoursStepper("Builder potion", b.builderPotionSavingSec, 1..47) { v -> boosts { it.copy(builderPotionSavingSec = v) } }
-        HoursStepper("Builder Bite", b.builderBiteSavingSec, 1..23) { v -> boosts { it.copy(builderBiteSavingSec = v) } }
-        HoursStepper("Research potion", b.researchPotionSavingSec, 1..47) { v -> boosts { it.copy(researchPotionSavingSec = v) } }
-        HoursStepper("Pet potion", b.petPotionSavingSec, 1..47) { v -> boosts { it.copy(petPotionSavingSec = v) } }
-        HoursStepper("Study Soup", b.studySoupSavingSec, 1..23) { v -> boosts { it.copy(studySoupSavingSec = v) } }
-        Text(
-            "Builder potion and Bite also speed up the Goblin Builder; research potion the Goblin Researcher; " +
-                "Study Soup the lab, the Goblin Researcher and the pet house. Helpers are never sped up by them.",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Text(stringResource(R.string.setting_potions_title), style = MaterialTheme.typography.labelLarge)
+        HoursStepper(stringResource(R.string.setting_builder_potion), b.builderPotionSavingSec, 1..47) { v -> boosts { it.copy(builderPotionSavingSec = v) } }
+        HoursStepper(stringResource(R.string.setting_builder_bite), b.builderBiteSavingSec, 1..23) { v -> boosts { it.copy(builderBiteSavingSec = v) } }
+        HoursStepper(stringResource(R.string.setting_research_potion), b.researchPotionSavingSec, 1..47) { v -> boosts { it.copy(researchPotionSavingSec = v) } }
+        HoursStepper(stringResource(R.string.setting_pet_potion), b.petPotionSavingSec, 1..47) { v -> boosts { it.copy(petPotionSavingSec = v) } }
+        HoursStepper(stringResource(R.string.setting_study_soup), b.studySoupSavingSec, 1..23) { v -> boosts { it.copy(studySoupSavingSec = v) } }
+        Text(stringResource(R.string.setting_potions_hint), style = MaterialTheme.typography.bodySmall)
 
-        Text("Helpers", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.setting_helpers_title), style = MaterialTheme.typography.labelLarge)
         AutoHoursStepper(
-            "Builder's Apprentice saves per session",
+            stringResource(R.string.setting_apprentice_saving),
             b.apprenticeSavingSecOverride,
             auto = export?.helper(GameIds.HELPER_BUILDERS_APPRENTICE)?.level?.times(H),
             range = 1..24,
         ) { v -> boosts { it.copy(apprenticeSavingSecOverride = v) } }
         AutoHoursStepper(
-            "Lab Assistant saves per session",
+            stringResource(R.string.setting_lab_assistant_saving),
             b.labAssistantSavingSecOverride,
             auto = export?.helper(GameIds.HELPER_LAB_ASSISTANT)?.level?.times(H),
             range = 1..24,
         ) { v -> boosts { it.copy(labAssistantSavingSecOverride = v) } }
         Stepper(
-            label = "New helper session every",
-            value = "${b.helperPeriodSec / H} h",
-            hint = "23 h, as measured in game",
+            label = stringResource(R.string.setting_helper_period),
+            value = stringResource(R.string.value_hours_short, (b.helperPeriodSec / H).toInt()),
+            hint = stringResource(R.string.setting_helper_period_hint),
             onMinus = (b.helperPeriodSec - H).takeIf { it >= 2 * H }?.let { v -> { boosts { it.copy(helperPeriodSec = v) } } },
             onPlus = (b.helperPeriodSec + H).takeIf { it <= 48 * H }?.let { v -> { boosts { it.copy(helperPeriodSec = v) } } },
         )
 
-        Text("Builders", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.setting_builders_title), style = MaterialTheme.typography.labelLarge)
         val derived = export?.derivedTotalBuilders
         val total = settings.totalBuildersOverride
         Stepper(
-            label = "Total builders",
-            value = total?.toString() ?: "Auto (${derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS})",
-            hint = if (total == null) "From Builder's Huts + B.O.B's Hut in the export" else null,
+            label = stringResource(R.string.setting_total_builders),
+            value = total?.toString() ?: stringResource(R.string.value_auto_builders, derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS),
+            hint = if (total == null) stringResource(R.string.setting_total_builders_hint) else null,
             onMinus = ((total ?: derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS) - 1).takeIf { it >= 1 }
                 ?.let { v -> { onChange { it.copy(totalBuildersOverride = v) } } },
             onPlus = ((total ?: derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS) + 1).takeIf { it <= 10 }
@@ -151,8 +164,8 @@ fun SettingsSection(
             onAuto = if (total != null) ({ onChange { it.copy(totalBuildersOverride = null) } }) else null,
         )
 
-        Text("Notifications", style = MaterialTheme.typography.labelLarge)
-        SwitchRow("Notify when a builder, the lab or the pet house is free", settings.notificationsEnabled) { on ->
+        Text(stringResource(R.string.setting_notifications_title), style = MaterialTheme.typography.labelLarge)
+        SwitchRow(stringResource(R.string.setting_notifications_switch), settings.notificationsEnabled) { on ->
             onChange { it.copy(notificationsEnabled = on) }
             if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Notifier.allowed(context)) {
                 askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -160,29 +173,27 @@ fun SettingsSection(
         }
         if (settings.notificationsEnabled && !notificationsAllowed) {
             Text(
-                "Notifications are blocked for this app, so nothing will be shown.",
+                stringResource(R.string.setting_notifications_blocked),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     OutlinedButton(onClick = { askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                        Text("Allow")
+                        Text(stringResource(R.string.btn_allow))
                     }
                 }
-                OutlinedButton(onClick = { openNotificationSettings(context); permissionTick++ }) { Text("Open settings") }
+                OutlinedButton(onClick = { openNotificationSettings(context); permissionTick++ }) {
+                    Text(stringResource(R.string.btn_open_settings))
+                }
             }
         }
-        Text(
-            "If notifications arrive late or not after a reboot, allow Auto-start and set battery use to " +
-                "\"No restrictions\" for Clash Timers in the phone's app settings.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        OutlinedButton(onClick = { openAppSettings(context) }) { Text("App settings (battery, auto-start)") }
+        Text(stringResource(R.string.setting_battery_hint), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { openAppSettings(context) }) { Text(stringResource(R.string.btn_app_settings)) }
 
         TextButton(onClick = {
-            onChange { AppSettings(liveCountdown = it.liveCountdown, playerName = it.playerName) }
-        }) { Text("Reset settings to defaults") }
+            onChange { AppSettings(liveCountdown = it.liveCountdown, playerName = it.playerName, language = it.language) }
+        }) { Text(stringResource(R.string.btn_reset_settings)) }
     }
 }
 
@@ -191,20 +202,22 @@ private fun HoursStepper(label: String, seconds: Long, range: IntRange, onSet: (
     val h = (seconds / H).toInt()
     Stepper(
         label = label,
-        value = "$h h (${h + 1}x)",
+        value = stringResource(R.string.value_hours_multiplier, h, h + 1),
         onMinus = (h - 1).takeIf { it in range }?.let { v -> { onSet(v * H) } },
         onPlus = (h + 1).takeIf { it in range }?.let { v -> { onSet(v * H) } },
     )
 }
 
-/** null = automatic (helper level in hours from the export). */
 @Composable
 private fun AutoHoursStepper(label: String, override: Long?, auto: Long?, range: IntRange, onSet: (Long?) -> Unit) {
     val current = ((override ?: auto ?: 0L) / H).toInt()
+    val autoLabel = auto?.let { stringResource(R.string.value_hours_short, (it / H).toInt()) }
+        ?: stringResource(R.string.value_level_fallback)
     Stepper(
         label = label,
-        value = if (override == null) "Auto (${auto?.let { "${it / H} h" } ?: "level"})" else "$current h",
-        hint = if (override == null) "Helper level = hours saved" else null,
+        value = if (override == null) stringResource(R.string.value_auto_hours, autoLabel)
+        else stringResource(R.string.value_hours_short, current),
+        hint = if (override == null) stringResource(R.string.hint_helper_level_auto) else null,
         onMinus = (current - 1).takeIf { it in range }?.let { v -> { onSet(v * H) } },
         onPlus = (current + 1).takeIf { it in range }?.let { v -> { onSet(v * H) } },
         onAuto = if (override != null) ({ onSet(null) }) else null,
@@ -225,8 +238,7 @@ private fun Stepper(
             Text(label)
             hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
-        if (onAuto != null) TextButton(onClick = onAuto) { Text("Auto") }
-        // ASCII "-" / "+": the phone's font mangles some symbols.
+        if (onAuto != null) TextButton(onClick = onAuto) { Text(stringResource(R.string.btn_auto)) }
         TextButton(onClick = { onMinus?.invoke() }, enabled = onMinus != null) { Text("-", fontWeight = FontWeight.Bold) }
         Text(value, textAlign = TextAlign.Center, modifier = Modifier.width(96.dp))
         TextButton(onClick = { onPlus?.invoke() }, enabled = onPlus != null) { Text("+", fontWeight = FontWeight.Bold) }

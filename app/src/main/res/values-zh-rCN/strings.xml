@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">部落倒计时</string>
+    <string name="widget_name">部落倒计时</string>
+    <string name="widget_description">离线追踪部落冲突建筑工人、实验室与战宠倒计时</string>
+    <string name="tile_label">部落同步</string>
+
+    <!-- 主界面 -->
+    <string name="main_title">部落倒计时</string>
+    <string name="main_instructions">1. 在《部落冲突》中：设置 &gt; 数据导出 &gt; 复制。\n2. 回到本应用点击下方同步按钮。</string>
+    <string name="btn_sync_clipboard">从剪贴板同步</string>
+    <string name="btn_syncing">同步中…</string>
+    <string name="label_last_sync">上次同步结果</string>
+    <string name="no_sync_yet">尚未同步。</string>
+    <string name="sync_ok">成功</string>
+    <string name="sync_failed">失败</string>
+    <string name="sync_from">来自 %1$s</string>
+    <string name="export_copied_at">导出于 %1$s（村庄 %2$s）</string>
+    <string name="saved_villages_header">已保存的村庄（小部件默认显示最近同步的账号）：</string>
+    <string name="synced_label">同步于 %1$s</string>
+
+    <!-- 诊断 -->
+    <string name="diagnostics_title">诊断信息</string>
+    <string name="widget_title">桌面小部件</string>
+    <string name="widgets_placed_unknown">已放置小部件数：未知</string>
+    <string name="widgets_placed_none">桌面上尚未添加任何小部件。</string>
+    <string name="widgets_placed_count">已放置小部件：%1$d 个</string>
+    <string name="diag_icons_times">内置图标：%1$d 个 · 升级耗时数据：%2$d 项 · 精确闹钟：%3$s</string>
+    <string name="exact_alarms_allowed">已授权</string>
+    <string name="exact_alarms_denied">未授权（1 分钟窗口）</string>
+    <string name="btn_allow_exact_alarms">授权精确闹钟</string>
+    <string name="switch_live_countdown">实时读秒倒计时（若桌面不刷新可关闭此项）</string>
+    <string name="btn_refresh_widget">立即刷新小部件</string>
+    <string name="widget_preview_title">小部件文本预览：</string>
+    <string name="recent_activity_title">最近同步记录</string>
+    <string name="nothing_yet">暂无记录。</string>
+
+    <!-- 设置 -->
+    <string name="settings_title">设置</string>
+    <string name="setting_player_name">首领昵称</string>
+    <string name="btn_change">修改</string>
+    <string name="setting_language">语言 / Language</string>
+    <string name="lang_system">跟随系统</string>
+    <string name="lang_zh_cn">简体中文</string>
+    <string name="lang_en">English</string>
+    <string name="setting_widget_times">小部件时间显示方式</string>
+    <string name="time_style_left">剩余时间 (10:57:12)</string>
+    <string name="time_style_finish">完工时刻 (周四 18:36)</string>
+    <string name="time_style_both">两者都显示 (1天4小时 · 周四 18:36)</string>
+    <string name="setting_potions_title">药水与魔法零食：每小时额外节省工期</string>
+    <string name="setting_builder_potion">建筑工人药水</string>
+    <string name="setting_builder_bite">建筑工人大餐</string>
+    <string name="setting_research_potion">研究药水</string>
+    <string name="setting_pet_potion">战宠药水</string>
+    <string name="setting_study_soup">研究浓汤</string>
+    <string name="setting_potions_hint">工人药水与大餐同样加速哥布林建筑工；研究药水加速哥布林研究员；研究浓汤同时加速实验室、哥布林研究员和战宠小屋。所有药水均不叠加放大助手自身倍率。</string>
+    <string name="setting_helpers_title">村庄助手</string>
+    <string name="setting_apprentice_saving">建筑工人学徒每次节省工期</string>
+    <string name="setting_lab_assistant_saving">实验室助手每次节省工期</string>
+    <string name="setting_helper_period">助手冷却周期</string>
+    <string name="setting_helper_period_hint">游戏实测为 23 小时循环</string>
+    <string name="setting_builders_title">建筑工人</string>
+    <string name="setting_total_builders">常规工人数上限</string>
+    <string name="setting_total_builders_hint">自动读取工人小屋 + B.O.B 小屋总数</string>
+    <string name="setting_notifications_title">通知提醒</string>
+    <string name="setting_notifications_switch">工人、实验室、战宠完工或助手就绪时发送通知</string>
+    <string name="setting_notifications_blocked">系统已拦截本应用通知权限，将无法弹出提醒。</string>
+    <string name="btn_allow">允许通知</string>
+    <string name="btn_open_settings">打开通知设置</string>
+    <string name="setting_battery_hint">如遇后台提醒延迟或重启失效，请在系统应用详情中允许“自启动”并将电池策略设为“无限制”。</string>
+    <string name="btn_app_settings">应用系统设置（自启动 / 省电策略）</string>
+    <string name="btn_reset_settings">恢复默认设置</string>
+    <string name="btn_auto">自动</string>
+    <string name="value_hours_multiplier">%1$d小时 (%2$dx)</string>
+    <string name="value_hours_short">%1$d小时</string>
+    <string name="value_auto_hours">自动 (%1$s)</string>
+    <string name="value_level_fallback">按等级</string>
+    <string name="hint_helper_level_auto">助手等级即每轮节省小时数</string>
+    <string name="value_auto_builders">自动 (%1$d)</string>
+
+    <!-- 昵称弹窗 -->
+    <string name="dialog_welcome_title">欢迎，首领！</string>
+    <string name="dialog_name_title">首领昵称</string>
+    <string name="dialog_name_prompt">小部件顶部显示什么称呼？留空将默认显示“%1$s”。</string>
+    <string name="btn_save">保存</string>
+    <string name="btn_skip">跳过</string>
+    <string name="btn_cancel">取消</string>
+
+    <!-- 未知项目 -->
+    <string name="unknown_items_title">未知项目自定义</string>
+    <string name="unknown_items_sync_first">请先同步一次村庄数据以查看物品列表。</string>
+    <string name="unknown_items_all_known">你村庄中的所有项目均已有名称和图标。</string>
+    <string name="unknown_items_desc">游戏更新后若出现本版本尚未收录的新项目，可在此手动重命名并绑定本地图片，仅保存在本机并立即同步到小部件。</string>
+    <string name="unknown_item_missing_name">缺失名称</string>
+    <string name="unknown_item_missing_icon">缺失图标</string>
+    <string name="unknown_item_label_name">自定义名称</string>
+    <string name="unknown_item_label_own">自定义名称（可选）</string>
+    <string name="btn_pick_image">选择图片</string>
+    <string name="btn_change_image">更换图片</string>
+    <string name="btn_remove_image">移除图片</string>
+    <string name="msg_image_saved">已为 #%1$d 保存图标。</string>
+    <string name="msg_image_failed">无法读取该图片。</string>
+
+    <!-- 崩溃报告与关于 -->
+    <string name="last_crash_title">最近崩溃报告</string>
+    <string name="last_crash_none">暂无崩溃记录。</string>
+    <string name="btn_copy">复制</string>
+    <string name="btn_show">展开</string>
+    <string name="btn_hide">收起</string>
+    <string name="btn_clear">清除</string>
+    <string name="btn_open_crash">打开崩溃页面</string>
+    <string name="btn_test_crash">测试崩溃捕获页面</string>
+    <string name="crash_screen_title">部落倒计时已停止运行</string>
+    <string name="crash_screen_desc">应用遇到异常并已关闭。点击“复制”可获取完整堆栈信息，或随时在应用内“诊断信息 &gt; 最近崩溃报告”中查看。</string>
+    <string name="crash_open_app">重新打开应用</string>
+    <string name="crash_close">关闭</string>
+    <string name="crash_copied">已复制</string>
+    <string name="crash_missing">未找到已保存的崩溃报告。</string>
+
+    <string name="about_title">关于应用</string>
+    <string name="about_offline_title">纯离线运行 · 零网络权限</string>
+    <string name="about_offline_desc">本应用不申请任何互联网权限，仅在本地解析你在游戏内复制的导出数据，所有数据均保存在本机，无账号、无广告、无任何数据上传。</string>
+    <string name="about_disclaimer">本作品为非官方玩家工具，未获得 Supercell 认可。详情请参见 Supercell 粉丝内容政策：www.supercell.com/fan-content-policy。</string>
+    <string name="about_credits">《部落冲突》相关名称与图像版权归 Supercell 所有。基础数据来自 clash-of-clans-data。英文字体：Lilita One (SIL OFL 1.1)。</string>
+    <string name="btn_show_licence">查看字体许可证</string>
+    <string name="btn_hide_licence">收起字体许可证</string>
+
+    <!-- 小部件静态文案与通知渠道 -->
+    <string name="widget_sync_btn">同步</string>
+    <string name="widget_empty_hint">游戏内：设置 &gt; 数据导出 &gt; 复制</string>
+    <string name="notif_channel_finished_name">升级完工提醒</string>
+    <string name="notif_channel_finished_desc">建筑工人、实验室、战宠完工或助手冷却完毕提醒</string>
+</resources>

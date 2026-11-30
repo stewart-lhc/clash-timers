@@ -19,14 +19,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.crash.CrashActivity
 import com.kuswa.clashtimer.crash.CrashReport
 import com.kuswa.clashtimer.crash.CrashReporter
 
-/** Diagnostics: the last saved crash report (crash/CrashReporter.kt), with Copy / Show / Clear. */
 @Composable
 fun CrashSection() {
     val context = LocalContext.current
@@ -34,10 +35,10 @@ fun CrashSection() {
     var expanded by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Last crash", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.last_crash_title), fontWeight = FontWeight.Bold)
         val r = report
         if (r == null) {
-            Text("None saved.", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.last_crash_none), style = MaterialTheme.typography.bodySmall)
         } else {
             Text(
                 "${CrashReport.time(r) ?: "?"}\n${CrashReport.summary(r)}",
@@ -48,13 +49,15 @@ fun CrashSection() {
                 OutlinedButton(onClick = {
                     context.getSystemService(ClipboardManager::class.java)
                         ?.setPrimaryClip(ClipData.newPlainText("Clash Timers crash", r))
-                }) { Text("Copy") }
-                OutlinedButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide" else "Show") }
+                }) { Text(stringResource(R.string.btn_copy)) }
+                OutlinedButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.btn_hide else R.string.btn_show))
+                }
                 OutlinedButton(onClick = {
                     CrashReporter.clear(context)
                     report = null
                     expanded = false
-                }) { Text("Clear") }
+                }) { Text(stringResource(R.string.btn_clear)) }
             }
             if (expanded) {
                 SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {
@@ -63,10 +66,13 @@ fun CrashSection() {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (r != null) TextButton(onClick = { context.startActivity(CrashActivity.intent(context)) }) { Text("Open crash screen") }
-            // Lets the player check that the crash screen opens on their phone (no adb to check it otherwise).
+            if (r != null) {
+                TextButton(onClick = { context.startActivity(CrashActivity.intent(context)) }) {
+                    Text(stringResource(R.string.btn_open_crash))
+                }
+            }
             TextButton(onClick = { throw RuntimeException("Test crash from the Diagnostics button (not a real error)") }) {
-                Text("Test crash screen")
+                Text(stringResource(R.string.btn_test_crash))
             }
         }
     }

@@ -83,21 +83,7 @@ object SyncLogic {
 }
 
 /** Plain-text summary of a sync outcome for the toast and the launcher screen. */
-fun SyncLogic.Outcome.describe(names: NameMap): String = when (this) {
-    is SyncLogic.Outcome.Failed -> "Sync failed: $reason"
-    is SyncLogic.Outcome.Synced -> buildString {
-        val e = export
-        append("Synced")
-        e.townHallLevel?.let { append(" TH$it") }
-        val goblin = e.builderJobs.count { it.isGoblin }
-        append(" · ${e.regularBuilderJobs.size} builder job")
-        if (e.regularBuilderJobs.size != 1) append("s")
-        if (goblin > 0) append(" + Goblin")
-        append(" · lab: ").append(e.labJob?.let(names::label) ?: "idle")
-        e.goblinLabJob?.let { append(" + Goblin: ").append(names.label(it)) }
-        append(" · pet: ").append(e.petJob?.let(names::label) ?: "idle")
-        e.builderBoostRemaining?.let { append(" · builder potion ${WidgetModelBuilder.formatRemaining(it)} left") }
-        e.labBoostRemaining?.let { append(" · research potion ${WidgetModelBuilder.formatRemaining(it)} left") }
-        e.petBoostRemaining?.let { append(" · pet potion ${WidgetModelBuilder.formatRemaining(it)} left") }
-    }
+fun SyncLogic.Outcome.describe(names: NameMap, strings: CoreStrings = EnglishCoreStrings): String = when (this) {
+    is SyncLogic.Outcome.Failed -> strings.syncFailureSummary(reason)
+    is SyncLogic.Outcome.Synced -> strings.syncSuccessSummary(export, names)
 }

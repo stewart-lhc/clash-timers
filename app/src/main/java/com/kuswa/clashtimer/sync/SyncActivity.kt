@@ -36,6 +36,10 @@ class SyncActivity : ComponentActivity() {
     private val source: String
         get() = intent?.getStringExtra(EXTRA_SOURCE)?.takeIf { it == SOURCE_TILE } ?: SOURCE_WIDGET
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.kuswa.clashtimer.data.LocaleController.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         log(null, "Sync screen opened from ${if (source == SOURCE_TILE) "Quick Settings tile" else "widget"}")

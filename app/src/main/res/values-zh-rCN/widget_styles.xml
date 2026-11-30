@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simplified Chinese widget styles: use crisp bold sans-serif for CJK glyphs instead of Latin-only lilita_one. -->
+<resources>
+    <style name="WidgetText">
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/w_white</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:shadowColor">#F0000000</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">1.6</item>
+    </style>
+
+    <style name="WidgetText.Name">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">13dp</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="WidgetText.Level">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">11dp</item>
+        <item name="android:textColor">@color/w_sub</item>
+    </style>
+
+    <style name="WidgetText.Time">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">12.5dp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="WidgetText.Section">
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">12dp</item>
+        <item name="android:textColor">@color/w_gold</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">1</item>
+        <item name="android:shadowColor">#80000000</item>
+    </style>
+
+    <style name="WidgetText.Pill">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">10.5dp</item>
+        <item name="android:shadowRadius">0</item>
+        <item name="android:shadowDy">0</item>
+    </style>
+
+    <style name="WidgetText.Footer">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">10.5dp</item>
+        <item name="android:textColor">@color/w_sub</item>
+        <item name="android:shadowRadius">0</item>
+        <item name="android:shadowDy">0</item>
+    </style>
+
+    <style name="WidgetSmallSans">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:gravity">center</item>
+    </style>
+</resources>

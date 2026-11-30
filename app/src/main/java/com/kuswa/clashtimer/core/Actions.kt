@@ -49,34 +49,37 @@ object WidgetActions {
     }
 
     /** One line for the on-screen log, e.g. `Apprentice → Logger → 5` or `Builder potion +1 h (until 23:44)`. */
-    fun describe(before: AppState, after: AppState, action: String, arg: String, names: NameMap): String {
-        fun jobName(key: String?) = key?.let { k -> after.export?.jobs?.firstOrNull { it.key == k } }?.let(names::label)
+    fun describe(
+        before: AppState,
+        after: AppState,
+        action: String,
+        arg: String,
+        names: NameMap,
+        strings: CoreStrings = EnglishCoreStrings,
+    ): String {
+        fun jobName(key: String?) = key?.let { k -> after.export?.jobs?.firstOrNull { it.key == k } }?.let { names.label(it, strings) }
         return when (action) {
             HELPER -> {
-                val (helper, old, new) = if (after.links.apprenticeJobKey != before.links.apprenticeJobKey) {
-                    Triple("Apprentice", before.links.apprenticeJobKey, after.links.apprenticeJobKey)
+                val (kind, old, new) = if (after.links.apprenticeJobKey != before.links.apprenticeJobKey) {
+                    Triple(HelperKind.APPRENTICE, before.links.apprenticeJobKey, after.links.apprenticeJobKey)
                 } else {
-                    Triple("Lab Assistant", before.links.labAssistantJobKey, after.links.labAssistantJobKey)
+                    Triple(HelperKind.LAB_ASSISTANT, before.links.labAssistantJobKey, after.links.labAssistantJobKey)
                 }
+                val helper = strings.helperShortName(kind)
                 when {
-                    old == new -> "Helper tap changed nothing"
-                    new == null -> "$helper unlinked from ${jobName(old) ?: "?"}"
-                    else -> "$helper linked to ${jobName(new)}" + (jobName(old)?.let { " (moved from $it)" } ?: "")
+                    old == new -> strings.actionHelperChangedNothing()
+                    new == null -> strings.actionHelperUnlinked(helper, jobName(old))
+                    else -> strings.actionHelperLinked(helper, jobName(new) ?: "?", jobName(old))
                 }
             }
-            ADD_BOOST -> "${boostName(arg)} +1 h" + if (after.boosts.size == before.boosts.size) " (ignored)" else ""
-            UNDO_BOOST -> "${boostName(arg)} undo" + if (after.boosts == before.boosts) " (nothing to undo)" else ""
-            else -> "Unknown tap $action/$arg"
+            ADD_BOOST -> BoostType.entries.firstOrNull { it.name == arg }
+                ?.let { strings.actionBoostAdd(it, after.boosts.size == before.boosts.size) }
+                ?: strings.actionUnknown(action, arg)
+            UNDO_BOOST -> BoostType.entries.firstOrNull { it.name == arg }
+                ?.let { strings.actionBoostUndo(it, after.boosts == before.boosts) }
+                ?: strings.actionUnknown(action, arg)
+            else -> strings.actionUnknown(action, arg)
         }
-    }
-
-    private fun boostName(arg: String) = when (arg) {
-        BoostType.BUILDER_POTION.name -> "Builder potion"
-        BoostType.BUILDER_BITE.name -> "Builder Bite"
-        BoostType.RESEARCH_POTION.name -> "Research potion"
-        BoostType.PET_POTION.name -> "Pet potion"
-        BoostType.STUDY_SOUP.name -> "Study Soup"
-        else -> arg
     }
 }
 
@@ -93,7 +96,13 @@ object FinishNotices {
      * Jobs finished at [now] that haven't been announced yet, and the new [AppState.notified] set
      * (only keys that are still finished, so a job that is "un-finished" by an undo can be announced again).
      */
-    fun check(state: AppState, settings: AppSettings, names: NameMap, now: Long): Result {
+    fun check(
+        state: AppState,
+        settings: AppSettings,
+        names: NameMap,
+        now: Long,
+        strings: CoreStrings = EnglishCoreStrings,
+    ): Result {
         val export = state.export ?: return Result(emptyList(), emptySet())
         val engine = TimerEngine(settings.boosts)
         val finished = export.jobs
@@ -102,7 +111,7 @@ object FinishNotices {
         val notices = finished
             .filter { (job, at) -> job.key !in state.notified && at > now - MAX_AGE_SEC }
             .sortedBy { it.second }
-            .map { (job, _) -> notice(job, names) }
+            .map { (job, _) -> notice(job, names, strings) }
         // "Builder's Apprentice is ready": only for a cooldown that ended after the export. One that was
         // already over at T0 was visible in the game when the data was copied, so a sync never re-announces it.
         val ready = HelperStatuses.of(state, settings.boosts, now)
@@ -110,7 +119,7 @@ object FinishNotices {
             .filter { it.readyAt > export.timestamp }
         val readyNotices = ready
             .filter { readyKey(it) !in state.notified && it.readyAt > now - MAX_AGE_SEC }
-            .map(::readyNotice)
+            .map { readyNotice(it, strings) }
         return Result(notices + readyNotices, finished.map { it.first.key }.toSet() + ready.map(::readyKey))
     }
 
@@ -126,10 +135,10 @@ object FinishNotices {
 
     fun readyKey(status: HelperStatus.Ready): String = "helper:${status.kind.name}:${status.readyAt}"
 
-    fun readyNotice(status: HelperStatus.Ready): FinishNotice = FinishNotice(
+    fun readyNotice(status: HelperStatus.Ready, strings: CoreStrings = EnglishCoreStrings): FinishNotice = FinishNotice(
         jobKey = readyKey(status),
-        title = "${status.kind.fullName} is ready",
-        text = if (status.kind == HelperKind.APPRENTICE) "Assign it to an upgrade in Clash." else "Assign it to a research in Clash.",
+        title = strings.helperReadyTitle(status.kind),
+        text = strings.helperReadyText(status.kind),
     )
 
     /**
@@ -139,16 +148,9 @@ object FinishNotices {
     fun alarmAt(state: AppState, settings: AppSettings, now: Long): Long? =
         nextFinish(state, settings, now)?.plus(Finish.GRACE_SEC)
 
-    fun notice(job: Job, names: NameMap): FinishNotice {
-        val title = names.title(job)
-        val text = if (job.isNewBuilding) "$title is built." else "$title reached level ${job.targetLevel}."
-        val heading = when {
-            job.category == JobCategory.LAB && job.isGoblin -> "Goblin Researcher done: $title"
-            job.category == JobCategory.LAB -> "Lab free"
-            job.category == JobCategory.PET -> "Pet house free"
-            job.isGoblin -> "Goblin Builder done: $title"
-            else -> "Builder free: $title"
-        }
+    fun notice(job: Job, names: NameMap, strings: CoreStrings = EnglishCoreStrings): FinishNotice {
+        val title = names.title(job, strings)
+        val (heading, text) = strings.upgradeNotice(job, title)
         return FinishNotice(job.key, heading, text)
     }
 }

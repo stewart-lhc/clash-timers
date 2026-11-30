@@ -18,17 +18,7 @@ object Fallbacks {
         ItemKind.PET -> FallbackIcon.PET
     }
 
-    fun kindLabel(kind: ItemKind): String = when (kind) {
-        ItemKind.BUILDING -> "Building"
-        ItemKind.MODULE -> "Crafted defense module"
-        ItemKind.TRAP -> "Trap"
-        ItemKind.HERO -> "Hero"
-        ItemKind.GUARDIAN -> "Guardian"
-        ItemKind.TROOP -> "Troop / squad"
-        ItemKind.SPELL -> "Spell"
-        ItemKind.SIEGE_MACHINE -> "Siege machine"
-        ItemKind.PET -> "Pet"
-    }
+    fun kindLabel(kind: ItemKind, strings: CoreStrings = EnglishCoreStrings): String = strings.kindLabel(kind)
 }
 
 /**

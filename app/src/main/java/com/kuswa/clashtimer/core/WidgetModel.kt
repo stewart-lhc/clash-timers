@@ -55,8 +55,9 @@ data class WidgetModel(
     val nextChangeAt: Long?,
     /** The event Goblin Researcher's research while it runs (GOBLIN row under the lab row); null when done. */
     val labGoblinRow: WidgetRow? = null,
+    val strings: CoreStrings = EnglishCoreStrings,
 ) {
-    val buildersLabel: String get() = "BUILDERS $buildersBusy/$buildersTotal"
+    val buildersLabel: String get() = strings.buildersLabel(buildersBusy, buildersTotal)
     val title: String get() = townHall?.let { "$playerName TH$it" } ?: playerName
     /** The LAB section: own research first, then the Goblin Researcher's. */
     val labRows: List<WidgetRow> get() = listOfNotNull(labRow, labGoblinRow)
@@ -69,7 +70,7 @@ data class WidgetModel(
     val summaryRows: Triple<WidgetRow, WidgetRow, WidgetRow>
         get() = Triple(
             builderRows.firstOrNull { it.kind == RowKind.RUNNING } ?: builderRows.firstOrNull()
-                ?: WidgetModelBuilder.idleRow("Builders", GameIds.BUILDERS_HUT),
+                ?: WidgetModelBuilder.idleRow(strings.buildersSummaryName, GameIds.BUILDERS_HUT, strings),
             labRows.filter { it.kind == RowKind.RUNNING }.minByOrNull { it.finishAt ?: Long.MAX_VALUE } ?: labRow,
             petRow,
         )
@@ -81,13 +82,14 @@ data class BoostPill(
     val secondsLeft: Long?,
     /** A boost of this type is running or queued, so the small `−` (undo) is shown. */
     val canUndo: Boolean = secondsLeft != null,
+    val strings: CoreStrings = EnglishCoreStrings,
 ) {
     val active: Boolean get() = secondsLeft != null
     val text: String
         get() = secondsLeft?.let(WidgetModelBuilder::formatPill) ?: when (type) {
-            BoostType.BUILDER_BITE -> "Bite"
-            BoostType.STUDY_SOUP -> "Soup"
-            else -> "+1"
+            BoostType.BUILDER_BITE -> strings.bitePill
+            BoostType.STUDY_SOUP -> strings.soupPill
+            else -> strings.potionAddPill
         }
 }
 
@@ -145,6 +147,7 @@ data class WidgetRow(
     val unknownId: Int? = null,
     /** Local finish day and time, `Thu 18:36`, for the "Finish time" display setting. */
     val finishClock: String? = null,
+    val strings: CoreStrings = EnglishCoreStrings,
 ) {
     /** `Inferno Tower → 12`, `Super Wizard Tower (new)`. */
     val label: String
@@ -157,9 +160,9 @@ data class WidgetRow(
     /** Text when the per-second countdown is off (or for previews): `1d 20h`, `Completed`, `Idle`. */
     val staticStatus: String
         get() = when (kind) {
-            RowKind.RUNNING -> WidgetModelBuilder.formatRemaining(remaining)
-            RowKind.COMPLETED -> WidgetModelBuilder.COMPLETED
-            RowKind.IDLE -> WidgetModelBuilder.IDLE
+            RowKind.RUNNING -> strings.formatRemaining(remaining)
+            RowKind.COMPLETED -> strings.completed
+            RowKind.IDLE -> strings.idle
         }
 
     /**
@@ -190,22 +193,25 @@ object WidgetModelBuilder {
         now: Long,
         /** For clock times on the widget (helper `next 20:49`, finish times). */
         zone: ZoneId = ZoneId.systemDefault(),
+        strings: CoreStrings = EnglishCoreStrings,
     ): WidgetModel {
         val export = state.export
         val pills = { type: BoostType ->
-            BoostPill(type, boostLeft(state.boosts, type, now), state.boosts.any { it.type == type && it.end > now })
+            BoostPill(type, boostLeft(state.boosts, type, now), state.boosts.any { it.type == type && it.end > now }, strings)
         }
         if (export == null) {
             return WidgetModel(
-                hasData = false, playerName = settings.displayName, townHall = null,
+                hasData = false, playerName = settings.displayName(strings), townHall = null,
                 buildersBusy = 0, buildersTotal = settings.totalBuilders(null), goblinWorking = false,
                 bite = pills(BoostType.BUILDER_BITE), builderPotion = pills(BoostType.BUILDER_POTION),
                 researchPotion = pills(BoostType.RESEARCH_POTION), petPotion = pills(BoostType.PET_POTION),
                 studySoup = pills(BoostType.STUDY_SOUP),
                 builderRows = emptyList(),
-                labRow = idleRow("Laboratory", LABORATORY), petRow = idleRow("Pet House", PET_HOUSE),
-                footerLeft = if (state.syncFailed) listOf(FooterPart(SYNC_FAILED, FooterTone.ERROR)) else emptyList(),
+                labRow = idleRow(strings.laboratoryName, LABORATORY, strings),
+                petRow = idleRow(strings.petHouseName, PET_HOUSE, strings),
+                footerLeft = if (state.syncFailed) listOf(FooterPart(strings.syncFailed, FooterTone.ERROR)) else emptyList(),
                 footerRight = "", syncFailed = state.syncFailed, nextChangeAt = null,
+                strings = strings,
             )
         }
 
@@ -220,7 +226,7 @@ object WidgetModelBuilder {
             val workLeft = if (done) 0L else engine.remainingAt(job, export, state.links, state.boosts, at)
             val full = times.fullTime(job)?.takeIf { it >= job.remainingAtT0 }
                 ?: maxOf(state.firstRemaining[job.key] ?: 0L, job.remainingAtT0)
-            val title = names.title(job)
+            val title = names.title(job, strings)
             val button = when {
                 done -> RowButton.NONE
                 job.key == state.links.apprenticeJobKey -> RowButton.APPRENTICE
@@ -233,7 +239,7 @@ object WidgetModelBuilder {
             return WidgetRow(
                 kind = if (done) RowKind.COMPLETED else RowKind.RUNNING,
                 name = title,
-                levelText = if (job.isNewBuilding) "(new)" else job.targetLevel.toString(),
+                levelText = if (job.isNewBuilding) (if (strings.isChinese) "(新)" else "(new)") else job.targetLevel.toString(),
                 showArrow = !job.isNewBuilding,
                 iconIds = listOfNotNull(job.dataId, job.typeDataId, job.parentDataId).distinct(),
                 initials = initials(title),
@@ -245,7 +251,8 @@ object WidgetModelBuilder {
                 jobKey = job.key,
                 fallbackIcon = Fallbacks.icon(job.source.itemKind, names.isKnown(job)),
                 unknownId = job.dataId.takeUnless { names.isKnown(job) },
-                finishClock = FINISH_CLOCK.format(Instant.ofEpochSecond(finishAt).atZone(zone)),
+                finishClock = strings.finishClockFormatter.format(Instant.ofEpochSecond(finishAt).atZone(zone)),
+                strings = strings,
             )
         }
 
@@ -256,15 +263,15 @@ object WidgetModelBuilder {
         val builderRows = sorted(export.builderJobs).filter { !it.isGoblin || running(it) }.map(::row)
         // The lab can run two researches at once during the Goblin Researcher event (issues #2, #4).
         val labRow = sorted(export.labJobs.filter { !it.isGoblin }).firstOrNull()?.let(::row)
-            ?: idleRow("Laboratory", LABORATORY)
+            ?: idleRow(strings.laboratoryName, LABORATORY, strings)
         val labGoblinRow = sorted(export.labJobs.filter { it.isGoblin && running(it) }).firstOrNull()?.let(::row)
-        val petRow = sorted(export.petJobs).firstOrNull()?.let(::row) ?: idleRow("Pet House", PET_HOUSE)
+        val petRow = sorted(export.petJobs).firstOrNull()?.let(::row) ?: idleRow(strings.petHouseName, PET_HOUSE, strings)
 
         val helpers = HelperStatuses.of(state, settings.boosts, now)
         val footerLeft = if (state.syncFailed) {
-            listOf(FooterPart(SYNC_FAILED, FooterTone.ERROR))
+            listOf(FooterPart(strings.syncFailed, FooterTone.ERROR))
         } else {
-            helpers.map { helperLine(it, names, now, zone) }
+            helpers.map { helperLine(it, names, now, zone, strings) }
         }
 
         // Edges after which the model itself changes (countdown text edges are added by WidgetSchedule).
@@ -289,7 +296,7 @@ object WidgetModelBuilder {
 
         return WidgetModel(
             hasData = true,
-            playerName = settings.displayName,
+            playerName = settings.displayName(strings),
             townHall = export.townHallLevel,
             buildersBusy = export.regularBuilderJobs.count(::running),
             buildersTotal = settings.totalBuilders(export),
@@ -304,45 +311,47 @@ object WidgetModelBuilder {
             labGoblinRow = labGoblinRow,
             petRow = petRow,
             footerLeft = footerLeft,
-            footerRight = "synced ${formatAgo(now - export.timestamp)}",
+            footerRight = strings.syncedAgo(formatAgo(now - export.timestamp, strings)),
             syncFailed = state.syncFailed,
             nextChangeAt = edges.filter { it > now }.minOrNull(),
+            strings = strings,
         )
     }
 
     const val LABORATORY = 1000007
     const val PET_HOUSE = 1000068
 
-    internal fun idleRow(name: String, iconId: Int) = WidgetRow(
+    internal fun idleRow(name: String, iconId: Int, strings: CoreStrings = EnglishCoreStrings) = WidgetRow(
         kind = RowKind.IDLE, name = name, levelText = null, showArrow = false, iconIds = listOf(iconId),
         initials = initials(name), finishAt = null, remaining = 0, progress = 1f, button = RowButton.NONE,
+        strings = strings,
     )
 
     /** Heroes by their title (`King`, `Champion`), everything else by its full name. */
-    private fun shortName(job: Job, names: NameMap): String {
-        val title = names.title(job)
-        return if (job.source == JobSource.HERO && names.isKnown(job)) title.substringAfterLast(' ') else title
+    private fun shortName(job: Job, names: NameMap, strings: CoreStrings): String {
+        val title = names.title(job, strings)
+        return if (!strings.isChinese && job.source == JobSource.HERO && names.isKnown(job)) {
+            title.substringAfterLast(' ')
+        } else title
     }
 
     private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-    /** English day names: the widget font only has Latin letters. */
-    private val FINISH_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH)
 
-    /**
-     * One footer line per helper (plan 1.1 §3.5), replacing 1.0's misleading "idle":
-     * - working: `Apprentice: King · next 20:49` (next session start);
-     * - on cooldown: `Apprentice: 14h` (time until it can be assigned again);
-     * - ready: `Apprentice ready` + a drawn ✓ ([FooterPart.check]), in orange because it is unused.
-     */
-    fun helperLine(status: HelperStatus, names: NameMap, now: Long, zone: ZoneId): FooterPart {
-        val who = status.kind.shortName
+    fun helperLine(
+        status: HelperStatus,
+        names: NameMap,
+        now: Long,
+        zone: ZoneId,
+        strings: CoreStrings = EnglishCoreStrings,
+    ): FooterPart {
+        val who = strings.helperShortName(status.kind)
         return when (status) {
             is HelperStatus.Working -> {
-                val next = status.nextSession?.let { " · next " + CLOCK.format(Instant.ofEpochSecond(it).atZone(zone)) } ?: ""
-                FooterPart("$who: ${shortName(status.job, names)}$next")
+                val next = status.nextSession?.let { CLOCK.format(Instant.ofEpochSecond(it).atZone(zone)) }
+                FooterPart(strings.helperWorking(who, shortName(status.job, names, strings), next))
             }
-            is HelperStatus.Cooldown -> FooterPart("$who: ${HelperStatuses.formatCooldown(status.readyAt - now)}")
-            is HelperStatus.Ready -> FooterPart("$who ready", FooterTone.IDLE, check = true)
+            is HelperStatus.Cooldown -> FooterPart(strings.helperCooldown(who, HelperStatuses.formatCooldown(status.readyAt - now, strings)))
+            is HelperStatus.Ready -> FooterPart(strings.helperReady(who), FooterTone.IDLE, check = true)
         }
     }
 
@@ -390,28 +399,12 @@ object WidgetModelBuilder {
     }
 
     /** `1d 20h`, `5h 12m`, `12m`. Minutes are rounded up so a running job never shows `0m`. */
-    fun formatRemaining(seconds: Long): String {
-        val minutes = (seconds + 59) / 60
-        val d = minutes / (24 * 60)
-        val h = (minutes / 60) % 24
-        val m = minutes % 60
-        return when {
-            d > 0 -> "${d}d ${h}h"
-            h > 0 -> "${h}h ${m}m"
-            else -> "${m}m"
-        }
-    }
+    fun formatRemaining(seconds: Long, strings: CoreStrings = EnglishCoreStrings): String =
+        strings.formatRemaining(seconds)
 
     /** `just now`, `12m ago`, `4h ago`, `3d ago`. */
-    fun formatAgo(seconds: Long): String {
-        val s = seconds.coerceAtLeast(0)
-        return when {
-            s < 60 -> "just now"
-            s < 3600 -> "${s / 60}m ago"
-            s < 2 * 86400 -> "${s / 3600}h ago"
-            else -> "${s / 86400}d ago"
-        }
-    }
+    fun formatAgo(seconds: Long, strings: CoreStrings = EnglishCoreStrings): String =
+        strings.formatAgo(seconds)
 }
 
 /** Row sizes by widget height (plan 1.1 §5.5, issue #1). Nothing ever scrolls. */
