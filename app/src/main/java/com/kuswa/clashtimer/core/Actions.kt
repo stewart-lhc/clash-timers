@@ -83,8 +83,13 @@ object WidgetActions {
     }
 }
 
-/** A "something finished" notification. */
-data class FinishNotice(val jobKey: String, val title: String, val text: String)
+/** A "something finished" or pre-finish / boost-waste notification. */
+data class FinishNotice(
+    val jobKey: String,
+    val title: String,
+    val text: String,
+    val channel: NoticeChannel = NoticeChannel.UPGRADE_DONE,
+)
 
 object FinishNotices {
     /** Jobs that finished longer ago than this are marked as notified without a notification. */
@@ -106,13 +111,72 @@ object FinishNotices {
     ): Result {
         val export = state.export ?: return Result(emptyList(), emptySet())
         val engine = TimerEngine(settings.boosts)
-        val finished = export.jobs
-            .map { it to engine.finishTime(it, export, state.links, state.boosts) }
-            .filter { (_, at) -> Finish.isDone(at, now) }
+        val timings = export.jobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
+        val finished = timings.filter { (_, at) -> Finish.isDone(at, now) }
         val notices = finished
             .filter { (job, at) -> job.key !in state.notified && at > now - MAX_AGE_SEC }
             .sortedBy { it.second }
             .map { (job, _) -> notice(job, names, strings) }
+
+        val advanceNotices = mutableListOf<FinishNotice>()
+        val activeAdvanceKeys = mutableSetOf<String>()
+        val wasteNotices = mutableListOf<FinishNotice>()
+        val activeWasteKeys = mutableSetOf<String>()
+        val wasteLeadSec = settings.notifications.boostWasteLeadMin.coerceAtLeast(1) * 60L
+
+        for ((job, finishAt) in timings) {
+            if (Finish.isDone(finishAt, now)) continue
+
+            val leadSec = settings.notifications.leadSecondsFor(job.category)
+            if (leadSec > 0L) {
+                val triggerAt = maxOf(export.timestamp, finishAt - leadSec)
+                if (now >= triggerAt && finishAt - now <= leadSec) {
+                    val advKey = "advance:${job.key}:$finishAt"
+                    activeAdvanceKeys += advKey
+                    if (advKey !in state.notified) {
+                        val title = names.title(job, strings)
+                        val dur = BoostWaste.formatDurationShort(finishAt - now)
+                        advanceNotices += FinishNotice(
+                            jobKey = advKey,
+                            title = if (strings.isChinese) "$title 将于 $dur 后完成" else "$title finishes in $dur",
+                            text = if (strings.isChinese) {
+                                if (job.isNewBuilding) "$title 即将建造完成" else "$title 即将升至 ${job.targetLevel} 级"
+                            } else {
+                                if (job.isNewBuilding) "$title is almost built." else "$title level ${job.targetLevel} completes soon."
+                            },
+                            channel = NoticeChannel.UPGRADE_DONE,
+                        )
+                    }
+                }
+            }
+
+            if (settings.notifications.boostWasteWarningEnabled) {
+                val waste = BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, now)
+                if (waste != null) {
+                    val triggerAt = maxOf(export.timestamp, finishAt - wasteLeadSec)
+                    if (now >= triggerAt) {
+                        val wasteKey = "waste:${job.key}:$finishAt"
+                        activeWasteKeys += wasteKey
+                        if (wasteKey !in state.notified) {
+                            val title = names.title(job, strings)
+                            val wallStr = BoostWaste.formatDurationShort(waste.wastedWallSec)
+                            val savedStr = BoostWaste.formatDurationShort(waste.wastedSavedSec)
+                            wasteNotices += FinishNotice(
+                                jobKey = wasteKey,
+                                title = if (strings.isChinese) "防药水浪费提醒: $title" else "Boost waste warning: $title",
+                                text = if (strings.isChinese) {
+                                    "完成后仍有 $wallStr 加速将空转（约浪费 $savedStr 加速时长）"
+                                } else {
+                                    "$wallStr boost left idle after finish (~$savedStr saved time)"
+                                },
+                                channel = NoticeChannel.BOOST_WARNING,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // "Builder's Apprentice is ready": only for a cooldown that ended after the export. One that was
         // already over at T0 was visible in the game when the data was copied, so a sync never re-announces it.
         val ready = HelperStatuses.of(state, settings.boosts, now)
@@ -130,16 +194,18 @@ object FinishNotices {
         }
         val utilityReadyNotices = utilityReady
             .filter { AllHelpers.utilityReadyKey(it.kind, it.readyAt) !in state.notified && it.readyAt > now - MAX_AGE_SEC }
-            .map(AllHelpers::utilityReadyNotice)
+            .map { AllHelpers.utilityReadyNotice(it).copy(channel = NoticeChannel.HELPER_READY) }
         return Result(
-            notices + readyNotices + utilityReadyNotices,
+            notices + advanceNotices + wasteNotices + readyNotices + utilityReadyNotices,
             finished.map { it.first.key }.toSet() +
+                activeAdvanceKeys +
+                activeWasteKeys +
                 ready.map(::readyKey) +
                 utilityReady.map { AllHelpers.utilityReadyKey(it.kind, it.readyAt) },
         )
     }
 
-    /** Next finish time (epoch s) of a job that isn't [Finish.isDone] at [now], or a helper's cooldown end. */
+    /** Next finish time (epoch s) of a job, advance reminder, waste alert, or helper cooldown end. */
     fun nextFinish(
         state: AppState,
         settings: AppSettings,
@@ -148,8 +214,8 @@ object FinishNotices {
     ): Long? {
         val export = state.export ?: return null
         val engine = TimerEngine(settings.boosts)
-        val jobs = export.jobs.map { engine.finishTime(it, export, state.links, state.boosts) }
-            .filter { !Finish.isDone(it, now) }
+        val timings = export.jobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
+        val jobs = timings.map { it.second }.filter { !Finish.isDone(it, now) }
         val helpers = HelperStatuses.of(state, settings.boosts, now).filterIsInstance<HelperStatus.Cooldown>().map { it.readyAt }
         val utilityHelpers = if (includeAllHelpers) {
             AllHelpers.of(state, settings.boosts, now)
@@ -159,7 +225,24 @@ object FinishNotices {
         } else {
             emptyList()
         }
-        return (jobs + helpers + utilityHelpers).minOrNull()
+        val wasteLeadSec = settings.notifications.boostWasteLeadMin.coerceAtLeast(1) * 60L
+        val extraTriggers = buildList {
+            for ((job, finishAt) in timings) {
+                if (Finish.isDone(finishAt, now)) continue
+                val advLead = settings.notifications.leadSecondsFor(job.category)
+                if (advLead > 0L) {
+                    val t = finishAt - advLead
+                    if (t > now) add(t)
+                }
+                if (settings.notifications.boostWasteWarningEnabled &&
+                    BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, now) != null
+                ) {
+                    val t = finishAt - wasteLeadSec
+                    if (t > now) add(t)
+                }
+            }
+        }
+        return (jobs + helpers + utilityHelpers + extraTriggers).minOrNull()
     }
 
     fun readyKey(status: HelperStatus.Ready): String = "helper:${status.kind.name}:${status.readyAt}"
@@ -168,6 +251,7 @@ object FinishNotices {
         jobKey = readyKey(status),
         title = strings.helperReadyTitle(status.kind),
         text = strings.helperReadyText(status.kind),
+        channel = NoticeChannel.HELPER_READY,
     )
 
     /**

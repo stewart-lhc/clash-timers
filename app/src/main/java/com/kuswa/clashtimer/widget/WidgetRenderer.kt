@@ -193,7 +193,22 @@ class WidgetRenderer(private val context: Context) {
 
         when (row.kind) {
             RowKind.RUNNING -> {
-                v.setProgressBar(R.id.row_fill, 1000, (row.progress * 1000).roundToInt(), false)
+                val pct = (row.progress * 1000).roundToInt()
+                val waste = row.wasteWarning
+                if (waste != null) {
+                    v.setInt(R.id.row, "setBackgroundResource", R.drawable.row_slot_warn)
+                    v.setViewVisibility(R.id.row_fill, View.GONE)
+                    v.setViewVisibility(R.id.row_fill_warn, View.VISIBLE)
+                    v.setProgressBar(R.id.row_fill_warn, 1000, pct, false)
+                    v.setViewVisibility(R.id.row_waste_badge, View.VISIBLE)
+                    v.setTextViewText(R.id.row_waste_badge, waste.badgeText)
+                } else {
+                    v.setInt(R.id.row, "setBackgroundResource", R.drawable.row_slot)
+                    v.setViewVisibility(R.id.row_fill, View.VISIBLE)
+                    v.setProgressBar(R.id.row_fill, 1000, pct, false)
+                    v.setViewVisibility(R.id.row_fill_warn, View.GONE)
+                    v.setViewVisibility(R.id.row_waste_badge, View.GONE)
+                }
                 icons.bitmap("clock", (12 * density).roundToInt())?.let { v.setImageViewBitmap(R.id.row_clock, it) }
                 // Ticking seconds only for "Time left"; finish times are static text (no seconds).
                 val ticking = live && style == CountdownStyle.TIME_LEFT
@@ -209,6 +224,8 @@ class WidgetRenderer(private val context: Context) {
             }
             RowKind.COMPLETED, RowKind.IDLE -> {
                 v.setViewVisibility(R.id.row_fill, View.GONE)
+                v.setViewVisibility(R.id.row_fill_warn, View.GONE)
+                v.setViewVisibility(R.id.row_waste_badge, View.GONE)
                 v.setInt(R.id.row, "setBackgroundResource", R.drawable.row_done)
                 v.setViewVisibility(R.id.row_clock, View.GONE)
                 v.setViewVisibility(R.id.row_chrono, View.GONE)

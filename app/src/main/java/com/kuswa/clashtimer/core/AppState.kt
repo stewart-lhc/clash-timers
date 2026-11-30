@@ -59,6 +59,7 @@ data class AppSettings(
     val countdownStyle: CountdownStyle = CountdownStyle.TIME_LEFT,
     /** In-app language override: SYSTEM / ZH_CN / EN. */
     val language: AppLanguage = AppLanguage.SYSTEM,
+    val notifications: NotificationPrefs = NotificationPrefs(),
 ) {
     /** The name the widget shows: [playerName], or [DEFAULT_PLAYER_NAME] if it is missing or blank. */
     val displayName: String get() = displayName(EnglishCoreStrings)

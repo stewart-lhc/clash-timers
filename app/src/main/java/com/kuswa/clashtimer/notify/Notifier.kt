@@ -14,22 +14,43 @@ import androidx.core.content.ContextCompat
 import com.kuswa.clashtimer.MainActivity
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.FinishNotice
+import com.kuswa.clashtimer.core.NoticeChannel
 
-/** "Builder free: Inferno Tower" / "Lab free" / "Pet house free". */
+/** Posts notifications on dedicated Upgrade Done, Boost Warning, and Helper Ready channels. */
 object Notifier {
-    const val CHANNEL_ID = "finished"
-    private const val CLASH_PACKAGE = "com.supercell.clashofclans"
+    const val CHANNEL_ID = "channel_upgrade_done"
+
+    private val CLASH_PACKAGES = listOf(
+        "com.supercell.clashofclans",
+        "com.tencent.tmgp.supercell.clashofclans",
+    )
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.notif_channel_finished_name),
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = context.getString(R.string.notif_channel_finished_desc)
+        val specs = listOf(
+            Triple(
+                NoticeChannel.UPGRADE_DONE.id,
+                context.getString(R.string.notif_channel_finished_name),
+                NotificationManager.IMPORTANCE_HIGH to context.getString(R.string.notif_channel_finished_desc),
+            ),
+            Triple(
+                NoticeChannel.BOOST_WARNING.id,
+                "Boost Waste Warnings",
+                NotificationManager.IMPORTANCE_HIGH to "Alerts before an upgrade completes while potions/snacks would go to waste",
+            ),
+            Triple(
+                NoticeChannel.HELPER_READY.id,
+                "Helper Ready",
+                NotificationManager.IMPORTANCE_DEFAULT to "Alerts when Builder's Apprentice, Lab Assistant, Prospector, or Alchemist is ready",
+            ),
+        )
+        for ((id, name, impDesc) in specs) {
+            if (nm.getNotificationChannel(id) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(id, name, impDesc.first).apply { description = impDesc.second },
+                )
+            }
         }
-        nm.createNotificationChannel(channel)
     }
 
     /** True if the app may post notifications (runtime permission on Android 13+, and not blocked in settings). */
@@ -40,18 +61,23 @@ object Notifier {
         return permission && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    /** Posts one notification per finished job; returns false if notifications are blocked. */
+    /** Posts one notification per notice on its corresponding channel; returns false if notifications are blocked. */
     fun post(context: Context, notices: List<FinishNotice>): Boolean {
         if (!allowed(context)) return false
         ensureChannel(context)
         val nm = NotificationManagerCompat.from(context)
         for (n in notices) {
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            val priority = if (n.channel == NoticeChannel.HELPER_READY) {
+                NotificationCompat.PRIORITY_DEFAULT
+            } else {
+                NotificationCompat.PRIORITY_HIGH
+            }
+            val notification = NotificationCompat.Builder(context, n.channel.id)
                 .setSmallIcon(R.drawable.ic_stat_timer)
                 .setContentTitle(n.title)
                 .setContentText(n.text)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setPriority(priority)
                 .setAutoCancel(true)
                 .setContentIntent(openIntent(context))
                 .build()
@@ -64,10 +90,12 @@ object Notifier {
         return true
     }
 
-    /** Tapping a notification opens Clash of Clans if it's installed, otherwise this app. */
+    /** Tapping a notification opens Clash of Clans (global or CN server) if installed, otherwise this app. */
     private fun openIntent(context: Context): PendingIntent {
-        val intent = context.packageManager.getLaunchIntentForPackage(CLASH_PACKAGE)
-            ?: Intent(context, MainActivity::class.java)
+        val clashIntent = CLASH_PACKAGES.firstNotNullOfOrNull { pkg ->
+            context.packageManager.getLaunchIntentForPackage(pkg)
+        }
+        val intent = clashIntent ?: Intent(context, MainActivity::class.java)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
