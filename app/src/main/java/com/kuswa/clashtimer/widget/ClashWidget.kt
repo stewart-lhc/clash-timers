@@ -100,7 +100,6 @@ class ClashWidgetReceiver : AppWidgetProvider() {
                         updated to msg
                     }
                 }
-                }
                 repo.log("tap", null, line)
             } catch (t: Throwable) {
                 repo.log("tap", false, "Tap failed: ${t.javaClass.simpleName}: ${t.message}")

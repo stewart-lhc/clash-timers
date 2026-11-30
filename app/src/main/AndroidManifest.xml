@@ -53,7 +53,7 @@
             android:excludeFromRecents="true"
             android:label="Clash Timers crash"
             android:process=":crash"
-            android:taskAffinity="com.kuswa.clashtimer.crash"
+            android:taskAffinity="${applicationId}.crash"
             android:theme="@style/Theme.ClashTimer" />
 
         <!-- Launched by the widget's Sync button, QS tile, or system Share (ACTION_SEND). -->
@@ -96,6 +96,19 @@
             android:name=".widget.ClashWidgetListService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <service
+            android:name=".sync.ClashAutoSyncService"
+            android:exported="true"
+            android:label="@string/auto_sync_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/clash_auto_sync_config" />
+        </service>
 
         <receiver
             android:name=".widget.ClashWidgetReceiver"

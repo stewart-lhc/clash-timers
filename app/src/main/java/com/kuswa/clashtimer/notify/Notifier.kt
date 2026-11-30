@@ -35,13 +35,13 @@ object Notifier {
             ),
             Triple(
                 NoticeChannel.BOOST_WARNING.id,
-                "Boost Waste Warnings",
-                NotificationManager.IMPORTANCE_HIGH to "Alerts before an upgrade completes while potions/snacks would go to waste",
+                context.getString(R.string.notif_channel_waste_name),
+                NotificationManager.IMPORTANCE_HIGH to context.getString(R.string.notif_channel_waste_desc),
             ),
             Triple(
                 NoticeChannel.HELPER_READY.id,
-                "Helper Ready",
-                NotificationManager.IMPORTANCE_DEFAULT to "Alerts when Builder's Apprentice, Lab Assistant, Prospector, or Alchemist is ready",
+                context.getString(R.string.notif_channel_helper_name),
+                NotificationManager.IMPORTANCE_DEFAULT to context.getString(R.string.notif_channel_helper_desc),
             ),
         )
         for ((id, name, impDesc) in specs) {

@@ -110,7 +110,7 @@ class WidgetRenderer(private val context: Context) {
 
         val mode = layoutMode(options, model.allRows.size)
         val compact = mode != LayoutMode.NORMAL || config.themeStyle == WidgetThemeStyle.COMPACT_TOP3
-        val nowMs = System.currentTimeMillis()
+        val nowMs = com.kuswa.clashtimer.core.TimeCalibration.effectiveNowMs(System.currentTimeMillis(), model.timeOffsetSec)
         val elapsed = SystemClock.elapsedRealtime()
         fun fill(@IdRes container: Int, rows: List<WidgetRow>) {
             rv.removeAllViews(container)

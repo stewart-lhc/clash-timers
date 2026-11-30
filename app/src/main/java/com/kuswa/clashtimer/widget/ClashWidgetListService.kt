@@ -45,6 +45,7 @@ class ClashWidgetListService : RemoteViewsService() {
         private var entries: List<ListEntry> = emptyList()
         private var liveCountdown: Boolean = true
         private var countdownStyle: CountdownStyle = CountdownStyle.TIME_LEFT
+        private var timeOffsetSec: Long = 0L
         private val renderer by lazy { WidgetRenderer(context) }
 
         override fun onCreate() = Unit
@@ -64,6 +65,7 @@ class ClashWidgetListService : RemoteViewsService() {
             )
             liveCountdown = effectiveSettings.liveCountdown
             countdownStyle = effectiveSettings.countdownStyle
+            timeOffsetSec = state.timeOffsetSec
 
             val model = WidgetModelBuilder.build(
                 state = state,
@@ -113,7 +115,7 @@ class ClashWidgetListService : RemoteViewsService() {
                     compact = true,
                     live = liveCountdown,
                     style = countdownStyle,
-                    nowMs = System.currentTimeMillis(),
+                    nowMs = com.kuswa.clashtimer.core.TimeCalibration.effectiveNowMs(System.currentTimeMillis(), timeOffsetSec),
                     elapsed = SystemClock.elapsedRealtime(),
                     widgetId = widgetId,
                     useFillInIntent = true,

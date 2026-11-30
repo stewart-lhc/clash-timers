@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clash Timers</string>
-    <string name="widget_name">Clash Timers</string>
-    <string name="widget_description">Builder, lab and pet house timers from your village data export</string>
-    <string name="tile_label">Clash Sync</string>
-    <string name="share_sync_label">Sync to Clash Timers</string>
+    <string name="app_name">Clash Timers+</string>
+    <string name="widget_name">Clash Timers+</string>
+    <string name="widget_description">Builder, lab, pet house, helper and Builder Base timers from your village export</string>
+    <string name="tile_label">Clash Sync+</string>
+    <string name="share_sync_label">Sync to Clash Timers+</string>
+    <string name="auto_sync_service_label">Clash Timers+ Auto Sync</string>
+    <string name="auto_sync_service_desc">Watches window switches out of Clash of Clans to sync your copied export without reading screen content.</string>
 
     <!-- Main Screen -->
     <string name="main_title">Clash Timers</string>
@@ -129,6 +131,10 @@
     <!-- Widget static strings & Notifier -->
     <string name="widget_sync_btn">Sync</string>
     <string name="widget_empty_hint">Clash: Settings, Data Export, Copy</string>
-    <string name="notif_channel_finished_name">Upgrade finished</string>
-    <string name="notif_channel_finished_desc">A builder, the lab or the pet house became free, or a helper is ready</string>
+    <string name="notif_channel_finished_name">Upgrade Finished &amp; Reminders</string>
+    <string name="notif_channel_finished_desc">Alerts when a builder, lab, or pet finishes (plus advance reminders)</string>
+    <string name="notif_channel_waste_name">Boost Waste Warnings</string>
+    <string name="notif_channel_waste_desc">Alerts before an upgrade completes while active potions or snacks would go idle</string>
+    <string name="notif_channel_helper_name">Helper Ready</string>
+    <string name="notif_channel_helper_desc">Alerts when Apprentice, Lab Assistant, Prospector, or Alchemist finishes cooldown</string>
 </resources>

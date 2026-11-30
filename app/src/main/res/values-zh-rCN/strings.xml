@@ -2,8 +2,11 @@
 <resources>
     <string name="app_name">部落倒计时</string>
     <string name="widget_name">部落倒计时</string>
-    <string name="widget_description">离线追踪部落冲突建筑工人、实验室与战宠倒计时</string>
-    <string name="tile_label">部落同步</string>
+    <string name="widget_description">离线追踪部落冲突家乡与夜世界建筑、实验室、战宠与帮手倒计时</string>
+    <string name="tile_label">部落速同步</string>
+    <string name="share_sync_label">同步到部落倒计时</string>
+    <string name="auto_sync_service_label">部落倒计时自动同步</string>
+    <string name="auto_sync_service_desc">仅监听切出《部落冲突》的窗口变化并触发离线同步，不读取任何屏幕内容。</string>
 
     <!-- 主界面 -->
     <string name="main_title">部落倒计时</string>
@@ -128,6 +131,10 @@
     <!-- 小部件静态文案与通知渠道 -->
     <string name="widget_sync_btn">同步</string>
     <string name="widget_empty_hint">游戏内：设置 &gt; 数据导出 &gt; 复制</string>
-    <string name="notif_channel_finished_name">升级完工提醒</string>
-    <string name="notif_channel_finished_desc">建筑工人、实验室、战宠完工或助手冷却完毕提醒</string>
+    <string name="notif_channel_finished_name">升级完工与提前提醒</string>
+    <string name="notif_channel_finished_desc">建筑工人、实验室、战宠或夜世界完工及提前预警通知</string>
+    <string name="notif_channel_waste_name">防药水浪费提醒</string>
+    <string name="notif_channel_waste_desc">药水或零食即将因升级完成而空转时的提前提醒</string>
+    <string name="notif_channel_helper_name">帮手就绪通知</string>
+    <string name="notif_channel_helper_desc">建筑工人学徒、实验助手、探矿者或炼金术士冷却完毕通知</string>
 </resources>

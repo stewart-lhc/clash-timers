@@ -66,6 +66,7 @@ data class WidgetModel(
     val clockTowerCooldownLeft: Long? = null,
     val bbBuilderRows: List<WidgetRow> = emptyList(),
     val bbLabRow: WidgetRow = WidgetModelBuilder.idleRow("Star Laboratory", WidgetModelBuilder.STAR_LABORATORY),
+    val timeOffsetSec: Long = 0L,
 ) {
     val buildersLabel: String get() = strings.buildersLabel(buildersBusy, buildersTotal)
     val idleBuildersCount: Int get() = (buildersTotal - buildersBusy).coerceAtLeast(0)
@@ -227,9 +228,10 @@ object WidgetModelBuilder {
         zone: ZoneId = ZoneId.systemDefault(),
         strings: CoreStrings = EnglishCoreStrings,
     ): WidgetModel {
+        val calNow = TimeCalibration.effectiveNow(now, state.timeOffsetSec)
         val export = state.export
         val pills = { type: BoostType ->
-            BoostPill(type, boostLeft(state.boosts, type, now), state.boosts.any { it.type == type && it.end > now }, strings)
+            BoostPill(type, boostLeft(state.boosts, type, calNow), state.boosts.any { it.type == type && it.end > calNow }, strings)
         }
         if (export == null) {
             return WidgetModel(
@@ -245,19 +247,20 @@ object WidgetModelBuilder {
                 footerRight = "", syncFailed = state.syncFailed, nextChangeAt = null,
                 strings = strings,
                 villageScope = settings.villageScope,
+                timeOffsetSec = state.timeOffsetSec,
             )
         }
 
         val engine = TimerEngine(settings.boosts)
-        val at = maxOf(now, export.timestamp) // the engine starts at T0
+        val at = maxOf(calNow, export.timestamp) // the engine starts at T0
         val allExportJobs = export.jobs + export.bbJobs
         val timings = allExportJobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
         val finish = timings.toMap().mapKeys { it.key.key }
-        fun running(job: Job) = !Finish.isDone(finish.getValue(job.key), now)
+        fun running(job: Job) = !Finish.isDone(finish.getValue(job.key), calNow)
 
         fun row(job: Job): WidgetRow {
             val finishAt = finish.getValue(job.key)
-            val done = Finish.isDone(finishAt, now)
+            val done = Finish.isDone(finishAt, calNow)
             val workLeft = if (done) 0L else engine.remainingAt(job, export, state.links, state.boosts, at)
             val full = times.fullTime(job)?.takeIf { it >= job.remainingAtT0 }
                 ?: maxOf(state.firstRemaining[job.key] ?: 0L, job.remainingAtT0)
@@ -266,7 +269,7 @@ object WidgetModelBuilder {
                 done -> RowButton.NONE
                 job.key == state.links.apprenticeJobKey -> RowButton.APPRENTICE
                 job.key == state.links.labAssistantJobKey -> RowButton.LAB_ASSISTANT
-                job.category == JobCategory.PET -> RowButton.NONE
+                job.category == JobCategory.PET || job.category == JobCategory.BB_BUILDER || job.category == JobCategory.BB_LAB -> RowButton.NONE
                 // The Lab Assistant can't work for the Goblin Researcher.
                 job.category == JobCategory.LAB && job.isGoblin -> RowButton.NONE
                 else -> RowButton.LINK
@@ -279,7 +282,7 @@ object WidgetModelBuilder {
                 iconIds = listOfNotNull(job.dataId, job.typeDataId, job.parentDataId).distinct(),
                 initials = initials(title),
                 finishAt = finishAt,
-                remaining = if (done) 0 else finishAt - now,
+                remaining = if (done) 0 else finishAt - calNow,
                 progress = if (done || full <= 0) 1f else (1.0 - workLeft.toDouble() / full).coerceIn(0.0, 1.0).toFloat(),
                 button = button,
                 goblin = job.isGoblin,
@@ -289,7 +292,7 @@ object WidgetModelBuilder {
                 finishClock = strings.finishClockFormatter.format(Instant.ofEpochSecond(finishAt).atZone(zone)),
                 strings = strings,
                 helperRecurrent = job.helperLinked,
-                wasteWarning = if (done) null else BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, now),
+                wasteWarning = if (done) null else BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, calNow),
             )
         }
 
@@ -308,14 +311,14 @@ object WidgetModelBuilder {
         val bbLabRow = sorted(export.bbLabJobs).firstOrNull()?.let(::row)
             ?: idleRow(if (strings.isChinese) "星空实验室" else "Star Laboratory", STAR_LABORATORY, strings)
         val ctCooldownLeft = export.clockTowerCooldownRemaining
-            ?.let { (export.timestamp + it - now).takeIf { rem -> rem > 0 } }
+            ?.let { (export.timestamp + it - calNow).takeIf { rem -> rem > 0 } }
 
-        val helpers = HelperStatuses.of(state, settings.boosts, now)
-        val allHelpers = AllHelpers.of(state, settings.boosts, now)
+        val helpers = HelperStatuses.of(state, settings.boosts, calNow)
+        val allHelpers = AllHelpers.of(state, settings.boosts, calNow)
         val footerLeft = if (state.syncFailed) {
             listOf(FooterPart(strings.syncFailed, FooterTone.ERROR))
         } else {
-            helpers.map { helperLine(it, names, now, zone, strings) }
+            helpers.map { helperLine(it, names, calNow, zone, strings) }
         }
 
         // Edges after which the model itself changes (countdown text edges are added by WidgetSchedule).
@@ -325,20 +328,20 @@ object WidgetModelBuilder {
             allExportJobs.filter(::running).forEach { job ->
                 engine.boostsFor(job, export, state.links, state.boosts).mapNotNull { it.nextEdgeAfter(at) }.forEach(::add)
             }
-            state.boosts.filter { it.end > now }.forEach { add(if (it.start > now) it.start else it.end) }
-            BoostType.entries.forEach { type -> boostLeft(state.boosts, type, now)?.let { add(now + pillEdgeIn(it)) } }
-            add(export.timestamp + agoEdge(now - export.timestamp))
+            state.boosts.filter { it.end > calNow }.forEach { add(if (it.start > calNow) it.start else it.end) }
+            BoostType.entries.forEach { type -> boostLeft(state.boosts, type, calNow)?.let { add(calNow + pillEdgeIn(it)) } }
+            add(export.timestamp + agoEdge(calNow - export.timestamp))
             // Helper lines count forward by themselves: next session passes, cooldown text, ready.
             helpers.forEach { h ->
                 when (h) {
                     is HelperStatus.Working -> h.nextSession?.let(::add)
-                    is HelperStatus.Cooldown -> { add(h.readyAt); HelperStatuses.cooldownTextEdge(h.readyAt, now)?.let(::add) }
+                    is HelperStatus.Cooldown -> { add(h.readyAt); HelperStatuses.cooldownTextEdge(h.readyAt, calNow)?.let(::add) }
                     is HelperStatus.Ready -> Unit
                 }
             }
             allHelpers.filterIsInstance<AllHelperStatus.Cooldown>()
                 .filter { it.kind.isUtilityHelper }
-                .forEach { c -> add(c.readyAt); HelperStatuses.cooldownTextEdge(c.readyAt, now)?.let(::add) }
+                .forEach { c -> add(c.readyAt); HelperStatuses.cooldownTextEdge(c.readyAt, calNow)?.let(::add) }
         }
 
         return WidgetModel(
@@ -358,9 +361,9 @@ object WidgetModelBuilder {
             labGoblinRow = labGoblinRow,
             petRow = petRow,
             footerLeft = footerLeft,
-            footerRight = strings.syncedAgo(formatAgo(now - export.timestamp, strings)),
+            footerRight = strings.syncedAgo(formatAgo(calNow - export.timestamp, strings)),
             syncFailed = state.syncFailed,
-            nextChangeAt = edges.filter { it > now }.minOrNull(),
+            nextChangeAt = edges.filter { it > calNow }.minOrNull()?.minus(state.timeOffsetSec),
             strings = strings,
             allHelperStatuses = allHelpers,
             villageScope = settings.villageScope,
@@ -371,6 +374,7 @@ object WidgetModelBuilder {
             clockTowerCooldownLeft = ctCooldownLeft,
             bbBuilderRows = bbBuilderRows,
             bbLabRow = bbLabRow,
+            timeOffsetSec = state.timeOffsetSec,
         )
     }
 

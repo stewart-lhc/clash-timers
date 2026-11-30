@@ -138,11 +138,12 @@ class SyncActivity : ComponentActivity() {
         const val SOURCE_WIDGET = "widget"
         const val SOURCE_TILE = "tile"
         const val SOURCE_SHARE = "share"
+        const val SOURCE_AUTO = "auto"
         private const val FOCUS_FALLBACK_MS = 1500L
         private const val HARD_TIMEOUT_MS = 8000L
 
         /** Explicit intent for the widget's Sync button, Quick Settings tile, or background triggers. */
-        fun intent(context: Context, source: String, silent: Boolean = false): Intent =
+        fun intent(context: Context, source: String, silent: Boolean = (source == SOURCE_AUTO)): Intent =
             Intent(context, SyncActivity::class.java)
                 .putExtra(EXTRA_SOURCE, source)
                 .putExtra(EXTRA_SILENT, silent)

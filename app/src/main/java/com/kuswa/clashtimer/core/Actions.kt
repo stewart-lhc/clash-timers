@@ -115,12 +115,13 @@ object FinishNotices {
         includeAllHelpers: Boolean = false,
     ): Result {
         val export = state.export ?: return Result(emptyList(), emptySet())
+        val calNow = TimeCalibration.effectiveNow(now, state.timeOffsetSec)
         val engine = TimerEngine(settings.boosts)
         val trackedJobs = export.jobs + if (settings.villageScope != VillageScope.HOME) export.bbJobs else emptyList()
         val timings = trackedJobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
-        val finished = timings.filter { (_, at) -> Finish.isDone(at, now) }
+        val finished = timings.filter { (_, at) -> Finish.isDone(at, calNow) }
         val notices = finished
-            .filter { (job, at) -> job.key !in state.notified && at > now - MAX_AGE_SEC }
+            .filter { (job, at) -> job.key !in state.notified && at > calNow - MAX_AGE_SEC }
             .sortedBy { it.second }
             .map { (job, _) -> notice(job, names, strings) }
 
@@ -131,17 +132,17 @@ object FinishNotices {
         val wasteLeadSec = settings.notifications.boostWasteLeadMin.coerceAtLeast(1) * 60L
 
         for ((job, finishAt) in timings) {
-            if (Finish.isDone(finishAt, now)) continue
+            if (Finish.isDone(finishAt, calNow)) continue
 
             val leadSec = settings.notifications.leadSecondsFor(job.category)
             if (leadSec > 0L) {
                 val triggerAt = maxOf(export.timestamp, finishAt - leadSec)
-                if (now >= triggerAt && finishAt - now <= leadSec) {
+                if (calNow >= triggerAt && finishAt - calNow <= leadSec) {
                     val advKey = "advance:${job.key}:$finishAt"
                     activeAdvanceKeys += advKey
                     if (advKey !in state.notified) {
                         val title = names.title(job, strings)
-                        val dur = BoostWaste.formatDurationShort(finishAt - now)
+                        val dur = BoostWaste.formatDurationShort(finishAt - calNow)
                         advanceNotices += FinishNotice(
                             jobKey = advKey,
                             title = if (strings.isChinese) "$title 将于 $dur 后完成" else "$title finishes in $dur",
@@ -157,10 +158,10 @@ object FinishNotices {
             }
 
             if (settings.notifications.boostWasteWarningEnabled) {
-                val waste = BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, now)
+                val waste = BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, calNow)
                 if (waste != null) {
                     val triggerAt = maxOf(export.timestamp, finishAt - wasteLeadSec)
-                    if (now >= triggerAt) {
+                    if (calNow >= triggerAt) {
                         val wasteKey = "waste:${job.key}:$finishAt"
                         activeWasteKeys += wasteKey
                         if (wasteKey !in state.notified) {
@@ -185,21 +186,21 @@ object FinishNotices {
 
         // "Builder's Apprentice is ready": only for a cooldown that ended after the export. One that was
         // already over at T0 was visible in the game when the data was copied, so a sync never re-announces it.
-        val ready = HelperStatuses.of(state, settings.boosts, now)
+        val ready = HelperStatuses.of(state, settings.boosts, calNow)
             .filterIsInstance<HelperStatus.Ready>()
             .filter { it.readyAt > export.timestamp }
         val readyNotices = ready
-            .filter { readyKey(it) !in state.notified && it.readyAt > now - MAX_AGE_SEC }
+            .filter { readyKey(it) !in state.notified && it.readyAt > calNow - MAX_AGE_SEC }
             .map { readyNotice(it, strings) }
         val utilityReady = if (includeAllHelpers) {
-            AllHelpers.of(state, settings.boosts, now)
+            AllHelpers.of(state, settings.boosts, calNow)
                 .filterIsInstance<AllHelperStatus.Ready>()
                 .filter { it.kind.isUtilityHelper && it.hasExplicitCooldown && it.readyAt > export.timestamp }
         } else {
             emptyList()
         }
         val utilityReadyNotices = utilityReady
-            .filter { AllHelpers.utilityReadyKey(it.kind, it.readyAt) !in state.notified && it.readyAt > now - MAX_AGE_SEC }
+            .filter { AllHelpers.utilityReadyKey(it.kind, it.readyAt) !in state.notified && it.readyAt > calNow - MAX_AGE_SEC }
             .map { AllHelpers.utilityReadyNotice(it).copy(channel = NoticeChannel.HELPER_READY) }
         return Result(
             notices + advanceNotices + wasteNotices + readyNotices + utilityReadyNotices,
@@ -219,13 +220,14 @@ object FinishNotices {
         includeAllHelpers: Boolean = false,
     ): Long? {
         val export = state.export ?: return null
+        val calNow = TimeCalibration.effectiveNow(now, state.timeOffsetSec)
         val engine = TimerEngine(settings.boosts)
         val trackedJobs = export.jobs + if (settings.villageScope != VillageScope.HOME) export.bbJobs else emptyList()
         val timings = trackedJobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
-        val jobs = timings.map { it.second }.filter { !Finish.isDone(it, now) }
-        val helpers = HelperStatuses.of(state, settings.boosts, now).filterIsInstance<HelperStatus.Cooldown>().map { it.readyAt }
+        val jobs = timings.map { it.second }.filter { !Finish.isDone(it, calNow) }
+        val helpers = HelperStatuses.of(state, settings.boosts, calNow).filterIsInstance<HelperStatus.Cooldown>().map { it.readyAt }
         val utilityHelpers = if (includeAllHelpers) {
-            AllHelpers.of(state, settings.boosts, now)
+            AllHelpers.of(state, settings.boosts, calNow)
                 .filterIsInstance<AllHelperStatus.Cooldown>()
                 .filter { it.kind.isUtilityHelper }
                 .map { it.readyAt }
@@ -235,21 +237,21 @@ object FinishNotices {
         val wasteLeadSec = settings.notifications.boostWasteLeadMin.coerceAtLeast(1) * 60L
         val extraTriggers = buildList {
             for ((job, finishAt) in timings) {
-                if (Finish.isDone(finishAt, now)) continue
+                if (Finish.isDone(finishAt, calNow)) continue
                 val advLead = settings.notifications.leadSecondsFor(job.category)
                 if (advLead > 0L) {
                     val t = finishAt - advLead
-                    if (t > now) add(t)
+                    if (t > calNow) add(t)
                 }
                 if (settings.notifications.boostWasteWarningEnabled &&
-                    BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, now) != null
+                    BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, calNow) != null
                 ) {
                     val t = finishAt - wasteLeadSec
-                    if (t > now) add(t)
+                    if (t > calNow) add(t)
                 }
             }
         }
-        return (jobs + helpers + utilityHelpers + extraTriggers).minOrNull()
+        return (jobs + helpers + utilityHelpers + extraTriggers).minOrNull()?.minus(state.timeOffsetSec)
     }
 
     fun readyKey(status: HelperStatus.Ready): String = "helper:${status.kind.name}:${status.readyAt}"

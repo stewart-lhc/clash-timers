@@ -1,58 +1,58 @@
 package com.kuswa.clashtimer.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+private val ClashDarkScheme = darkColorScheme(
+    primary = ClashGoldBright,
+    onPrimary = ClashOakDeep,
+    primaryContainer = ClashOak,
+    onPrimaryContainer = ClashGoldBright,
+    secondary = ClashEmeraldBright,
+    onSecondary = ClashOakDeep,
+    secondaryContainer = Color(0xFF254516),
+    onSecondaryContainer = ClashEmeraldBright,
+    tertiary = ClashCrimson,
+    background = ClashBackgroundDark,
+    onBackground = ClashTextDark,
+    surface = ClashCardDark,
+    onSurface = ClashTextDark,
+    surfaceVariant = Color(0xFF33251B),
+    onSurfaceVariant = ClashSubtextDark,
+    outlineVariant = Color(0xFF4B3728),
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+private val ClashLightScheme = lightColorScheme(
+    primary = ClashGold,
     onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFECC2),
+    onPrimaryContainer = ClashOakDeep,
+    secondary = ClashEmerald,
     onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    secondaryContainer = Color(0xFFE0F3D6),
+    onSecondaryContainer = Color(0xFF1B3A0B),
+    tertiary = ClashCrimson,
+    background = ClashCream,
+    onBackground = ClashTextLight,
+    surface = ClashCardLight,
+    onSurface = ClashTextLight,
+    surfaceVariant = Color(0xFFF1E5D4),
+    onSurfaceVariant = ClashSubtextLight,
+    outlineVariant = Color(0xFFE0D0BA),
 )
 
 @Composable
 fun ClashTimerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) ClashDarkScheme else ClashLightScheme,
         typography = Typography,
-        content = content
+        content = content,
     )
 }

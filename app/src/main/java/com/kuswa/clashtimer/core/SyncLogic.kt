@@ -63,6 +63,7 @@ object SyncLogic {
                     // identical upgrades after the first finished); never shrink the bar's length.
                     job.key to maxOf(old.firstRemaining[job.key] ?: 0L, job.remainingAtT0)
                 },
+                timeOffsetSec = old.timeOffsetSec,
             ),
             export,
         )

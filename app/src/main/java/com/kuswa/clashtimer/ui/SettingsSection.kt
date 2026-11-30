@@ -43,6 +43,7 @@ import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.JobCategory
 import com.kuswa.clashtimer.core.NotificationPrefs
+import com.kuswa.clashtimer.core.TimeCalibration
 import com.kuswa.clashtimer.core.VillageExport
 import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.notify.Notifier
@@ -55,6 +56,8 @@ fun SettingsSection(
     export: VillageExport?,
     now: Long,
     onChange: ((AppSettings) -> AppSettings) -> Unit,
+    timeOffsetSec: Long = 0L,
+    onSetTimeOffset: ((Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val strings = remember(context) { LocaleController.coreStrings(context) }
@@ -173,21 +176,25 @@ fun SettingsSection(
                 askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+        val zh = strings.isChinese
         val np = settings.notifications
         fun notifPrefs(f: (NotificationPrefs) -> NotificationPrefs) = onChange { it.copy(notifications = f(it.notifications)) }
         val leadOptions = listOf(0, 5, 15, 30, 60)
         fun nextLead(cur: Int) = leadOptions[(leadOptions.indexOf(cur).let { if (it < 0) 0 else (it + 1) % leadOptions.size })]
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Advance reminder (default)", modifier = Modifier.weight(1f))
+            Text(if (zh) "提前预警时间（全局默认）" else "Advance reminder (default)", modifier = Modifier.weight(1f))
             OutlinedButton(onClick = { notifPrefs { it.copy(advanceReminderMin = nextLead(it.advanceReminderMin)) } }) {
-                Text(if (np.advanceReminderMin == 0) "Off" else "${np.advanceReminderMin}m before")
+                Text(
+                    if (np.advanceReminderMin == 0) (if (zh) "关闭" else "Off")
+                    else if (zh) "提前 ${np.advanceReminderMin} 分" else "${np.advanceReminderMin}m before",
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             for ((cat, label) in listOf(
-                JobCategory.BUILDER to "Builders",
-                JobCategory.LAB to "Lab",
-                JobCategory.PET to "Pets",
+                JobCategory.BUILDER to (if (zh) "工人" else "Builders"),
+                JobCategory.LAB to (if (zh) "研究" else "Lab"),
+                JobCategory.PET to (if (zh) "战宠" else "Pets"),
             )) {
                 val cur = np.advanceReminderByCategory[cat]
                 OutlinedButton(
@@ -204,21 +211,22 @@ fun SettingsSection(
                         }
                     },
                 ) {
-                    Text("$label: ${cur?.let { "${it}m" } ?: "Auto"}", style = MaterialTheme.typography.labelSmall)
+                    val v = cur?.let { if (zh) "${it}m" else "${it}m" } ?: (if (zh) "默认" else "Auto")
+                    Text("$label: $v", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
-        SwitchRow("Boost waste alerts (potions & snacks)", np.boostWasteWarningEnabled) { on ->
+        SwitchRow(if (zh) "防药水浪费提醒（药水即将空转预警）" else "Boost waste alerts (potions & snacks)", np.boostWasteWarningEnabled) { on ->
             notifPrefs { it.copy(boostWasteWarningEnabled = on) }
         }
         if (np.boostWasteWarningEnabled) {
             val wasteLeads = listOf(5, 15, 30)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("Boost waste lead time", modifier = Modifier.weight(1f))
+                Text(if (zh) "浪费预警提前量" else "Boost waste lead time", modifier = Modifier.weight(1f))
                 OutlinedButton(onClick = {
                     val idx = wasteLeads.indexOf(np.boostWasteLeadMin).let { if (it < 0) 0 else (it + 1) % wasteLeads.size }
                     notifPrefs { it.copy(boostWasteLeadMin = wasteLeads[idx]) }
-                }) { Text("${np.boostWasteLeadMin}m before") }
+                }) { Text(if (zh) "提前 ${np.boostWasteLeadMin} 分" else "${np.boostWasteLeadMin}m before") }
             }
         }
         if (settings.notificationsEnabled && !notificationsAllowed) {
@@ -240,6 +248,71 @@ fun SettingsSection(
         }
         Text(stringResource(R.string.setting_battery_hint), style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { openAppSettings(context) }) { Text(stringResource(R.string.btn_app_settings)) }
+
+        // Time calibration (-30m..+30m per account)
+        if (onSetTimeOffset != null) {
+            Text(
+                if (zh) "倒计时时间校准" else "Clock calibration",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Text(
+                if (zh) "当前偏移：${TimeCalibration.formatOffset(timeOffsetSec, true)}"
+                else "Current offset: ${TimeCalibration.formatOffset(timeOffsetSec, false)}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                for ((delta, lbl) in listOf(
+                    -300L to "-5m",
+                    -60L to "-1m",
+                    0L to (if (zh) "归零" else "Reset"),
+                    60L to "+1m",
+                    300L to "+5m",
+                )) {
+                    OutlinedButton(
+                        onClick = {
+                            val next = if (delta == 0L) 0L else TimeCalibration.adjust(timeOffsetSec, delta)
+                            onSetTimeOffset(next)
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+        }
+
+        // Optional Accessibility Auto-Sync (default OFF)
+        Text(
+            if (zh) "无障碍切出游戏自动同步（默认关闭）" else "Accessibility Auto-Sync (default OFF)",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        SwitchRow(
+            if (zh) "切出国际服/国服部落冲突时自动静默同步" else "Auto-sync when leaving Clash of Clans (Global/CN)",
+            settings.autoSyncEnabled,
+        ) { on ->
+            onChange { it.copy(autoSyncEnabled = on) }
+        }
+        Text(
+            if (zh) "仅监听窗口包名切换（不读取屏幕内容）。Android 13+ 如遇开关受限：先到“应用详情 -> 右上角三点 -> 允许受限设置”，再到系统无障碍开启本服务。"
+            else "Only observes window switches (never reads screen content). On Android 13+, open App Info -> 3-dot menu -> Allow restricted settings before enabling Accessibility.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }.onFailure { openAppSettings(context) }
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text(if (zh) "无障碍设置" else "Accessibility") }
+            OutlinedButton(
+                onClick = { openAppSettings(context) },
+                modifier = Modifier.weight(1f),
+            ) { Text(if (zh) "允许受限设置" else "App Info") }
+        }
 
         TextButton(onClick = {
             onChange { AppSettings(liveCountdown = it.liveCountdown, playerName = it.playerName, language = it.language) }

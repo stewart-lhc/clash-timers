@@ -22,6 +22,8 @@ data class AppState(
     val firstRemaining: Map<String, Long> = emptyMap(),
     /** Keys of finished jobs that already got a "… free" notification (reset by every sync). */
     val notified: Set<String> = emptySet(),
+    /** Optional per-account clock calibration in seconds (-1800..+1800). */
+    val timeOffsetSec: Long = 0L,
 ) {
     /** The parsed export, or null if nothing has been synced yet. */
     val export: VillageExport? by lazy {
@@ -62,6 +64,8 @@ data class AppSettings(
     val notifications: NotificationPrefs = NotificationPrefs(),
     /** Which village(s) to display: Home, Builder Base, or Mixed (both). */
     val villageScope: VillageScope = VillageScope.HOME,
+    /** Accessibility service auto-sync on leaving Clash of Clans (default OFF). */
+    val autoSyncEnabled: Boolean = false,
 ) {
     /** The name the widget shows: [playerName], or [DEFAULT_PLAYER_NAME] if it is missing or blank. */
     val displayName: String get() = displayName(EnglishCoreStrings)
