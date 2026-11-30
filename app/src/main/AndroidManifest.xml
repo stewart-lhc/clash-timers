@@ -55,13 +55,20 @@
             android:taskAffinity="com.kuswa.clashtimer.crash"
             android:theme="@style/Theme.ClashTimer" />
 
-        <!-- Launched by the widget's Sync button: reads the clipboard once focused, then finishes. -->
+        <!-- Launched by the widget's Sync button, QS tile, or system Share (ACTION_SEND). -->
         <activity
             android:name=".sync.SyncActivity"
-            android:exported="false"
+            android:exported="true"
             android:excludeFromRecents="true"
+            android:label="@string/share_sync_label"
             android:taskAffinity=""
-            android:theme="@style/Theme.ClashTimer.Invisible" />
+            android:theme="@style/Theme.ClashTimer.Invisible">
+            <intent-filter android:label="@string/share_sync_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <!-- Quick Settings tile "Clash Sync": opens the same invisible sync screen from the notification shade. -->
         <service

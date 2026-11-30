@@ -81,20 +81,28 @@ object AccountNotices {
 
 /** Sync for several accounts: the export's tag picks the account it goes into. */
 object AccountSync {
-    fun apply(accounts: Accounts, clipboard: String?): Pair<Accounts, SyncLogic.Outcome> {
-        val tag = (clipboard?.let(ExportParser::parse) as? ParseResult.Success)?.export?.tag
+    fun apply(accounts: Accounts, clipboard: String?, silent: Boolean = false): Pair<Accounts, SyncLogic.Outcome> {
+        val tag = if (SyncPrecheck.looksLikeVillageExport(clipboard)) {
+            (clipboard?.let(ExportParser::parse) as? ParseResult.Success)?.export?.tag
+        } else null
         if (tag == null) {
-            // Not village data: nothing to file it under, so the shown account reports the failure.
+            // Not village data: nothing to file it under. Silent syncs leave existing UI state untouched.
             val o = SyncLogic.apply(accounts.currentState, clipboard)
-            return accounts.updateCurrent { o.state } to o
+            return if (silent) accounts to o else accounts.updateCurrent { o.state } to o
         }
         // The stale-export check compares with this tag's own last export only.
         val o = SyncLogic.apply(accounts.byTag[tag] ?: AppState(), clipboard)
         return when (o) {
             is SyncLogic.Outcome.Synced ->
                 accounts.copy(byTag = accounts.byTag + (tag to o.state), current = tag, unsynced = AppState()) to o
-            // Older than this account's last sync: its data stays; the shown account says "Sync failed".
-            is SyncLogic.Outcome.Failed -> accounts.updateCurrent { it.copy(syncFailed = true) } to o
+            is SyncLogic.Outcome.UpToDate -> {
+                val nextMap = if (tag in accounts.byTag) accounts.byTag + (tag to o.state) else accounts.byTag
+                val nextCurrent = if (silent) accounts.current else tag
+                accounts.copy(byTag = nextMap, current = nextCurrent, unsynced = AppState()) to o
+            }
+            // Older than this account's last sync: its data stays; non-silent sync marks shown account failed.
+            is SyncLogic.Outcome.Failed ->
+                if (silent) accounts to o else accounts.updateCurrent { it.copy(syncFailed = true) } to o
         }
     }
 }

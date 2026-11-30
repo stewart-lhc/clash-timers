@@ -5,16 +5,23 @@ import android.content.Context
 import com.kuswa.clashtimer.core.AccountSync
 import com.kuswa.clashtimer.core.SyncLogic
 import com.kuswa.clashtimer.core.describe
+import com.kuswa.clashtimer.core.describeToast
 import com.kuswa.clashtimer.data.Names
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.widget.WidgetUpdater
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/** One sync pipeline for both the widget's Sync button and the launcher screen's button. */
+/** Shared sync pipeline for widget button, QS tile, Share intent (`ACTION_SEND`), and launcher UI. */
 object SyncRunner {
 
-    data class Result(val ok: Boolean, val message: String)
+    data class Result(
+        val ok: Boolean,
+        val message: String,
+        val skipped: Boolean = false,
+        val syncedTag: String? = null,
+        val toastMessage: String = message,
+    )
 
     /**
      * Reads the primary clip as text. Must be called while the calling activity has window focus
@@ -28,30 +35,54 @@ object SyncRunner {
     }
 
     /**
-     * Parses [clipboard], saves the new state, logs the result and refreshes the widget.
+     * Parses [rawText], saves the new state, logs the result and refreshes the widget.
      * Runs to completion even if the caller's scope is cancelled (the activity may finish).
      * Never throws: errors are logged and returned as a failed [Result].
      */
-    suspend fun sync(context: Context, clipboard: String?, source: String): Result = withContext(NonCancellable) {
-        val app = context.applicationContext
-        val repo = StateRepository(app)
-        val result = try {
-            val names = Names.load(app)
-            // The export's village tag picks the account; other accounts are left as they are.
-            val (outcome, accountCount) = repo.updateAccounts { accounts ->
-                val (next, o) = AccountSync.apply(accounts, clipboard)
-                next to (o to next.byTag.size)
+    suspend fun sync(context: Context, rawText: String?, source: String, silent: Boolean = false): Result =
+        withContext(NonCancellable) {
+            val app = context.applicationContext
+            val repo = StateRepository(app)
+            var shouldRefresh = !silent
+            val result = try {
+                val names = Names.load(app)
+                val settings = repo.currentSettings()
+                val now = System.currentTimeMillis() / 1000
+                // The export's village tag picks the account; other accounts are left as they are.
+                val (outcome, accountCount) = repo.updateAccounts { accounts ->
+                    val (next, o) = AccountSync.apply(accounts, rawText, silent = silent)
+                    next to (o to next.byTag.size)
+                }
+                val tag = when (outcome) {
+                    is SyncLogic.Outcome.Synced -> outcome.export.tag
+                    is SyncLogic.Outcome.UpToDate -> outcome.export.tag
+                    is SyncLogic.Outcome.Failed -> null
+                }
+                val skipped = outcome is SyncLogic.Outcome.UpToDate
+                if (outcome is SyncLogic.Outcome.Synced) shouldRefresh = true
+                val detail = outcome.describe(names) +
+                    if (outcome is SyncLogic.Outcome.Synced && accountCount > 1) {
+                        " · account ${outcome.export.tag} ($accountCount saved)"
+                    } else ""
+                val toast = outcome.describeToast(settings, now)
+                Result(
+                    ok = outcome !is SyncLogic.Outcome.Failed,
+                    message = plainText(detail),
+                    skipped = skipped,
+                    syncedTag = tag,
+                    toastMessage = plainText(toast),
+                )
+            } catch (t: Throwable) {
+                Result(false, "Error: ${t.javaClass.simpleName}: ${t.message}")
             }
-            val text = outcome.describe(names) +
-                if (outcome is SyncLogic.Outcome.Synced && accountCount > 1) " · account ${outcome.export.tag} ($accountCount saved)" else ""
-            Result(outcome is SyncLogic.Outcome.Synced, plainText(text))
-        } catch (t: Throwable) {
-            Result(false, "Error: ${t.javaClass.simpleName}: ${t.message}")
+            if (!silent || (result.ok && !result.skipped)) {
+                repo.log(source, result.ok, result.message)
+            }
+            if (shouldRefresh) {
+                refreshWidgets(app, source)
+            }
+            result
         }
-        repo.log(source, result.ok, result.message)
-        refreshWidgets(app, source)
-        result
-    }
 
     /** Re-renders every placed widget; logs failures and how many widgets are placed. */
     suspend fun refreshWidgets(context: Context, source: String): Int {

@@ -112,7 +112,8 @@ class Export4Test {
 
     @Test fun manualLinkSurvivesResyncWhenTheExportHasNone() {
         val onLogger = WidgetActions.toggleHelper(synced, logger.key)
-        val resynced = (SyncLogic.apply(onLogger, text4) as SyncLogic.Outcome.Synced).state
+        val newerText4 = text4.replace("\"timestamp\":$t0", "\"timestamp\":${t0 + 60}")
+        val resynced = (SyncLogic.apply(onLogger, newerText4) as SyncLogic.Outcome.Synced).state
         assertEquals(logger.key, resynced.links.apprenticeJobKey)
     }
 
@@ -194,7 +195,8 @@ class Export4Test {
 
     @Test fun syncResetsNotified() {
         val marked = synced.copy(notified = setOf(inferno.key))
-        val resynced = (SyncLogic.apply(marked, text4) as SyncLogic.Outcome.Synced).state
+        val newerText4 = text4.replace("\"timestamp\":$t0", "\"timestamp\":${t0 + 60}")
+        val resynced = (SyncLogic.apply(marked, newerText4) as SyncLogic.Outcome.Synced).state
         assertTrue(resynced.notified.isEmpty())
     }
 }
