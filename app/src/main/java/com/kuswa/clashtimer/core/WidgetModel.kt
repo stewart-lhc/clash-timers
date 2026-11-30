@@ -57,10 +57,17 @@ data class WidgetModel(
     val labGoblinRow: WidgetRow? = null,
 ) {
     val buildersLabel: String get() = "BUILDERS $buildersBusy/$buildersTotal"
+    val idleBuildersCount: Int get() = (buildersTotal - buildersBusy).coerceAtLeast(0)
     val title: String get() = townHall?.let { "$playerName TH$it" } ?: playerName
     /** The LAB section: own research first, then the Goblin Researcher's. */
     val labRows: List<WidgetRow> get() = listOfNotNull(labRow, labGoblinRow)
     val allRows: List<WidgetRow> get() = builderRows + labRows + petRow
+    /** Soonest up to 3 running upgrades (used by Compact Top 3 widget theme). */
+    val top3Rows: List<WidgetRow>
+        get() = allRows.filter { it.kind == RowKind.RUNNING }
+            .sortedBy { it.finishAt ?: Long.MAX_VALUE }
+            .take(3)
+            .ifEmpty { listOf(summaryRows.first) }
 
     /**
      * The one-line-per-section layout for very small widgets: the next builder job to finish (or, if

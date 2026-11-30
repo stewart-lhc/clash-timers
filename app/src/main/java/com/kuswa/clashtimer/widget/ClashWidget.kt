@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AccountNotices
 import com.kuswa.clashtimer.core.WidgetActions
+import com.kuswa.clashtimer.core.WidgetListMode
 import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetSchedule
 import com.kuswa.clashtimer.data.Names
@@ -52,31 +54,55 @@ class ClashWidgetReceiver : AppWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) = runAsync(context) {
+        StateRepository(context.applicationContext).updateWidgetConfigs { it.removeWidgets(appWidgetIds.toList()) }
+    }
+
     override fun onDisabled(context: Context) = WidgetAlarm.cancelRedraw(context)
 
     private fun refresh(context: Context, source: String) = runAsync(context) { WidgetUpdater.updateAll(context, source) }
 
-    /** A widget button: `clashtimer://tap/<action>/<arg>`. Saved, logged, then redrawn at once. */
+    /** A widget button: `clashtimer://tap/<action>/<arg>?wid=<id>`. Saved, logged, then redrawn at once. */
     private fun tap(context: Context, intent: Intent) {
         val segments = intent.data?.pathSegments.orEmpty()
         val action = segments.getOrNull(0) ?: return
         val arg = segments.getOrNull(1) ?: return
+        val wid = intent.data?.getQueryParameter("wid")?.toIntOrNull()
         runAsync(context) {
             val app = context.applicationContext
             val repo = StateRepository(app)
+            var resolvedTag: String? = null
             try {
                 val settings = repo.currentSettings()
                 val names = Names.load(app)
                 val now = System.currentTimeMillis() / 1000
-                val line = repo.updateState { before ->
-                    val after = WidgetActions.apply(before, action, arg, now, settings.boosts)
-                    after to WidgetActions.describe(before, after, action, arg, names)
+                val boundTag = wid?.let { repo.currentWidgetConfigs().configFor(it).accountTag }
+                val line = repo.updateAccounts { accounts ->
+                    val targetTag = boundTag ?: accounts.current
+                    resolvedTag = targetTag
+                    if (targetTag != null && targetTag in accounts.byTag) {
+                        var msg = "Tap ignored"
+                        val updated = accounts.update(targetTag) { before ->
+                            val after = WidgetActions.apply(before, action, arg, now, settings.boosts)
+                            msg = WidgetActions.describe(before, after, action, arg, names)
+                            after
+                        }
+                        updated to msg
+                    } else {
+                        var msg = "Tap ignored"
+                        val updated = accounts.updateCurrent { before ->
+                            val after = WidgetActions.apply(before, action, arg, now, settings.boosts)
+                            msg = WidgetActions.describe(before, after, action, arg, names)
+                            after
+                        }
+                        updated to msg
+                    }
                 }
                 repo.log("tap", null, line)
             } catch (t: Throwable) {
                 repo.log("tap", false, "Tap failed: ${t.javaClass.simpleName}: ${t.message}")
             }
-            WidgetUpdater.updateAll(app, "tap")
+            WidgetUpdater.updateForAccount(app, resolvedTag, "tap")
         }
     }
 
@@ -132,30 +158,71 @@ object WidgetUpdater {
      * the finish alarm. Returns the number of widgets, or -1 on failure (logged to the on-screen sync
      * log; never throws).
      */
-    suspend fun updateAll(context: Context, source: String): Int = lock.withLock { doUpdate(context, source) }
+    suspend fun updateAll(context: Context, source: String): Int = lock.withLock { doUpdate(context, source, onlyIds = null) }
 
-    private suspend fun doUpdate(context: Context, source: String): Int {
+    suspend fun updateWidget(context: Context, widgetId: Int, source: String): Int =
+        lock.withLock { doUpdate(context, source, onlyIds = intArrayOf(widgetId)) }
+
+    suspend fun updateForAccount(context: Context, accountTag: String?, source: String): Int = lock.withLock {
+        val app = context.applicationContext
+        val repo = StateRepository(app)
+        val accounts = repo.currentAccounts()
+        val configs = repo.currentWidgetConfigs()
+        val ids = widgetIds(app).filter { id ->
+            val bound = configs.configFor(id).accountTag ?: accounts.current
+            accountTag == null || bound == accountTag
+        }.toIntArray()
+        doUpdate(context, source, onlyIds = if (ids.isEmpty()) null else ids)
+    }
+
+    private suspend fun doUpdate(context: Context, source: String, onlyIds: IntArray?): Int {
         val app = context.applicationContext
         val repo = StateRepository(app)
         return try {
+            val accounts = repo.currentAccounts()
+            val configs = repo.currentWidgetConfigs()
             val settings = repo.currentSettings()
             val names = Names.load(app)
+            val times = Times.get(app)
             val nowMs = System.currentTimeMillis()
             val now = nowMs / 1000
 
             val manager = AppWidgetManager.getInstance(app)
-            val ids = widgetIds(app)
-            if (ids.isEmpty()) {
+            val allIds = widgetIds(app)
+            val targetIds = onlyIds ?: allIds
+            if (allIds.isEmpty()) {
                 WidgetAlarm.cancelRedraw(app)
             } else {
-                val model = WidgetModelBuilder.build(repo.currentState(), settings, names, Times.get(app), now)
                 val renderer = WidgetRenderer(app)
-                for (id in ids) {
-                    manager.updateAppWidget(
-                        id, renderer.render(model, settings.liveCountdown, manager.getAppWidgetOptions(id), settings.countdownStyle),
+                val nextRedrawCandidates = mutableListOf<Long>()
+                for (id in allIds) {
+                    val cfg = configs.configFor(id)
+                    val tag = cfg.accountTag ?: accounts.current
+                    val state = tag?.let(accounts.byTag::get) ?: accounts.unsynced
+                    val effectiveSettings = settings.copy(
+                        playerName = accounts.displayNameFor(tag, settings.displayName),
                     )
+                    val model = WidgetModelBuilder.build(state, effectiveSettings, names, times, now)
+                    WidgetSchedule.nextUpdateMs(model, nowMs, effectiveSettings.liveCountdown, effectiveSettings.countdownStyle)
+                        ?.let(nextRedrawCandidates::add)
+                    if (id in targetIds) {
+                        manager.updateAppWidget(
+                            id,
+                            renderer.render(
+                                model,
+                                effectiveSettings.liveCountdown,
+                                manager.getAppWidgetOptions(id),
+                                effectiveSettings.countdownStyle,
+                                cfg,
+                            ),
+                        )
+                        if (cfg.listMode == WidgetListMode.SCROLLABLE) {
+                            @Suppress("DEPRECATION")
+                            manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
+                        }
+                    }
                 }
-                WidgetAlarm.scheduleRedraw(app, WidgetSchedule.nextUpdateMs(model, nowMs, settings.liveCountdown, settings.countdownStyle))
+                WidgetAlarm.scheduleRedraw(app, nextRedrawCandidates.minOrNull())
             }
 
             // Notifications for every saved account (timers keep running for the one not shown), marked as
@@ -178,7 +245,7 @@ object WidgetUpdater {
 
             // Finish + GRACE_SEC, so the redraw it triggers sees the job as done. Earliest over all accounts.
             WidgetAlarm.scheduleFinish(app, AccountNotices.alarmAt(repo.currentAccounts(), settings, now)?.times(1000))
-            ids.size
+            allIds.size
         } catch (t: Throwable) {
             repo.log(source, false, "Widget refresh failed: ${t.javaClass.simpleName}: ${t.message}")
             -1

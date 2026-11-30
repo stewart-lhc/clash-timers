@@ -62,6 +62,7 @@ import com.kuswa.clashtimer.ui.UnknownItemsSection
 import com.kuswa.clashtimer.core.UserItems
 import com.kuswa.clashtimer.ui.theme.ClashTimerTheme
 import com.kuswa.clashtimer.widget.WidgetAlarm
+import com.kuswa.clashtimer.widget.WidgetConfigActivity
 import com.kuswa.clashtimer.widget.WidgetIcons
 import com.kuswa.clashtimer.widget.WidgetRenderer
 import com.kuswa.clashtimer.widget.WidgetUpdater
@@ -108,6 +109,7 @@ private fun SyncScreen(modifier: Modifier = Modifier) {
     // null until DataStore has loaded, so the first-launch prompt doesn't flash for returning players.
     val storedSettings by repo.settings.collectAsState<AppSettings, AppSettings?>(null)
     val log by repo.syncLog.collectAsState(SyncLog())
+    val widgetConfigs by repo.widgetConfigs.collectAsState(com.kuswa.clashtimer.core.WidgetConfigs())
 
     if (storedSettings?.needsPlayerName == true) {
         // First launch: ask for the widget's name. Skip / empty = "Chief"; stored as "" so it isn't asked again.
@@ -171,15 +173,26 @@ private fun SyncScreen(modifier: Modifier = Modifier) {
         }
         state.export?.let { Text("Export copied at ${fmt(it.timestamp)} (village ${it.tag})") }
         if (accounts.byTag.size > 1) {
-            // Per-account storage (1.1): the widget shows the most recently synced village.
-            Text(
-                "Saved villages (the widget shows the last one synced):\n" + accounts.all.joinToString("\n") { (tag, s) ->
-                    val e = s.export
-                    "${if (tag == accounts.current) "> " else "  "}$tag" +
-                        (e?.townHallLevel?.let { " TH$it" } ?: "") + (e?.let { " · synced ${fmt(it.timestamp)}" } ?: "")
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Text("Saved villages (tap to switch active village):", fontWeight = FontWeight.Bold)
+            accounts.all.forEach { (tag, s) ->
+                val e = s.export
+                val display = accounts.displayNameFor(tag, tag)
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            repo.updateAccounts { it.copy(current = tag) to Unit }
+                            SyncRunner.refreshWidgets(context, "app")
+                        }
+                    },
+                    enabled = tag != accounts.current,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "${if (tag == accounts.current) "Active: " else ""}$display ($tag)" +
+                            (e?.townHallLevel?.let { " · TH$it" } ?: ""),
+                    )
+                }
+            }
         }
 
         HorizontalDivider()
@@ -206,6 +219,15 @@ private fun SyncScreen(modifier: Modifier = Modifier) {
             },
         )
         if (widgetSizes.isNotEmpty()) Text(widgetSizes, style = MaterialTheme.typography.bodySmall)
+        WidgetUpdater.widgetIds(context).forEach { wid ->
+            val cfg = widgetConfigs.configFor(wid)
+            OutlinedButton(
+                onClick = { context.startActivity(WidgetConfigActivity.intent(context, wid)) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Configure Widget #$wid (${cfg.accountTag ?: "Auto"} · ${cfg.themeStyle.name} · ${cfg.listMode.name})")
+            }
+        }
         Text(
             "Icons in assets/icons: ${WidgetIcons.get(context).available.size} · upgrade times for ${times.size} items · " +
                 "exact alarms: ${if (WidgetAlarm.canScheduleExact(context)) "allowed" else "not allowed (1-min window)"}",
