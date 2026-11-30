@@ -98,4 +98,20 @@ class BuilderBaseTest {
         assertFalse(mixed.builderRows.isEmpty())
         assertEquals(2723L, mixed.clockTowerCooldownLeft)
     }
+
+    @Test
+    fun allBuilderBaseAndUtilityIconsExistInAssets() {
+        val iconsDir = java.io.File("src/main/assets/icons")
+        val bbNamesJson = java.io.File("src/main/assets/names_bb.json").readText()
+        val ids = Regex("\"(\\d+)\"\\s*:").findAll(bbNamesJson).map { it.groupValues[1] }.toList()
+        assertEquals(49, ids.size)
+        for (id in ids) {
+            val f = java.io.File(iconsDir, "$id.webp")
+            assertTrue("Missing Builder Base icon $id.webp", f.isFile && f.length() > 100)
+        }
+        for (extra in listOf("prospector", "alchemist", "study_soup", "clock_tower", "1000010")) {
+            val f = java.io.File(iconsDir, "$extra.webp")
+            assertTrue("Missing extra icon $extra.webp", f.isFile && f.length() > 100)
+        }
+    }
 }

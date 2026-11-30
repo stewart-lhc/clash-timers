@@ -17,7 +17,7 @@
         android:orientation="vertical"
         android:padding="10dp">
 
-        <!-- Header: the whole row is the Sync button. -->
+        <!-- Header: village title & App pill open main app; Sync pill triggers quick sync. -->
         <LinearLayout
             android:id="@+id/header"
             android:layout_width="match_parent"
@@ -41,6 +41,37 @@
                 android:ellipsize="end"
                 android:text="Chief"
                 android:textSize="17dp" />
+
+            <LinearLayout
+                android:id="@+id/open_app_button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/btn_open_app"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="9dp"
+                android:paddingBottom="6dp">
+
+                <ImageView
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
+                    android:layout_marginEnd="4dp"
+                    android:src="@drawable/ic_open_app" />
+
+                <TextView
+                    android:id="@+id/open_app_text"
+                    style="@style/WidgetText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:shadowDy="0"
+                    android:shadowRadius="0"
+                    android:text="@string/widget_open_app_btn"
+                    android:textColor="#FFE8B3"
+                    android:textSize="12dp" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/sync_button"

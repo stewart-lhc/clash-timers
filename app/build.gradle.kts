@@ -30,8 +30,8 @@ android {
         minSdk = 26
         targetSdk = 37
         // Bump both for every release; a lower versionCode can't install over a higher one.
-        versionCode = 5
-        versionName = "1.2.0-custom"
+        versionCode = 6
+        versionName = "1.2.1-custom"
         // Shown in crash reports (crash/CrashReporter.kt). R8 is off in every build (see release below).
         manifestPlaceholders["r8"] = "off"
 

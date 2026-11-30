@@ -19,6 +19,7 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
+import com.kuswa.clashtimer.MainActivity
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AllHelpers
 import com.kuswa.clashtimer.core.BoostPill
@@ -72,8 +73,11 @@ class WidgetRenderer(private val context: Context) {
         val rv = RemoteViews(pkg, R.layout.widget_root)
         rv.setInt(R.id.panel, "setBackgroundResource", panelBg)
         val sync = syncIntent()
-        rv.setOnClickPendingIntent(R.id.header, sync)
+        val openApp = openAppIntent(wid)
+        rv.setOnClickPendingIntent(R.id.who, openApp)
+        rv.setOnClickPendingIntent(R.id.open_app_button, openApp)
         rv.setOnClickPendingIntent(R.id.sync_button, sync)
+        rv.setTextViewText(R.id.open_app_text, context.getString(R.string.widget_open_app_btn))
         rv.setTextViewText(R.id.sync_text, context.getString(R.string.widget_sync_btn))
         rv.setTextViewText(R.id.empty_hint, context.getString(R.string.widget_empty_hint))
         rv.setTextViewText(R.id.who, title(model))
@@ -176,8 +180,12 @@ class WidgetRenderer(private val context: Context) {
         val rv = RemoteViews(pkg, R.layout.widget_root_scrollable)
         rv.setInt(R.id.panel, "setBackgroundResource", panelBg)
         val sync = syncIntent()
-        rv.setOnClickPendingIntent(R.id.header, sync)
+        val openApp = openAppIntent(config.widgetId)
+        rv.setOnClickPendingIntent(R.id.who, openApp)
+        rv.setOnClickPendingIntent(R.id.open_app_button, openApp)
         rv.setOnClickPendingIntent(R.id.sync_button, sync)
+        rv.setTextViewText(R.id.open_app_text, context.getString(R.string.widget_open_app_btn))
+        rv.setTextViewText(R.id.sync_text, context.getString(R.string.widget_sync_btn))
         rv.setTextViewText(R.id.who, title(model))
 
         val idleCount = model.idleBuildersCount
@@ -224,10 +232,16 @@ class WidgetRenderer(private val context: Context) {
             rv.setViewVisibility(R.id.foot_ready_bar, View.VISIBLE)
             rv.setTextViewText(R.id.foot_util_text, text)
             rv.setTextColor(R.id.foot_util_text, if (hasReady) COLOR_IDLE else COLOR_SUB)
-            rv.setImageViewResource(
-                R.id.foot_util_icon,
-                if (hasReady) R.drawable.ic_helper_alchemist else R.drawable.ic_helper_prospector,
-            )
+            val iconName = if (hasReady) "alchemist" else "prospector"
+            val utilBmp = icons.bitmap(iconName, (14 * density).roundToInt())
+            if (utilBmp != null) {
+                rv.setImageViewBitmap(R.id.foot_util_icon, utilBmp)
+            } else {
+                rv.setImageViewResource(
+                    R.id.foot_util_icon,
+                    if (hasReady) R.drawable.ic_helper_alchemist else R.drawable.ic_helper_prospector,
+                )
+            }
         } else {
             rv.setViewVisibility(R.id.foot_ready_bar, View.GONE)
         }
@@ -448,6 +462,17 @@ class WidgetRenderer(private val context: Context) {
         val intent = SyncActivity.intent(context, SyncActivity.SOURCE_WIDGET)
         return PendingIntent.getActivity(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun openAppIntent(widgetId: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            TapCodes.requestCode("open", "app", widgetId),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 

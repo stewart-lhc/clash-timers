@@ -130,6 +130,7 @@
 
     <!-- Widget static strings & Notifier -->
     <string name="widget_sync_btn">Sync</string>
+    <string name="widget_open_app_btn">App</string>
     <string name="widget_empty_hint">Clash: Settings, Data Export, Copy</string>
     <string name="notif_channel_finished_name">Upgrade Finished &amp; Reminders</string>
     <string name="notif_channel_finished_desc">Alerts when a builder, lab, or pet finishes (plus advance reminders)</string>

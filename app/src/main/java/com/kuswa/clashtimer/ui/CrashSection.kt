@@ -2,11 +2,16 @@ package com.kuswa.clashtimer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -17,7 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -27,6 +34,8 @@ import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.crash.CrashActivity
 import com.kuswa.clashtimer.crash.CrashReport
 import com.kuswa.clashtimer.crash.CrashReporter
+import com.kuswa.clashtimer.ui.theme.ClashCrimson
+import com.kuswa.clashtimer.ui.theme.ClashEmerald
 
 @Composable
 fun CrashSection() {
@@ -34,17 +43,32 @@ fun CrashSection() {
     var report by remember { mutableStateOf(CrashReporter.lastReport(context)) }
     var expanded by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.last_crash_title), fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.last_crash_title), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (report == null) {
+                MicroPill(
+                    text = stringResource(R.string.last_crash_none),
+                    bgColor = ClashEmerald.copy(alpha = 0.14f),
+                    textColor = ClashEmerald,
+                )
+            }
+        }
         val r = report
-        if (r == null) {
-            Text(stringResource(R.string.last_crash_none), style = MaterialTheme.typography.bodySmall)
-        } else {
-            Text(
-                "${CrashReport.time(r) ?: "?"}\n${CrashReport.summary(r)}",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
+        if (r != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ClashCrimson.copy(alpha = 0.1f))
+                    .padding(10.dp),
+            ) {
+                Text(
+                    "${CrashReport.time(r) ?: "?"}\n${CrashReport.summary(r)}",
+                    color = ClashCrimson,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     context.getSystemService(ClipboardManager::class.java)

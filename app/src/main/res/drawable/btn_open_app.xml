@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark oak / bronze 3D pill button for opening the main app directly from the widget. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#191009" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+    <item android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#523926" android:endColor="#332216" />
+            <stroke android:width="1.5dp" android:color="#8E6A44" />
+            <corners android:radius="10dp" />
+        </shape>
+    </item>
+</layer-list>

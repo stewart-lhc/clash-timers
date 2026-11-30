@@ -130,6 +130,7 @@
 
     <!-- 小部件静态文案与通知渠道 -->
     <string name="widget_sync_btn">同步</string>
+    <string name="widget_open_app_btn">应用</string>
     <string name="widget_empty_hint">游戏内：设置 &gt; 数据导出 &gt; 复制</string>
     <string name="notif_channel_finished_name">升级完工与提前提醒</string>
     <string name="notif_channel_finished_desc">建筑工人、实验室、战宠或夜世界完工及提前预警通知</string>
