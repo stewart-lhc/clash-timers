@@ -3,6 +3,8 @@ package com.kuswa.clashtimer
 import android.app.Application
 import android.content.Context
 import com.kuswa.clashtimer.crash.CrashReporter
+import com.kuswa.clashtimer.data.LocaleController
+import com.kuswa.clashtimer.notify.Notifier
 
 /**
  * Installs the crash catcher as early as possible: `attachBaseContext` runs before any
@@ -17,6 +19,13 @@ class ClashApp : Application() {
         try {
             if (!CrashReporter.isCrashProcess(this)) CrashReporter.install(this)
         } catch (_: Throwable) {
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (!CrashReporter.isCrashProcess(this)) {
+            runCatching { Notifier.ensureChannel(LocaleController.wrap(this)) }
         }
     }
 }

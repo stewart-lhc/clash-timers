@@ -35,11 +35,8 @@ import com.kuswa.clashtimer.core.WidgetRow
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.LayoutMode
-<<<<<<< HEAD
 import com.kuswa.clashtimer.core.VillageScope
-=======
 import com.kuswa.clashtimer.core.WidgetConfig
->>>>>>> feat/multi-widget-binding
 import com.kuswa.clashtimer.core.WidgetLayout
 import com.kuswa.clashtimer.core.WidgetListMode
 import com.kuswa.clashtimer.core.WidgetThemeStyle

@@ -37,10 +37,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kuswa.clashtimer.core.Accounts
+import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.WidgetConfig
 import com.kuswa.clashtimer.core.WidgetConfigs
 import com.kuswa.clashtimer.core.WidgetListMode
 import com.kuswa.clashtimer.core.WidgetThemeStyle
+import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.ui.theme.ClashTimerTheme
 import kotlinx.coroutines.launch
@@ -109,6 +111,8 @@ private fun WidgetConfigScreen(
     var selectedAccount by remember(storedConfig) { mutableStateOf(storedConfig.accountTag) }
     var selectedTheme by remember(storedConfig) { mutableStateOf(storedConfig.themeStyle) }
     var selectedMode by remember(storedConfig) { mutableStateOf(storedConfig.listMode) }
+    var selectedScope by remember(storedConfig) { mutableStateOf(storedConfig.villageScope) }
+    val zh = LocaleController.isChinese(context)
 
     Column(
         modifier = modifier
@@ -117,16 +121,20 @@ private fun WidgetConfigScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Configure Widget #$widgetId", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            if (zh) "配置小部件 #$widgetId" else "Configure Widget #$widgetId",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
 
-        Text("Bound village account", fontWeight = FontWeight.Bold)
+        Text(if (zh) "绑定村庄账号" else "Bound village account", fontWeight = FontWeight.Bold)
         AccountOptionRow(
-            label = "Follow latest synced account (Auto)",
+            label = if (zh) "跟随最近同步的账号（自动）" else "Follow latest synced account (Auto)",
             selected = selectedAccount == null,
             onClick = { selectedAccount = null },
         )
         accounts.all.forEach { (tag, appState) ->
-            val th = appState.export?.townHallLevel?.let { "TH$it · " } ?: ""
+            val th = appState.export?.townHallLevel?.let { if (zh) "${it}本 · " else "TH$it · " } ?: ""
             val customName = accounts.displayNames[tag]?.let { "$it · " } ?: ""
             AccountOptionRow(
                 label = "$customName$th$tag",
@@ -135,11 +143,25 @@ private fun WidgetConfigScreen(
             )
         }
 
-        Text("Widget style", fontWeight = FontWeight.Bold)
+        Text(if (zh) "显示村庄范围" else "Village scope", fontWeight = FontWeight.Bold)
+        for ((vs, label) in listOf(
+            null to (if (zh) "跟随全局设置（默认）" else "Follow global setting (Default)"),
+            VillageScope.HOME to (if (zh) "仅家乡" else "Home Village only"),
+            VillageScope.BUILDER_BASE to (if (zh) "仅夜世界" else "Builder Base only"),
+            VillageScope.MIXED to (if (zh) "双村合并显示" else "Both Villages"),
+        )) {
+            AccountOptionRow(
+                label = label,
+                selected = selectedScope == vs,
+                onClick = { selectedScope = vs },
+            )
+        }
+
+        Text(if (zh) "视觉风格" else "Widget style", fontWeight = FontWeight.Bold)
         for ((theme, label) in listOf(
-            WidgetThemeStyle.CLASSIC_WOOD to "Classic Clash Wood (Default)",
-            WidgetThemeStyle.DARK_SLATE to "Dark Obsidian Slate",
-            WidgetThemeStyle.COMPACT_TOP3 to "Compact Top 3 Soonest",
+            WidgetThemeStyle.CLASSIC_WOOD to (if (zh) "经典部落木纹（默认）" else "Classic Clash Wood (Default)"),
+            WidgetThemeStyle.DARK_SLATE to (if (zh) "深空玄石" else "Dark Obsidian Slate"),
+            WidgetThemeStyle.COMPACT_TOP3 to (if (zh) "紧凑仅看最快 3 项" else "Compact Top 3 Soonest"),
         )) {
             AccountOptionRow(
                 label = label,
@@ -148,10 +170,10 @@ private fun WidgetConfigScreen(
             )
         }
 
-        Text("List mode", fontWeight = FontWeight.Bold)
+        Text(if (zh) "列表模式" else "List mode", fontWeight = FontWeight.Bold)
         for ((mode, label) in listOf(
-            WidgetListMode.FIXED to "Fixed layout (compact summary on small sizes)",
-            WidgetListMode.SCROLLABLE to "Scrollable list (ideal for small launcher cells)",
+            WidgetListMode.FIXED to (if (zh) "固定高度布局" else "Fixed layout (compact summary on small sizes)"),
+            WidgetListMode.SCROLLABLE to (if (zh) "可滚动列表（适合极小桌面格子）" else "Scrollable list (ideal for small launcher cells)"),
         )) {
             AccountOptionRow(
                 label = label,
@@ -163,7 +185,7 @@ private fun WidgetConfigScreen(
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                Text("Cancel")
+                Text(if (zh) "取消" else "Cancel")
             }
             Button(
                 onClick = {
@@ -172,6 +194,7 @@ private fun WidgetConfigScreen(
                         accountTag = selectedAccount,
                         themeStyle = selectedTheme,
                         listMode = selectedMode,
+                        villageScope = selectedScope,
                     )
                     scope.launch {
                         repo.updateWidgetConfigs { it.withConfig(cfg) }
@@ -181,7 +204,7 @@ private fun WidgetConfigScreen(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Save")
+                Text(if (zh) "保存并刷新" else "Save")
             }
         }
     }

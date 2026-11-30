@@ -206,6 +206,7 @@ object WidgetUpdater {
                     val state = tag?.let(accounts.byTag::get) ?: accounts.unsynced
                     val effectiveSettings = settings.copy(
                         playerName = accounts.displayNameFor(tag, settings.displayName(strings)),
+                        villageScope = cfg.villageScope ?: settings.villageScope,
                     )
                     val model = WidgetModelBuilder.build(state, effectiveSettings, names, times, now, strings = strings)
                     WidgetSchedule.nextUpdateMs(model, nowMs, effectiveSettings.liveCountdown, effectiveSettings.countdownStyle)
@@ -251,16 +252,11 @@ object WidgetUpdater {
             }
 
             // Finish + GRACE_SEC, so the redraw it triggers sees the job as done. Earliest over all accounts.
-<<<<<<< HEAD
             WidgetAlarm.scheduleFinish(
                 app,
                 AccountNotices.alarmAt(repo.currentAccounts(), settings, now, includeAllHelpers = true)?.times(1000),
             )
-            ids.size
-=======
-            WidgetAlarm.scheduleFinish(app, AccountNotices.alarmAt(repo.currentAccounts(), settings, now)?.times(1000))
             allIds.size
->>>>>>> feat/multi-widget-binding
         } catch (t: Throwable) {
             repo.log(source, false, "Widget refresh failed: ${t.javaClass.simpleName}: ${t.message}")
             -1

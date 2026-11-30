@@ -305,7 +305,8 @@ object WidgetModelBuilder {
         val petRow = sorted(export.petJobs).firstOrNull()?.let(::row) ?: idleRow(strings.petHouseName, PET_HOUSE, strings)
 
         val bbBuilderRows = sorted(export.bbBuilderJobs).map(::row)
-        val bbLabRow = sorted(export.bbLabJobs).firstOrNull()?.let(::row) ?: idleRow("Star Laboratory", STAR_LABORATORY)
+        val bbLabRow = sorted(export.bbLabJobs).firstOrNull()?.let(::row)
+            ?: idleRow(if (strings.isChinese) "星空实验室" else "Star Laboratory", STAR_LABORATORY, strings)
         val ctCooldownLeft = export.clockTowerCooldownRemaining
             ?.let { (export.timestamp + it - now).takeIf { rem -> rem > 0 } }
 

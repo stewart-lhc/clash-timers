@@ -23,6 +23,8 @@ data class WidgetConfig(
     val accountTag: String? = null,
     val themeStyle: WidgetThemeStyle = WidgetThemeStyle.CLASSIC_WOOD,
     val listMode: WidgetListMode = WidgetListMode.FIXED,
+    /** Explicit village scope override for this widget, or null to follow [AppSettings.villageScope]. */
+    val villageScope: VillageScope? = null,
 )
 
 @Serializable

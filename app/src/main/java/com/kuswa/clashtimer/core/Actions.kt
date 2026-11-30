@@ -272,24 +272,9 @@ object FinishNotices {
         includeAllHelpers: Boolean = false,
     ): Long? = nextFinish(state, settings, now, includeAllHelpers)?.plus(Finish.GRACE_SEC)
 
-<<<<<<< HEAD
     fun notice(job: Job, names: NameMap, strings: CoreStrings = EnglishCoreStrings): FinishNotice {
         val title = names.title(job, strings)
         val (heading, text) = strings.upgradeNotice(job, title)
-=======
-    fun notice(job: Job, names: NameMap): FinishNotice {
-        val title = names.title(job)
-        val text = if (job.isNewBuilding) "$title is built." else "$title reached level ${job.targetLevel}."
-        val heading = when {
-            job.category == JobCategory.LAB && job.isGoblin -> "Goblin Researcher done: $title"
-            job.category == JobCategory.LAB -> "Lab free"
-            job.category == JobCategory.PET -> "Pet house free"
-            job.category == JobCategory.BB_LAB -> "Star Lab free"
-            job.category == JobCategory.BB_BUILDER -> "Builder Base free: $title"
-            job.isGoblin -> "Goblin Builder done: $title"
-            else -> "Builder free: $title"
-        }
->>>>>>> feat/builder-base
         return FinishNotice(job.key, heading, text)
     }
 }

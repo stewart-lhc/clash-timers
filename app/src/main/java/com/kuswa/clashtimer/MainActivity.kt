@@ -47,13 +47,10 @@ import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AllHelperStatus
 import com.kuswa.clashtimer.core.AllHelpers
 import com.kuswa.clashtimer.core.AppSettings
-<<<<<<< HEAD
+import com.kuswa.clashtimer.core.ClockTower
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.Countdown
-=======
-import com.kuswa.clashtimer.core.ClockTower
 import com.kuswa.clashtimer.core.VillageScope
->>>>>>> feat/builder-base
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.LayoutMode
 import com.kuswa.clashtimer.core.RowButton
