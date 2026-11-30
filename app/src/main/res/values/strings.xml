@@ -1,7 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Clash Timers</string>
     <string name="widget_name">Clash Timers</string>
     <string name="widget_description">Builder, lab and pet house timers from your village data export</string>
     <string name="tile_label">Clash Sync</string>
     <string name="share_sync_label">Sync to Clash Timers</string>
+
+    <!-- Main Screen -->
+    <string name="main_title">Clash Timers</string>
+    <string name="main_instructions">1. In Clash: Settings &gt; Data Export &gt; Copy.\n2. Come back here and tap the button.</string>
+    <string name="btn_sync_clipboard">Sync from clipboard</string>
+    <string name="btn_syncing">Syncing…</string>
+    <string name="label_last_sync">Last sync result</string>
+    <string name="no_sync_yet">No sync yet.</string>
+    <string name="sync_ok">OK</string>
+    <string name="sync_failed">FAILED</string>
+    <string name="sync_from">from %1$s</string>
+    <string name="export_copied_at">Export copied at %1$s (village %2$s)</string>
+    <string name="saved_villages_header">Saved villages (the widget shows the last one synced):</string>
+    <string name="synced_label">synced %1$s</string>
+
+    <!-- Diagnostics -->
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="widget_title">Widget</string>
+    <string name="widgets_placed_unknown">Widgets placed: unknown</string>
+    <string name="widgets_placed_none">No Clash Timers widget is on the home screen yet.</string>
+    <string name="widgets_placed_count">Widgets placed: %1$d</string>
+    <string name="diag_icons_times">Icons in assets/icons: %1$d · upgrade times for %2$d items · exact alarms: %3$s</string>
+    <string name="exact_alarms_allowed">allowed</string>
+    <string name="exact_alarms_denied">not allowed (1-min window)</string>
+    <string name="btn_allow_exact_alarms">Allow exact alarms</string>
+    <string name="switch_live_countdown">Live seconds countdown (turn off if the times don\'t show)</string>
+    <string name="btn_refresh_widget">Refresh widget</string>
+    <string name="widget_preview_title">The widget should show:</string>
+    <string name="recent_activity_title">Recent activity</string>
+    <string name="nothing_yet">Nothing yet.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="setting_player_name">Player name</string>
+    <string name="btn_change">Change</string>
+    <string name="setting_language">Language / 语言</string>
+    <string name="lang_system">Follow system</string>
+    <string name="lang_zh_cn">简体中文</string>
+    <string name="lang_en">English</string>
+    <string name="setting_widget_times">Widget times</string>
+    <string name="time_style_left">Time left (10:57:12)</string>
+    <string name="time_style_finish">Finish time (Thu 18:36)</string>
+    <string name="time_style_both">Both (1d 4h · Thu 18:36)</string>
+    <string name="setting_potions_title">Potions and snacks: hours saved per hour of use</string>
+    <string name="setting_builder_potion">Builder potion</string>
+    <string name="setting_builder_bite">Builder Bite</string>
+    <string name="setting_research_potion">Research potion</string>
+    <string name="setting_pet_potion">Pet potion</string>
+    <string name="setting_study_soup">Study Soup</string>
+    <string name="setting_potions_hint">Builder potion and Bite also speed up the Goblin Builder; research potion the Goblin Researcher; Study Soup the lab, the Goblin Researcher and the pet house. Helpers are never sped up by them.</string>
+    <string name="setting_helpers_title">Helpers</string>
+    <string name="setting_apprentice_saving">Builder\'s Apprentice saves per session</string>
+    <string name="setting_lab_assistant_saving">Lab Assistant saves per session</string>
+    <string name="setting_helper_period">New helper session every</string>
+    <string name="setting_helper_period_hint">23 h, as measured in game</string>
+    <string name="setting_builders_title">Builders</string>
+    <string name="setting_total_builders">Total builders</string>
+    <string name="setting_total_builders_hint">From Builder\'s Huts + B.O.B\'s Hut in the export</string>
+    <string name="setting_notifications_title">Notifications</string>
+    <string name="setting_notifications_switch">Notify when a builder, the lab or the pet house is free</string>
+    <string name="setting_notifications_blocked">Notifications are blocked for this app, so nothing will be shown.</string>
+    <string name="btn_allow">Allow</string>
+    <string name="btn_open_settings">Open settings</string>
+    <string name="setting_battery_hint">If notifications arrive late or not after a reboot, allow Auto-start and set battery use to "No restrictions" for Clash Timers in the phone\'s app settings.</string>
+    <string name="btn_app_settings">App settings (battery, auto-start)</string>
+    <string name="btn_reset_settings">Reset settings to defaults</string>
+    <string name="btn_auto">Auto</string>
+    <string name="value_hours_multiplier">%1$d h (%2$dx)</string>
+    <string name="value_hours_short">%1$d h</string>
+    <string name="value_auto_hours">Auto (%1$s)</string>
+    <string name="value_level_fallback">level</string>
+    <string name="hint_helper_level_auto">Helper level = hours saved</string>
+    <string name="value_auto_builders">Auto (%1$d)</string>
+
+    <!-- Player Name Dialog -->
+    <string name="dialog_welcome_title">Welcome, Chief!</string>
+    <string name="dialog_name_title">Player name</string>
+    <string name="dialog_name_prompt">What name should the widget show? Leave it empty to use "%1$s".</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_skip">Skip</string>
+    <string name="btn_cancel">Cancel</string>
+
+    <!-- Unknown Items -->
+    <string name="unknown_items_title">Unknown items</string>
+    <string name="unknown_items_sync_first">Sync once to see your village\'s items here.</string>
+    <string name="unknown_items_all_known">Every item in your village has a name and an icon.</string>
+    <string name="unknown_items_desc">Items from a game update that this version doesn\'t know yet. Give them a name or an image; they stay on this phone and show on the widget right away.</string>
+    <string name="unknown_item_missing_name">no name</string>
+    <string name="unknown_item_missing_icon">no icon</string>
+    <string name="unknown_item_label_name">Name</string>
+    <string name="unknown_item_label_own">Own name (optional)</string>
+    <string name="btn_pick_image">Pick image</string>
+    <string name="btn_change_image">Change image</string>
+    <string name="btn_remove_image">Remove image</string>
+    <string name="msg_image_saved">Image saved for %1$d.</string>
+    <string name="msg_image_failed">Couldn\'t read that image.</string>
+
+    <!-- Crash & About -->
+    <string name="last_crash_title">Last crash</string>
+    <string name="last_crash_none">None saved.</string>
+    <string name="btn_copy">Copy</string>
+    <string name="btn_show">Show</string>
+    <string name="btn_hide">Hide</string>
+    <string name="btn_clear">Clear</string>
+    <string name="btn_open_crash">Open crash screen</string>
+    <string name="btn_test_crash">Test crash screen</string>
+    <string name="crash_screen_title">Clash Timers stopped</string>
+    <string name="crash_screen_desc">The app hit an error and was closed. Tap Copy and paste the text into your chat, so the cause can be found. The same text stays in the app under Diagnostics &gt; Last crash.</string>
+    <string name="crash_open_app">Open app</string>
+    <string name="crash_close">Close</string>
+    <string name="crash_copied">Copied</string>
+    <string name="crash_missing">No crash report was saved.</string>
+
+    <string name="about_title">About</string>
+    <string name="about_offline_title">Works fully offline</string>
+    <string name="about_offline_desc">The app has no internet permission. It reads only the village data you copy in Clash of Clans, keeps it on this phone and sends nothing anywhere. No account, no ads, no tracking.</string>
+    <string name="about_disclaimer">This material is unofficial and is not endorsed by Supercell. For more information see Supercell\'s Fan Content Policy: www.supercell.com/fan-content-policy.</string>
+    <string name="about_credits">Clash of Clans names and images are the property of Supercell. Names, upgrade times and images come from the clash-of-clans-data package. Font: Lilita One by Juan Montoreano, SIL Open Font License 1.1.</string>
+    <string name="btn_show_licence">Show font licence</string>
+    <string name="btn_hide_licence">Hide font licence</string>
+
+    <!-- Widget static strings & Notifier -->
+    <string name="widget_sync_btn">Sync</string>
+    <string name="widget_empty_hint">Clash: Settings, Data Export, Copy</string>
+    <string name="notif_channel_finished_name">Upgrade finished</string>
+    <string name="notif_channel_finished_desc">A builder, the lab or the pet house became free, or a helper is ready</string>
 </resources>

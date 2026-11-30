@@ -45,6 +45,10 @@ class SyncActivity : ComponentActivity() {
             else -> SOURCE_WIDGET
         }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.kuswa.clashtimer.data.LocaleController.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

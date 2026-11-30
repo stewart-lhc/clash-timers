@@ -58,15 +58,21 @@ object AccountNotices {
      * With more than one account each title says which village (`· TH16`), and the notification keys
      * carry the tag so two accounts' identical upgrades don't replace each other's notification.
      */
-    fun check(accounts: Accounts, settings: AppSettings, names: NameMap, now: Long): Pair<Accounts, List<FinishNotice>> {
+    fun check(
+        accounts: Accounts,
+        settings: AppSettings,
+        names: NameMap,
+        now: Long,
+        strings: CoreStrings = EnglishCoreStrings,
+    ): Pair<Accounts, List<FinishNotice>> {
         var next = accounts
         val notices = mutableListOf<FinishNotice>()
         val several = accounts.byTag.size > 1
         for ((tag, state) in accounts.all) {
-            val r = FinishNotices.check(state, settings, names, now)
+            val r = FinishNotices.check(state, settings, names, now, strings)
             val fresh = r.notices.filter { it.jobKey !in state.notified }
             next = next.update(tag) { it.copy(notified = r.notified) }
-            val th = state.export?.townHallLevel?.let { " · TH$it" } ?: " · $tag"
+            val th = state.export?.townHallLevel?.let { if (strings.isChinese) " · ${it}本" else " · TH$it" } ?: " · $tag"
             notices += fresh.map { n ->
                 n.copy(jobKey = "$tag/${n.jobKey}", title = if (several) n.title + th else n.title)
             }

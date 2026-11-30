@@ -33,24 +33,26 @@ class NameMap(
     fun hasBundled(id: Int): Boolean = id in overrides || id in generated
 
     /** Real name, or the category name for IDs added in future game updates. */
-    fun name(id: Int, kind: ItemKind): String = nameOrNull(id) ?: fallback(kind)
+    fun name(id: Int, kind: ItemKind, strings: CoreStrings = EnglishCoreStrings): String =
+        nameOrNull(id) ?: fallback(kind, strings)
 
     /** Widget label: `Wizard Tower → 17`, `Super Wizard Tower (new)`, `Cake-A-Pult Damage → 8`. */
-    fun label(job: Job): String =
-        if (job.isNewBuilding) "${title(job)} (new)" else "${title(job)} → ${job.targetLevel}"
+    fun label(job: Job, strings: CoreStrings = EnglishCoreStrings): String =
+        if (job.isNewBuilding) "${title(job, strings)} (${if (strings.isChinese) "新" else "new"})"
+        else "${title(job, strings)} → ${job.targetLevel}"
 
     /** The name part of [label]: `Wizard Tower`, `Cake-A-Pult Damage` (crafted defense + module). */
-    fun title(job: Job): String = when (job.source) {
+    fun title(job: Job, strings: CoreStrings = EnglishCoreStrings): String = when (job.source) {
         JobSource.MODULE -> {
             val defense = (job.typeDataId?.let(::nameOrNull) ?: job.parentDataId?.let(::nameOrNull))
             val module = nameOrNull(job.dataId)
             when {
                 defense != null && module != null -> "$defense $module"
-                defense != null -> "$defense module"
-                else -> module ?: fallback(ItemKind.MODULE)
+                defense != null -> strings.fallbackModuleName(defense)
+                else -> module ?: fallback(ItemKind.MODULE, strings)
             }
         }
-        else -> name(job.dataId, job.source.itemKind)
+        else -> name(job.dataId, job.source.itemKind, strings)
     }
 
     /** True when the job's own item has a real name (its [title] is not a category fallback). */
@@ -58,16 +60,7 @@ class NameMap(
 
     companion object {
         /** Widget name for an ID the app doesn't know yet. Troops are "squads" since TH19. */
-        fun fallback(kind: ItemKind): String = when (kind) {
-            ItemKind.BUILDING, ItemKind.MODULE -> "New building"
-            ItemKind.TRAP -> "New trap"
-            ItemKind.HERO -> "New hero"
-            ItemKind.GUARDIAN -> "New guardian"
-            ItemKind.TROOP -> "New squad"
-            ItemKind.SPELL -> "New spell"
-            ItemKind.SIEGE_MACHINE -> "New siege machine"
-            ItemKind.PET -> "New pet"
-        }
+        fun fallback(kind: ItemKind, strings: CoreStrings = EnglishCoreStrings): String = strings.fallbackName(kind)
 
         /** Parses `{"names": {"id": "Name"}}` (or a bare `{"id": "Name"}` object); other keys are skipped. */
         fun parse(text: String): Map<Int, String> {

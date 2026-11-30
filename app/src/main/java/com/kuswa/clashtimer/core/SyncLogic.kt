@@ -94,30 +94,24 @@ object SyncLogic {
 }
 
 /** Plain-text summary of a sync outcome for the launcher screen & diagnostics log. */
-fun SyncLogic.Outcome.describe(names: NameMap): String = when (this) {
-    is SyncLogic.Outcome.Failed -> "Sync failed: $reason"
-    is SyncLogic.Outcome.UpToDate -> "Already up to date, no need to re-import (${export.tag})"
-    is SyncLogic.Outcome.Synced -> buildString {
-        val e = export
-        append("Synced")
-        e.townHallLevel?.let { append(" TH$it") }
-        val goblin = e.builderJobs.count { it.isGoblin }
-        append(" · ${e.regularBuilderJobs.size} builder job")
-        if (e.regularBuilderJobs.size != 1) append("s")
-        if (goblin > 0) append(" + Goblin")
-        append(" · lab: ").append(e.labJob?.let(names::label) ?: "idle")
-        e.goblinLabJob?.let { append(" + Goblin: ").append(names.label(it)) }
-        append(" · pet: ").append(e.petJob?.let(names::label) ?: "idle")
-        e.builderBoostRemaining?.let { append(" · builder potion ${WidgetModelBuilder.formatRemaining(it)} left") }
-        e.labBoostRemaining?.let { append(" · research potion ${WidgetModelBuilder.formatRemaining(it)} left") }
-        e.petBoostRemaining?.let { append(" · pet potion ${WidgetModelBuilder.formatRemaining(it)} left") }
-    }
+fun SyncLogic.Outcome.describe(names: NameMap, strings: CoreStrings = EnglishCoreStrings): String = when (this) {
+    is SyncLogic.Outcome.Failed -> strings.syncFailureSummary(reason)
+    is SyncLogic.Outcome.UpToDate ->
+        if (strings.isChinese) "数据已是最新，无需重复导入 (${export.tag})"
+        else "Already up to date, no need to re-import (${export.tag})"
+    is SyncLogic.Outcome.Synced -> strings.syncSuccessSummary(export, names)
 }
 
 /** Concise toast feedback for instant overlay syncs (tile / widget / share / auto-sync). */
-fun SyncLogic.Outcome.describeToast(settings: AppSettings = AppSettings(), now: Long? = null): String = when (this) {
-    is SyncLogic.Outcome.Failed -> "Sync failed: $reason"
-    is SyncLogic.Outcome.UpToDate -> "Already up to date, no need to re-import"
+fun SyncLogic.Outcome.describeToast(
+    settings: AppSettings = AppSettings(),
+    now: Long? = null,
+    strings: CoreStrings = EnglishCoreStrings,
+): String = when (this) {
+    is SyncLogic.Outcome.Failed -> strings.syncFailureSummary(reason)
+    is SyncLogic.Outcome.UpToDate ->
+        if (strings.isChinese) "数据已是最新，无需重复导入"
+        else "Already up to date, no need to re-import"
     is SyncLogic.Outcome.Synced -> {
         val e = export
         val checkAt = maxOf(now ?: e.timestamp, e.timestamp)
@@ -130,10 +124,13 @@ fun SyncLogic.Outcome.describeToast(settings: AppSettings = AppSettings(), now: 
         val total = settings.totalBuilders(e)
         val nextLeft = finishes.filter { !Finish.isDone(it, checkAt) }.minOrNull()?.let { (it - checkAt).coerceAtLeast(1) }
         buildString {
-            append("Synced")
-            e.townHallLevel?.let { append(" TH$it") }
-            append(" · $busy/$total busy")
-            nextLeft?.let { append(" · next done ${WidgetModelBuilder.formatRemaining(it)}") }
+            append(if (strings.isChinese) "已同步" else "Synced")
+            e.townHallLevel?.let { append(if (strings.isChinese) " ${it}本" else " TH$it") }
+            append(if (strings.isChinese) " · $busy/${total}忙碌" else " · $busy/$total busy")
+            nextLeft?.let {
+                val rem = strings.formatRemaining(it)
+                append(if (strings.isChinese) " · 下项完成 $rem" else " · next done $rem")
+            }
         }
     }
 }

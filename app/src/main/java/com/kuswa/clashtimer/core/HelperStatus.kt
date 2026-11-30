@@ -71,10 +71,7 @@ object HelperStatuses {
     }
 
     /** Cooldown text: `14h`, `42m` (rounded up, so it never shows `0m`). */
-    fun formatCooldown(seconds: Long): String {
-        val s = seconds.coerceAtLeast(1)
-        return if (s > 3600) "${(s + 3599) / 3600}h" else "${(s + 59) / 60}m"
-    }
+    fun formatCooldown(seconds: Long, strings: CoreStrings = EnglishCoreStrings): String = strings.formatCooldown(seconds)
 
     /** Epoch s when [formatCooldown] of a cooldown ending at [readyAt] next changes, after [now]. */
     fun cooldownTextEdge(readyAt: Long, now: Long): Long? {

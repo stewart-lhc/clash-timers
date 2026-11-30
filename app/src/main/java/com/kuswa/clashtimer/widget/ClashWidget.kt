@@ -13,6 +13,7 @@ import com.kuswa.clashtimer.core.AccountNotices
 import com.kuswa.clashtimer.core.WidgetActions
 import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetSchedule
+import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.data.Times
@@ -67,10 +68,11 @@ class ClashWidgetReceiver : AppWidgetProvider() {
             try {
                 val settings = repo.currentSettings()
                 val names = Names.load(app)
+                val strings = LocaleController.coreStrings(app)
                 val now = System.currentTimeMillis() / 1000
                 val line = repo.updateState { before ->
                     val after = WidgetActions.apply(before, action, arg, now, settings.boosts)
-                    after to WidgetActions.describe(before, after, action, arg, names)
+                    after to WidgetActions.describe(before, after, action, arg, names, strings)
                 }
                 repo.log("tap", null, line)
             } catch (t: Throwable) {
@@ -139,7 +141,9 @@ object WidgetUpdater {
         val repo = StateRepository(app)
         return try {
             val settings = repo.currentSettings()
-            val names = Names.load(app)
+            val locCtx = LocaleController.wrap(app)
+            val strings = LocaleController.coreStrings(locCtx)
+            val names = Names.load(locCtx)
             val nowMs = System.currentTimeMillis()
             val now = nowMs / 1000
 
@@ -148,8 +152,8 @@ object WidgetUpdater {
             if (ids.isEmpty()) {
                 WidgetAlarm.cancelRedraw(app)
             } else {
-                val model = WidgetModelBuilder.build(repo.currentState(), settings, names, Times.get(app), now)
-                val renderer = WidgetRenderer(app)
+                val model = WidgetModelBuilder.build(repo.currentState(), settings, names, Times.get(app), now, strings = strings)
+                val renderer = WidgetRenderer(locCtx)
                 for (id in ids) {
                     manager.updateAppWidget(
                         id, renderer.render(model, settings.liveCountdown, manager.getAppWidgetOptions(id), settings.countdownStyle),
@@ -162,10 +166,10 @@ object WidgetUpdater {
             // sent in the same atomic update so two alarms can't double-post.
             // Own try: a notification failure must never skip the finish alarm below.
             try {
-                val notices = repo.updateAccounts { accounts -> AccountNotices.check(accounts, settings, names, now) }
+                val notices = repo.updateAccounts { accounts -> AccountNotices.check(accounts, settings, names, now, strings) }
                 if (notices.isNotEmpty()) {
                     if (settings.notificationsEnabled) {
-                        val posted = Notifier.post(app, notices)
+                        val posted = Notifier.post(locCtx, notices)
                         repo.log(source, null, if (posted) "Notified: " + notices.joinToString("; ") { it.title }
                             else "Not notified (notifications are blocked for the app): " + notices.joinToString("; ") { it.title })
                     } else {

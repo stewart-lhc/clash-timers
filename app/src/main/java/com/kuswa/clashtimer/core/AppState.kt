@@ -57,9 +57,14 @@ data class AppSettings(
     val playerName: String? = null,
     /** Time left (default), finish time (`Thu 18:36`) or both (`1d 4h · Thu 18:36`) on running rows. */
     val countdownStyle: CountdownStyle = CountdownStyle.TIME_LEFT,
+    /** In-app language override: SYSTEM / ZH_CN / EN. */
+    val language: AppLanguage = AppLanguage.SYSTEM,
 ) {
     /** The name the widget shows: [playerName], or [DEFAULT_PLAYER_NAME] if it is missing or blank. */
-    val displayName: String get() = playerName?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_PLAYER_NAME
+    val displayName: String get() = displayName(EnglishCoreStrings)
+
+    fun displayName(strings: CoreStrings): String =
+        playerName?.trim()?.takeIf { it.isNotEmpty() } ?: strings.defaultPlayerName
 
     /** True until the first-launch name prompt has been answered (or dismissed). */
     val needsPlayerName: Boolean get() = playerName == null

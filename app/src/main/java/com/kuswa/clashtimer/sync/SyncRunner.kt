@@ -6,6 +6,7 @@ import com.kuswa.clashtimer.core.AccountSync
 import com.kuswa.clashtimer.core.SyncLogic
 import com.kuswa.clashtimer.core.describe
 import com.kuswa.clashtimer.core.describeToast
+import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.widget.WidgetUpdater
@@ -45,7 +46,9 @@ object SyncRunner {
             val repo = StateRepository(app)
             var shouldRefresh = !silent
             val result = try {
-                val names = Names.load(app)
+                val locCtx = LocaleController.wrap(app)
+                val strings = LocaleController.coreStrings(locCtx)
+                val names = Names.load(locCtx)
                 val settings = repo.currentSettings()
                 val now = System.currentTimeMillis() / 1000
                 // The export's village tag picks the account; other accounts are left as they are.
@@ -60,11 +63,12 @@ object SyncRunner {
                 }
                 val skipped = outcome is SyncLogic.Outcome.UpToDate
                 if (outcome is SyncLogic.Outcome.Synced) shouldRefresh = true
-                val detail = outcome.describe(names) +
-                    if (outcome is SyncLogic.Outcome.Synced && accountCount > 1) {
-                        " · account ${outcome.export.tag} ($accountCount saved)"
-                    } else ""
-                val toast = outcome.describeToast(settings, now)
+                val extra = if (outcome is SyncLogic.Outcome.Synced && accountCount > 1) {
+                    if (strings.isChinese) " · 账号 ${outcome.export.tag}（已保存 $accountCount 个）"
+                    else " · account ${outcome.export.tag} ($accountCount saved)"
+                } else ""
+                val detail = outcome.describe(names, strings) + extra
+                val toast = outcome.describeToast(settings, now, strings)
                 Result(
                     ok = outcome !is SyncLogic.Outcome.Failed,
                     message = plainText(detail),

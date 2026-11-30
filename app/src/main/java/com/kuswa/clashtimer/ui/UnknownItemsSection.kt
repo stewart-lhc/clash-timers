@@ -11,7 +11,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,13 +27,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kuswa.clashtimer.R
+import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.Fallbacks
 import com.kuswa.clashtimer.core.UnknownItem
 import com.kuswa.clashtimer.core.UnknownItems
 import com.kuswa.clashtimer.core.UserItems
 import com.kuswa.clashtimer.core.VillageExport
+import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.sync.SyncRunner
@@ -43,19 +46,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * "Unknown items" (plan 1.1 §4): every item in the latest export(s) that the app has no name or no icon
- * for. The player can type a name and pick an image (Android photo picker, no storage permission); both
- * are stored on the phone only and beat the bundled data, so a game update doesn't need a new release.
- */
 @Composable
 fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { StateRepository(context) }
     val icons = remember { WidgetIcons.get(context) }
-    val items = remember(exports, user) {
-        UnknownItems.find(exports, Names.get(context), { icons.hasBundled(it.toString()) }, user)
+    val strings = remember(context) { LocaleController.coreStrings(context) }
+    val items = remember(exports, user, strings.isChinese) {
+        UnknownItems.find(exports, Names.get(context, strings.isChinese), { icons.hasBundled(it.toString()) }, user)
     }
     var pickingFor by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -69,31 +68,28 @@ fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
                 runCatching { decodeSmall(context, uri)?.let { icons.saveUserIcon(id, it) } ?: false }.getOrDefault(false)
             }
             if (ok) repo.updateUserItems { it.copy(icons = it.icons + id) }
-            message = if (ok) "Image saved for $id." else "Couldn't read that image."
+            message = if (ok) context.getString(R.string.msg_image_saved, id) else context.getString(R.string.msg_image_failed)
             repo.log("app", if (ok) null else false, if (ok) "Own icon set for $id" else "Own icon for $id failed")
             SyncRunner.refreshWidgets(context, "app")
         }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Unknown items", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.unknown_items_title), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
         if (exports.isEmpty()) {
-            Text("Sync once to see your village's items here.", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.unknown_items_sync_first), style = MaterialTheme.typography.bodySmall)
             return@Column
         }
         if (items.isEmpty()) {
-            Text("Every item in your village has a name and an icon.", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.unknown_items_all_known), style = MaterialTheme.typography.bodySmall)
             return@Column
         }
-        Text(
-            "Items from a game update that this version doesn't know yet. Give them a name or an image; " +
-                "they stay on this phone and show on the widget right away.",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Text(stringResource(R.string.unknown_items_desc), style = MaterialTheme.typography.bodySmall)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         for (item in items) {
             UnknownItemRow(
                 item = item,
+                strings = strings,
                 preview = remember(item, user) { icons.userIcon(item.item.dataId.toString())?.let { BitmapFactory.decodeFile(it.path) } },
                 onSaveName = { name ->
                     scope.launch {
@@ -121,6 +117,7 @@ fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
 @Composable
 private fun UnknownItemRow(
     item: UnknownItem,
+    strings: CoreStrings,
     preview: Bitmap?,
     onSaveName: (String) -> Unit,
     onPick: () -> Unit,
@@ -128,32 +125,44 @@ private fun UnknownItemRow(
 ) {
     var text by remember(item.item.dataId, item.userName) { mutableStateOf(item.userName ?: "") }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val missing = listOfNotNull("no name".takeIf { item.missingName }, "no icon".takeIf { item.missingIcon })
-        Text(
-            "${Fallbacks.kindLabel(item.item.kind)} ${item.item.dataId} · ${missing.joinToString(", ")}",
-            style = MaterialTheme.typography.bodyMedium,
+        val missing = listOfNotNull(
+            stringResource(R.string.unknown_item_missing_name).takeIf { item.missingName },
+            stringResource(R.string.unknown_item_missing_icon).takeIf { item.missingIcon },
         )
+        val header = if (item.missingName) {
+            "${Fallbacks.kindLabel(item.item.kind, strings)} · ${strings.unknownItemWithId(item.item.dataId)}"
+        } else {
+            "${Fallbacks.kindLabel(item.item.kind, strings)} #${item.item.dataId}"
+        }
+        Text("$header · ${missing.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(UserItems.MAX_NAME) },
-                label = { Text(if (item.missingName) "Name" else "Own name (optional)") },
+                label = {
+                    Text(stringResource(if (item.missingName) R.string.unknown_item_label_name else R.string.unknown_item_label_own))
+                },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { onSaveName(text) }, enabled = text.trim() != (item.userName ?: "")) { Text("Save") }
+            TextButton(onClick = { onSaveName(text) }, enabled = text.trim() != (item.userName ?: "")) {
+                Text(stringResource(R.string.btn_save))
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (preview != null) {
                 Image(preview.asImageBitmap(), contentDescription = null, modifier = Modifier.size(32.dp))
             }
-            OutlinedButton(onClick = onPick) { Text(if (item.hasUserIcon) "Change image" else "Pick image") }
-            if (item.hasUserIcon) TextButton(onClick = onRemoveIcon) { Text("Remove image") }
+            OutlinedButton(onClick = onPick) {
+                Text(stringResource(if (item.hasUserIcon) R.string.btn_change_image else R.string.btn_pick_image))
+            }
+            if (item.hasUserIcon) {
+                TextButton(onClick = onRemoveIcon) { Text(stringResource(R.string.btn_remove_image)) }
+            }
         }
     }
 }
 
-/** Decodes [uri] at a size just big enough for a 64×64 icon, so a large photo can't run out of memory. */
 private fun decodeSmall(context: Context, uri: Uri): Bitmap? {
     val resolver = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

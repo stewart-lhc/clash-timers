@@ -22,12 +22,14 @@ object Notifier {
 
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Upgrade finished", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "A builder, the lab or the pet house became free, or a helper is ready"
-            },
-        )
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            context.getString(R.string.notif_channel_finished_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = context.getString(R.string.notif_channel_finished_desc)
+        }
+        nm.createNotificationChannel(channel)
     }
 
     /** True if the app may post notifications (runtime permission on Android 13+, and not blocked in settings). */
