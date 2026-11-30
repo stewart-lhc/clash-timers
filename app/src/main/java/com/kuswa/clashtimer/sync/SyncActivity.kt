@@ -2,6 +2,7 @@ package com.kuswa.clashtimer.sync
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,67 +14,98 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 
 /**
- * Invisible activity launched by the widget's Sync button.
- *
- * Android 10+ only lets the focused app read the clipboard, so the read happens in
- * [onWindowFocusChanged]. Some ROMs are slow (or never) to deliver focus to a translucent
- * window, so there is a fallback that tries anyway after [FOCUS_FALLBACK_MS] and a hard
- * timeout so this never lingers invisibly over the home screen. Every step is written to the
- * sync log shown on the launcher screen, since there is no logcat on most phones.
+ * Invisible activity launched by:
+ * 1. Widget Sync button / Quick Settings tile: waits for [onWindowFocusChanged] before reading
+ *    [android.content.ClipboardManager] (Android 10+ requirement).
+ * 2. Android System Share (`ACTION_SEND`, `text/plain`): reads `Intent.EXTRA_TEXT` directly,
+ *    bypassing `ClipboardManager` and Android 12+ clipboard toast banners.
  */
 class SyncActivity : ComponentActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var started = false
+    private var hasProcessed = false
 
-    private val focusFallback = Runnable { startSync(viaFallback = true) }
+    private val focusFallback = Runnable { startClipboardSync(viaFallback = true) }
     private val hardTimeout = Runnable {
-        log(false, "Sync screen timed out without finishing")
+        if (!silentMode) log(false, "Sync screen timed out without finishing")
         finishQuietly()
     }
 
-    /** Who opened this screen: the widget's Sync button or the Quick Settings tile (for the sync log). */
+    private val isShareIntent: Boolean
+        get() = intent?.action == Intent.ACTION_SEND && intent?.type?.startsWith("text/") == true
+
+    private val silentMode: Boolean
+        get() = intent?.getBooleanExtra(EXTRA_SILENT, false) == true
+
     private val source: String
-        get() = intent?.getStringExtra(EXTRA_SOURCE)?.takeIf { it == SOURCE_TILE } ?: SOURCE_WIDGET
+        get() = when {
+            isShareIntent -> SOURCE_SHARE
+            intent?.getStringExtra(EXTRA_SOURCE) == SOURCE_TILE -> SOURCE_TILE
+            !intent?.getStringExtra(EXTRA_SOURCE).isNullOrBlank() -> intent!!.getStringExtra(EXTRA_SOURCE)!!
+            else -> SOURCE_WIDGET
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        log(null, "Sync screen opened from ${if (source == SOURCE_TILE) "Quick Settings tile" else "widget"}")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        }
         handler.postDelayed(hardTimeout, HARD_TIMEOUT_MS)
+
+        if (isShareIntent) {
+            val sharedText = intent?.getStringExtra(Intent.EXTRA_TEXT)
+            log(null, "Sync started from system share")
+            runSyncWithText(sharedText)
+            return
+        }
+
+        if (!silentMode) {
+            log(null, "Sync screen opened from $source")
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (!started) {
-            if (hasWindowFocus()) startSync(viaFallback = false)
+        if (!hasProcessed && !isShareIntent) {
+            if (hasWindowFocus()) startClipboardSync(viaFallback = false)
             else handler.postDelayed(focusFallback, FOCUS_FALLBACK_MS)
         }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) startSync(viaFallback = false)
+        if (hasFocus && !isShareIntent) startClipboardSync(viaFallback = false)
     }
 
-    private fun startSync(viaFallback: Boolean) {
-        if (started) return
-        started = true
+    private fun startClipboardSync(viaFallback: Boolean) {
+        if (hasProcessed) return
+        val text = SyncRunner.readClipboard(this)
+        if (viaFallback && !silentMode) {
+            log(null, "No window focus after ${FOCUS_FALLBACK_MS} ms; read clipboard anyway")
+        }
+        runSyncWithText(text)
+    }
+
+    private fun runSyncWithText(rawText: String?) {
+        if (hasProcessed) return
+        hasProcessed = true
         handler.removeCallbacks(focusFallback)
 
-        val text = SyncRunner.readClipboard(this)
-        if (viaFallback) log(null, "No window focus after ${FOCUS_FALLBACK_MS} ms; read clipboard anyway")
-
+        val currentSource = source
+        val isSilent = silentMode
         lifecycleScope.launch {
-            val result = SyncRunner.sync(this@SyncActivity, text, source)
-            // Shown while this activity is still in front, so ROMs that block background toasts allow it.
-            Toast.makeText(this@SyncActivity, result.message, Toast.LENGTH_LONG).show()
+            val result = SyncRunner.sync(this@SyncActivity, rawText, currentSource, silent = isSilent)
+            val shouldToast = !isSilent || (result.ok && !result.skipped)
+            if (shouldToast) {
+                val duration = if (isSilent) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
+                Toast.makeText(this@SyncActivity, result.toastMessage, duration).show()
+            }
             finishQuietly()
         }
     }
 
     private fun log(ok: Boolean?, message: String) {
         val app = applicationContext
-        // NonCancellable: breadcrumbs must survive the activity finishing right after.
         val from = source
         lifecycleScope.launch(NonCancellable) { StateRepository(app).log(from, ok, message) }
     }
@@ -82,8 +114,12 @@ class SyncActivity : ComponentActivity() {
         handler.removeCallbacksAndMessages(null)
         if (!isFinishing) {
             finish()
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+            } else {
+                @Suppress("DEPRECATION")
+                overridePendingTransition(0, 0)
+            }
         }
     }
 
@@ -94,15 +130,18 @@ class SyncActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_SOURCE = "com.kuswa.clashtimer.SYNC_SOURCE"
+        const val EXTRA_SILENT = "com.kuswa.clashtimer.SYNC_SILENT"
         const val SOURCE_WIDGET = "widget"
         const val SOURCE_TILE = "tile"
+        const val SOURCE_SHARE = "share"
         private const val FOCUS_FALLBACK_MS = 1500L
         private const val HARD_TIMEOUT_MS = 8000L
 
-        /** Explicit intent for the widget's Sync button and the Quick Settings tile. */
-        fun intent(context: Context, source: String): Intent =
+        /** Explicit intent for the widget's Sync button, Quick Settings tile, or background triggers. */
+        fun intent(context: Context, source: String, silent: Boolean = false): Intent =
             Intent(context, SyncActivity::class.java)
                 .putExtra(EXTRA_SOURCE, source)
+                .putExtra(EXTRA_SILENT, silent)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 }

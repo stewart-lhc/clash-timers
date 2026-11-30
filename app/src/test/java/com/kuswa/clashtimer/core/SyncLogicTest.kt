@@ -48,13 +48,14 @@ class SyncLogicTest {
         assertFalse(recovered.syncFailed)
     }
 
-    @Test fun rejectsStaleExport() {
+    @Test fun rejectsStaleExportAndMarksIdenticalTimestampUpToDate() {
         val s2 = synced(AppState(), text2)
         val f = failed(s2, text1)
         assertTrue(f.reason.contains("older"))
         assertEquals(export2.timestamp, f.state.export!!.timestamp)
-        // Same export again is fine.
-        synced(s2, text2)
+        // Identical timestamp skips re-import cleanly.
+        val dup = SyncLogic.apply(s2, text2)
+        assertTrue(dup is SyncLogic.Outcome.UpToDate)
     }
 
     @Test fun manualLinkKeptOnlyIfSameJobStillExists() {
@@ -62,12 +63,13 @@ class SyncLogicTest {
         val wt2 = export1.builderJobs.filter { it.dataId == 1000011 }[1]
         val firespitter = export1.builderJobs.first { it.dataId == 1000089 }
         val s1 = synced(AppState(), text1).copy(links = HelperLinks(apprenticeJobKey = wt2.key))
-        // Still running in export 1 → kept on re-sync.
-        assertEquals(wt2.key, synced(s1, text1).links.apprenticeJobKey)
+        val text1Later = text1.replace("\"timestamp\":${export1.timestamp}", "\"timestamp\":${export1.timestamp + 60}")
+        // Still running in newer export → kept on re-sync.
+        assertEquals(wt2.key, synced(s1, text1Later).links.apprenticeJobKey)
 
         // Job that no longer exists → dropped.
         val gone = s1.copy(links = HelperLinks(apprenticeJobKey = "BUILDER:1000011:99#0"))
-        assertNull(synced(gone, text1).links.apprenticeJobKey)
+        assertNull(synced(gone, text1Later).links.apprenticeJobKey)
 
         // Export 2 has helper_recurrent on the module → overrides the manual link.
         val s2 = synced(s1.copy(links = HelperLinks(apprenticeJobKey = firespitter.key)), text2)

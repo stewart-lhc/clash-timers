@@ -1,12 +1,13 @@
 package com.kuswa.clashtimer.core
 
-/** What happens to the stored state when the player taps Sync. */
+/** What happens to the stored state when the player syncs. */
 object SyncLogic {
 
     sealed interface Outcome {
         val state: AppState
 
         data class Synced(override val state: AppState, val export: VillageExport) : Outcome
+        data class UpToDate(override val state: AppState, val export: VillageExport) : Outcome
         data class Failed(override val state: AppState, val reason: String) : Outcome
     }
 
@@ -14,13 +15,23 @@ object SyncLogic {
         fun fail(reason: String) = Outcome.Failed(old.copy(syncFailed = true), reason)
 
         if (clipboard.isNullOrBlank()) return fail("Clipboard is empty")
+        if (!SyncPrecheck.looksLikeVillageExport(clipboard)) {
+            return fail("Not village data: Missing tag or timestamp")
+        }
         val export = when (val r = ExportParser.parse(clipboard)) {
             is ParseResult.Invalid -> return fail("Not village data: ${r.reason}")
             is ParseResult.Success -> r.export
         }
         val previous = old.export
-        if (previous != null && export.timestamp < previous.timestamp) {
-            return fail("Clipboard export is older than the last sync")
+        if (previous != null) {
+            if (export.timestamp < previous.timestamp) {
+                return fail("Clipboard export is older than the last sync")
+            }
+            if (export.timestamp == previous.timestamp) {
+                // Identical export timestamp: preserve manual potions/snacks, helper links, and notification marks.
+                val nextState = if (old.syncFailed) old.copy(syncFailed = false) else old
+                return Outcome.UpToDate(nextState, export)
+            }
         }
 
         val links = HelperLinks(
@@ -82,9 +93,10 @@ object SyncLogic {
     }
 }
 
-/** Plain-text summary of a sync outcome for the toast and the launcher screen. */
+/** Plain-text summary of a sync outcome for the launcher screen & diagnostics log. */
 fun SyncLogic.Outcome.describe(names: NameMap): String = when (this) {
     is SyncLogic.Outcome.Failed -> "Sync failed: $reason"
+    is SyncLogic.Outcome.UpToDate -> "Already up to date, no need to re-import (${export.tag})"
     is SyncLogic.Outcome.Synced -> buildString {
         val e = export
         append("Synced")
@@ -99,5 +111,29 @@ fun SyncLogic.Outcome.describe(names: NameMap): String = when (this) {
         e.builderBoostRemaining?.let { append(" · builder potion ${WidgetModelBuilder.formatRemaining(it)} left") }
         e.labBoostRemaining?.let { append(" · research potion ${WidgetModelBuilder.formatRemaining(it)} left") }
         e.petBoostRemaining?.let { append(" · pet potion ${WidgetModelBuilder.formatRemaining(it)} left") }
+    }
+}
+
+/** Concise toast feedback for instant overlay syncs (tile / widget / share / auto-sync). */
+fun SyncLogic.Outcome.describeToast(settings: AppSettings = AppSettings(), now: Long? = null): String = when (this) {
+    is SyncLogic.Outcome.Failed -> "Sync failed: $reason"
+    is SyncLogic.Outcome.UpToDate -> "Already up to date, no need to re-import"
+    is SyncLogic.Outcome.Synced -> {
+        val e = export
+        val checkAt = maxOf(now ?: e.timestamp, e.timestamp)
+        val engine = TimerEngine(settings.boosts)
+        val finishes = e.jobs.map { engine.finishTime(it, e, state.links, state.boosts) }
+        val busy = e.regularBuilderJobs.count {
+            val f = engine.finishTime(it, e, state.links, state.boosts)
+            !Finish.isDone(f, checkAt)
+        }
+        val total = settings.totalBuilders(e)
+        val nextLeft = finishes.filter { !Finish.isDone(it, checkAt) }.minOrNull()?.let { (it - checkAt).coerceAtLeast(1) }
+        buildString {
+            append("Synced")
+            e.townHallLevel?.let { append(" TH$it") }
+            append(" · $busy/$total busy")
+            nextLeft?.let { append(" · next done ${WidgetModelBuilder.formatRemaining(it)}") }
+        }
     }
 }
