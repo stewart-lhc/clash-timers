@@ -38,6 +38,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.semantics.Role
 import com.kuswa.clashtimer.core.GameIds
+import com.kuswa.clashtimer.core.JobCategory
+import com.kuswa.clashtimer.core.NotificationPrefs
 import com.kuswa.clashtimer.core.VillageExport
 import com.kuswa.clashtimer.notify.Notifier
 
@@ -156,6 +158,54 @@ fun SettingsSection(
             onChange { it.copy(notificationsEnabled = on) }
             if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Notifier.allowed(context)) {
                 askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        val np = settings.notifications
+        fun notifPrefs(f: (NotificationPrefs) -> NotificationPrefs) = onChange { it.copy(notifications = f(it.notifications)) }
+        val leadOptions = listOf(0, 5, 15, 30, 60)
+        fun nextLead(cur: Int) = leadOptions[(leadOptions.indexOf(cur).let { if (it < 0) 0 else (it + 1) % leadOptions.size })]
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Advance reminder (default)", modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { notifPrefs { it.copy(advanceReminderMin = nextLead(it.advanceReminderMin)) } }) {
+                Text(if (np.advanceReminderMin == 0) "Off" else "${np.advanceReminderMin}m before")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            for ((cat, label) in listOf(
+                JobCategory.BUILDER to "Builders",
+                JobCategory.LAB to "Lab",
+                JobCategory.PET to "Pets",
+            )) {
+                val cur = np.advanceReminderByCategory[cat]
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        notifPrefs { p ->
+                            val nextMap = if (cur == null) {
+                                p.advanceReminderByCategory + (cat to 15)
+                            } else {
+                                val nextVal = nextLead(cur)
+                                if (nextVal == 0) p.advanceReminderByCategory - cat else p.advanceReminderByCategory + (cat to nextVal)
+                            }
+                            p.copy(advanceReminderByCategory = nextMap)
+                        }
+                    },
+                ) {
+                    Text("$label: ${cur?.let { "${it}m" } ?: "Auto"}", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        SwitchRow("Boost waste alerts (potions & snacks)", np.boostWasteWarningEnabled) { on ->
+            notifPrefs { it.copy(boostWasteWarningEnabled = on) }
+        }
+        if (np.boostWasteWarningEnabled) {
+            val wasteLeads = listOf(5, 15, 30)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Boost waste lead time", modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = {
+                    val idx = wasteLeads.indexOf(np.boostWasteLeadMin).let { if (it < 0) 0 else (it + 1) % wasteLeads.size }
+                    notifPrefs { it.copy(boostWasteLeadMin = wasteLeads[idx]) }
+                }) { Text("${np.boostWasteLeadMin}m before") }
             }
         }
         if (settings.notificationsEnabled && !notificationsAllowed) {

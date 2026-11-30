@@ -23,6 +23,22 @@
         android:progress="0"
         android:progressDrawable="@drawable/row_fill" />
 
+    <!-- Red anti-waste warning bar toggled via visibility instead of swapping progressDrawable. -->
+    <ProgressBar
+        android:id="@+id/row_fill_warn"
+        style="@android:style/Widget.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="1.5dp"
+        android:indeterminate="false"
+        android:indeterminateOnly="false"
+        android:max="1000"
+        android:maxHeight="200dp"
+        android:minHeight="0dp"
+        android:progress="0"
+        android:progressDrawable="@drawable/row_fill_warn"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -133,6 +149,18 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingEnd="4dp">
+
+            <TextView
+                android:id="@+id/row_waste_badge"
+                style="@style/WidgetSmallSans"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:fontFamily="sans-serif"
+                android:textColor="#FF9E92"
+                android:textSize="9dp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <ImageView
                 android:id="@+id/row_clock"

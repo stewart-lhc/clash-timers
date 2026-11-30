@@ -145,6 +145,8 @@ data class WidgetRow(
     val unknownId: Int? = null,
     /** Local finish day and time, `Thu 18:36`, for the "Finish time" display setting. */
     val finishClock: String? = null,
+    /** Non-null when an active/queued potion or snack extends past this job's completion. */
+    val wasteWarning: BoostWasteInfo? = null,
 ) {
     /** `Inferno Tower → 12`, `Super Wizard Tower (new)`. */
     val label: String
@@ -211,7 +213,8 @@ object WidgetModelBuilder {
 
         val engine = TimerEngine(settings.boosts)
         val at = maxOf(now, export.timestamp) // the engine starts at T0
-        val finish = export.jobs.associate { it.key to engine.finishTime(it, export, state.links, state.boosts) }
+        val timings = export.jobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
+        val finish = timings.toMap().mapKeys { it.key.key }
         fun running(job: Job) = !Finish.isDone(finish.getValue(job.key), now)
 
         fun row(job: Job): WidgetRow {
@@ -246,6 +249,7 @@ object WidgetModelBuilder {
                 fallbackIcon = Fallbacks.icon(job.source.itemKind, names.isKnown(job)),
                 unknownId = job.dataId.takeUnless { names.isKnown(job) },
                 finishClock = FINISH_CLOCK.format(Instant.ofEpochSecond(finishAt).atZone(zone)),
+                wasteWarning = if (done) null else BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, now),
             )
         }
 
