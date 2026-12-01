@@ -573,8 +573,8 @@ private fun DashboardTab(
             )
             Text(stringResource(R.string.main_instructions), style = MaterialTheme.typography.bodyMedium)
             Text(
-                if (zh) "提示：也可以在游戏导出文本时点击系统“分享 -> 同步到部落倒计时”，免剪贴板权限弹窗直接同步。"
-                else "Tip: You can also use Android System Share -> Sync to Clash Timers+ directly.",
+                if (zh) "提示：也可以在游戏导出文本时点击系统“分享 -> 同步到 CC Buddy”，免剪贴板权限弹窗直接同步。"
+                else "Tip: You can also use Android System Share -> Sync to CC Buddy directly.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -981,8 +981,8 @@ private fun WidgetsTab(
         if (widgetIdsList.isEmpty()) {
             Text(stringResource(R.string.widgets_placed_none), style = MaterialTheme.typography.bodyMedium)
             Text(
-                if (zh) "添加方法：长按手机桌面空白处 -> 添加小部件 -> 找到「部落倒计时」拖到桌面，随后可为每个小部件独立绑定账号、夜世界视图与皮肤。"
-                else "Long-press your home screen -> Widgets -> drag Clash Timers+ onto your desktop to bind accounts and themes.",
+                if (zh) "添加方法：长按手机桌面空白处 -> 添加小部件 -> 找到「CC Buddy」拖到桌面，随后可为每个小部件独立绑定账号、夜世界视图与皮肤。"
+                else "Long-press your home screen -> Widgets -> drag CC Buddy onto your desktop to bind accounts and themes.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1082,12 +1082,12 @@ private fun MoreTab(
         GuideRowCard(
             iconRes = R.drawable.ic_tile_sync,
             title = if (zh) "通知栏快捷磁贴" else "Quick Settings Tile",
-            desc = if (zh) "下拉通知栏添加「部落速同步」，游戏内下拉一键完成同步。" else "Add \"Clash Sync+\" to your Quick Settings shade for one-tap sync.",
+            desc = if (zh) "下拉通知栏添加「CC Buddy 同步」，游戏内下拉一键完成同步。" else "Add \"CC Buddy Sync\" to your Quick Settings shade for one-tap sync.",
         )
         GuideRowCard(
             iconRes = R.drawable.ic_spark,
             title = if (zh) "系统分享直接导入" else "Android System Share",
-            desc = if (zh) "复制或分享游戏 JSON 文本到「同步到部落倒计时」，绕过剪贴板权限弹窗。" else "Share JSON text to \"Sync to Clash Timers+\" directly.",
+            desc = if (zh) "复制或分享游戏 JSON 文本到「同步到 CC Buddy」，绕过剪贴板权限弹窗。" else "Share JSON text to \"Sync to CC Buddy\" directly.",
         )
         GuideRowCard(
             iconRes = R.drawable.ic_open_app,

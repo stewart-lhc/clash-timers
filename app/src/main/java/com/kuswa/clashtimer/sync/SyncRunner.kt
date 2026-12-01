@@ -91,7 +91,7 @@ object SyncRunner {
     /** Re-renders every placed widget; logs failures and how many widgets are placed. */
     suspend fun refreshWidgets(context: Context, source: String): Int {
         val count = WidgetUpdater.updateAll(context, source)
-        if (count == 0) StateRepository(context).log(source, null, "No Clash Timers widget is placed on the home screen")
+        if (count == 0) StateRepository(context).log(source, null, "No CC Buddy widget is placed on the home screen")
         return count
     }
 

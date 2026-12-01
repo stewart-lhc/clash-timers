@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clash Timers+</string>
-    <string name="widget_name">Clash Timers+</string>
+    <string name="app_name">CC Buddy</string>
+    <string name="widget_name">CC Buddy</string>
     <string name="widget_description">Builder, lab, pet house, helper and Builder Base timers from your village export</string>
-    <string name="tile_label">Clash Sync+</string>
-    <string name="share_sync_label">Sync to Clash Timers+</string>
-    <string name="auto_sync_service_label">Clash Timers+ Auto Sync</string>
+    <string name="tile_label">CC Buddy Sync</string>
+    <string name="share_sync_label">Sync to CC Buddy</string>
+    <string name="auto_sync_service_label">CC Buddy Auto Sync</string>
     <string name="auto_sync_service_desc">Watches window switches out of Clash of Clans to sync your copied export without reading screen content.</string>
 
     <!-- Main Screen -->
-    <string name="main_title">Clash Timers</string>
+    <string name="main_title">CC Buddy</string>
     <string name="main_instructions">1. In Clash: Settings &gt; Data Export &gt; Copy.\n2. Come back here and tap the button.</string>
     <string name="btn_sync_clipboard">Sync from clipboard</string>
     <string name="btn_syncing">Syncing…</string>
@@ -26,7 +26,7 @@
     <string name="diagnostics_title">Diagnostics</string>
     <string name="widget_title">Widget</string>
     <string name="widgets_placed_unknown">Widgets placed: unknown</string>
-    <string name="widgets_placed_none">No Clash Timers widget is on the home screen yet.</string>
+    <string name="widgets_placed_none">No CC Buddy widget is on the home screen yet.</string>
     <string name="widgets_placed_count">Widgets placed: %1$d</string>
     <string name="diag_icons_times">Icons in assets/icons: %1$d · upgrade times for %2$d items · exact alarms: %3$s</string>
     <string name="exact_alarms_allowed">allowed</string>
@@ -70,7 +70,7 @@
     <string name="setting_notifications_blocked">Notifications are blocked for this app, so nothing will be shown.</string>
     <string name="btn_allow">Allow</string>
     <string name="btn_open_settings">Open settings</string>
-    <string name="setting_battery_hint">If notifications arrive late or not after a reboot, allow Auto-start and set battery use to "No restrictions" for Clash Timers in the phone\'s app settings.</string>
+    <string name="setting_battery_hint">If notifications arrive late or not after a reboot, allow Auto-start and set battery use to "No restrictions" for CC Buddy in the phone\'s app settings.</string>
     <string name="btn_app_settings">App settings (battery, auto-start)</string>
     <string name="btn_reset_settings">Reset settings to defaults</string>
     <string name="btn_auto">Auto</string>
@@ -113,7 +113,7 @@
     <string name="btn_clear">Clear</string>
     <string name="btn_open_crash">Open crash screen</string>
     <string name="btn_test_crash">Test crash screen</string>
-    <string name="crash_screen_title">Clash Timers stopped</string>
+    <string name="crash_screen_title">CC Buddy stopped</string>
     <string name="crash_screen_desc">The app hit an error and was closed. Tap Copy and paste the text into your chat, so the cause can be found. The same text stays in the app under Diagnostics &gt; Last crash.</string>
     <string name="crash_open_app">Open app</string>
     <string name="crash_close">Close</string>

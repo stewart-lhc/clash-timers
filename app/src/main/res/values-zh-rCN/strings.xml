@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">部落倒计时</string>
-    <string name="widget_name">部落倒计时</string>
+    <string name="app_name">CC Buddy</string>
+    <string name="widget_name">CC Buddy</string>
     <string name="widget_description">离线追踪部落冲突家乡与夜世界建筑、实验室、战宠与帮手倒计时</string>
-    <string name="tile_label">部落速同步</string>
-    <string name="share_sync_label">同步到部落倒计时</string>
-    <string name="auto_sync_service_label">部落倒计时自动同步</string>
+    <string name="tile_label">CC Buddy 同步</string>
+    <string name="share_sync_label">同步到 CC Buddy</string>
+    <string name="auto_sync_service_label">CC Buddy 自动同步</string>
     <string name="auto_sync_service_desc">仅监听切出《部落冲突》的窗口变化并触发离线同步，不读取任何屏幕内容。</string>
 
     <!-- 主界面 -->
-    <string name="main_title">部落倒计时</string>
+    <string name="main_title">CC Buddy</string>
     <string name="main_instructions">1. 在《部落冲突》中：设置 &gt; 数据导出 &gt; 复制。\n2. 回到本应用点击下方同步按钮。</string>
     <string name="btn_sync_clipboard">从剪贴板同步</string>
     <string name="btn_syncing">同步中…</string>
@@ -113,7 +113,7 @@
     <string name="btn_clear">清除</string>
     <string name="btn_open_crash">打开崩溃页面</string>
     <string name="btn_test_crash">测试崩溃捕获页面</string>
-    <string name="crash_screen_title">部落倒计时已停止运行</string>
+    <string name="crash_screen_title">CC Buddy 已停止运行</string>
     <string name="crash_screen_desc">应用遇到异常并已关闭。点击“复制”可获取完整堆栈信息，或随时在应用内“诊断信息 &gt; 最近崩溃报告”中查看。</string>
     <string name="crash_open_app">重新打开应用</string>
     <string name="crash_close">关闭</string>

@@ -72,7 +72,7 @@ fun CrashSection() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     context.getSystemService(ClipboardManager::class.java)
-                        ?.setPrimaryClip(ClipData.newPlainText("Clash Timers crash", r))
+                        ?.setPrimaryClip(ClipData.newPlainText("CC Buddy crash", r))
                 }) { Text(stringResource(R.string.btn_copy)) }
                 OutlinedButton(onClick = { expanded = !expanded }) {
                     Text(stringResource(if (expanded) R.string.btn_hide else R.string.btn_show))

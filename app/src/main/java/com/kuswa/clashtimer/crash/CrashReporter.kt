@@ -138,7 +138,7 @@ object CrashReporter {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "App errors", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Shown when Clash Timers stops because of an error"
+                    description = "Shown when CC Buddy stops because of an error"
                 },
             )
         }
@@ -148,7 +148,7 @@ object CrashReporter {
         )
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle("Clash Timers stopped")
+            .setContentTitle("CC Buddy stopped")
             .setContentText("Tap to see the error and copy it")
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

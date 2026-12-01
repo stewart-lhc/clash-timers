@@ -105,7 +105,7 @@ class CrashActivity : Activity() {
 
     private fun copy(report: String) {
         val cm = getSystemService(ClipboardManager::class.java) ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("Clash Timers crash", report))
+        cm.setPrimaryClip(ClipData.newPlainText("CC Buddy crash", report))
         // Android 13+ shows its own "Copied" confirmation.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             Toast.makeText(this, getString(com.kuswa.clashtimer.R.string.crash_copied), Toast.LENGTH_SHORT).show()

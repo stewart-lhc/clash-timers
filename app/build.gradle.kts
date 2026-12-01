@@ -98,7 +98,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 /**
- * `./gradlew archiveRelease` = assembleRelease, then copies app-release.apk to ClashTimers-<version>.apk
+ * `./gradlew archiveRelease` = assembleRelease, then copies app-release.apk to CCBuddy-<version>.apk
  * in the project root. R8 is off, so there is no mapping file: crash reports are readable as-is.
  */
 abstract class ArchiveReleaseTask : DefaultTask() {
@@ -116,5 +116,5 @@ val releaseVersion = android.defaultConfig.versionName!!
 tasks.register<ArchiveReleaseTask>("archiveRelease") {
     dependsOn("assembleRelease")
     apk.set(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
-    apkOut.set(rootProject.layout.projectDirectory.file("ClashTimers-$releaseVersion.apk"))
+    apkOut.set(rootProject.layout.projectDirectory.file("CCBuddy-$releaseVersion.apk"))
 }

@@ -51,7 +51,7 @@
             android:name=".crash.CrashActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:label="Clash Timers crash"
+            android:label="CC Buddy crash"
             android:process=":crash"
             android:taskAffinity="${applicationId}.crash"
             android:theme="@style/Theme.ClashTimer" />
