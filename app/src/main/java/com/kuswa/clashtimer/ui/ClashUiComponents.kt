@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -48,12 +49,14 @@ import com.kuswa.clashtimer.core.BoostWaste
 import com.kuswa.clashtimer.core.Countdown
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.FallbackIcon
+import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.RowButton
 import com.kuswa.clashtimer.core.RowKind
-import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.WidgetModel
+import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetRow
 import com.kuswa.clashtimer.core.WidgetThemeStyle
+import com.kuswa.clashtimer.widget.WidgetRenderer
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
@@ -334,7 +337,7 @@ fun UpgradeJobRow(
                     }
                     if (row.goblin) {
                         MicroPill(
-                            text = if (zh) "哥布林" else "GOBLIN",
+                            text = row.strings.goblinTag,
                             bgColor = ClashEmerald.copy(alpha = 0.16f),
                             textColor = ClashEmerald,
                         )
@@ -373,7 +376,7 @@ fun UpgradeJobRow(
                     }
                     if (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT) {
                         MicroPill(
-                            text = if (zh) "帮手加速中" else "Helper active",
+                            text = stringResource(R.string.helper_active),
                             bgColor = MaterialTheme.colorScheme.primaryContainer,
                             textColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -384,8 +387,8 @@ fun UpgradeJobRow(
             Column(horizontalAlignment = Alignment.End) {
                 val timeText = when (row.kind) {
                     RowKind.RUNNING -> Countdown.text(row.remaining)
-                    RowKind.COMPLETED -> if (zh) "已完成" else "Done"
-                    RowKind.IDLE -> if (zh) "空闲" else "Idle"
+                    RowKind.COMPLETED -> stringResource(R.string.done_short)
+                    RowKind.IDLE -> stringResource(R.string.idle_short)
                 }
                 Text(
                     text = timeText,
@@ -439,8 +442,7 @@ fun UpgradeJobRow(
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = if (zh) "防药水浪费：完工后仍有 $wallStr 加速空转（约浪费 $savedStr 工时）"
-                        else "Boost waste alert: $wallStr boost idle after finish (~$savedStr saved)",
+                        text = stringResource(R.string.waste_alert_detail, wallStr, savedStr),
                         style = MaterialTheme.typography.labelSmall,
                         color = ClashCrimson,
                     )
@@ -456,6 +458,7 @@ fun VisualWidgetPreviewCard(
     themeStyle: WidgetThemeStyle,
     countdownStyle: CountdownStyle,
     zh: Boolean,
+    availableAccountsCount: Int = 1,
 ) {
     val bgBrush = when (themeStyle) {
         WidgetThemeStyle.DARK_SLATE -> Brush.verticalGradient(listOf(ClashSlateTop, ClashSlateBottom))
@@ -467,6 +470,11 @@ fun VisualWidgetPreviewCard(
         WidgetThemeStyle.CLASSIC_WOOD, WidgetThemeStyle.COMPACT_TOP3 -> Color(0xFF2A1D13)
     }
 
+    val headerBadge = model.townHall?.let { " TH$it" } ?: model.builderHall?.let { " BH$it" } ?: ""
+    val headerSub = model.exportedAt?.let {
+        WidgetRenderer.formatUpdateLabel(it, multi = false, strings = model.strings)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -476,34 +484,55 @@ fun VisualWidgetPreviewCard(
             .padding(12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Header with player title + Open App pill + Sync pill
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = model.playerName,
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val badge = when {
-                    model.villageScope == VillageScope.BUILDER_BASE && model.builderHall != null -> " BH${model.builderHall}"
-                    model.townHall != null -> " TH${model.townHall}"
-                    else -> ""
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = model.playerName,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (headerBadge.isNotEmpty()) {
+                            Text(
+                                text = headerBadge,
+                                color = ClashGoldBright,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        if (availableAccountsCount > 1) {
+                            Text(
+                                text = " ▾",
+                                color = ClashGoldBright,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                    if (headerSub != null) {
+                        Text(
+                            text = headerSub,
+                            color = Color(0xFFE9DCC8),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                        )
+                    }
                 }
-                if (badge.isNotEmpty()) {
-                    Text(
-                        text = badge,
-                        color = ClashGoldBright,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                if (model.hasData && model.idleBuildersCount > 0) {
+                    MicroPill(
+                        text = model.strings.freeBadge(model.idleBuildersCount),
+                        bgColor = Color(0xFF2A1E14),
+                        textColor = ClashGoldBright,
                     )
+                    Spacer(Modifier.width(5.dp))
                 }
-                Spacer(Modifier.weight(1f))
-                // Mini [应用 / App] button
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -520,14 +549,13 @@ fun VisualWidgetPreviewCard(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = if (zh) "应用" else "App",
+                        text = stringResource(R.string.widget_open_app_btn),
                         color = Color(0xFFFFE8B3),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Spacer(Modifier.width(6.dp))
-                // Mini [同步 / Sync] button
+                Spacer(Modifier.width(5.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -544,7 +572,7 @@ fun VisualWidgetPreviewCard(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = if (zh) "同步" else "Sync",
+                        text = stringResource(R.string.widget_sync_btn),
                         color = ClashOakDeep,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -560,49 +588,37 @@ fun VisualWidgetPreviewCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = model.strings.noData,
+                        text = if (model.syncFailed) model.strings.syncFailed else model.strings.noData,
                         color = Color(0xFFE9DCC8),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             } else {
-                val previewRows = when {
-                    themeStyle == WidgetThemeStyle.COMPACT_TOP3 -> model.top3Rows
-                    else -> model.allRows.take(5)
+                val previewRows = if (themeStyle == WidgetThemeStyle.COMPACT_TOP3) {
+                    model.top3Rows
+                } else {
+                    model.allRows.ifEmpty {
+                        listOf(WidgetModelBuilder.idleRow(model.strings.buildersSummaryName, GameIds.BUILDERS_HUT, model.strings))
+                    }.take(5)
                 }
-                val sectionLabel = when {
-                    themeStyle == WidgetThemeStyle.COMPACT_TOP3 ->
-                        if (zh) "即将完成 Top3 · ${model.buildersBusy}/${model.buildersTotal}"
-                        else "SOONEST 3 · ${model.buildersBusy}/${model.buildersTotal}"
-                    model.villageScope == VillageScope.BUILDER_BASE -> model.bbBuildersLabel
-                    else -> model.buildersLabel
+                val sectionLabel = if (themeStyle == WidgetThemeStyle.COMPACT_TOP3) {
+                    model.strings.soonestTop3(model.buildersBusy, model.buildersTotal)
+                } else {
+                    model.buildersLabel
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = sectionLabel,
-                        color = Color(0xFFFFE8B3),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (model.idleBuildersCount > 0) {
-                        MicroPill(
-                            text = if (zh) "${model.idleBuildersCount} 空闲" else "${model.idleBuildersCount} FREE",
-                            bgColor = Color(0xFF2A1E14),
-                            textColor = ClashGoldBright,
-                        )
-                    }
-                }
+                Text(
+                    text = sectionLabel,
+                    color = Color(0xFFFFE8B3),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
                 previewRows.forEach { row ->
                     MiniWidgetRow(row = row, style = countdownStyle)
                 }
                 if (model.allRows.size > previewRows.size && themeStyle != WidgetThemeStyle.COMPACT_TOP3) {
                     Text(
-                        text = if (zh) "…… 桌面共显示全部 ${model.allRows.size} 项" else "… +${model.allRows.size - previewRows.size} more rows on home screen",
-                        color = Color(0xFFE9DCC8).copy(alpha = 0.8f),
+                        text = stringResource(R.string.widget_scroll_all_hint, model.allRows.size),
+                        color = Color(0xFFE9DCC8).copy(alpha = 0.85f),
                         fontSize = 10.sp,
                     )
                 }

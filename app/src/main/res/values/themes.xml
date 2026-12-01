@@ -9,4 +9,11 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
+
+    <!-- WidgetAccountPickerActivity: floating translucent dropdown dialog over wallpaper. -->
+    <style name="Theme.ClashTimer.TranslucentDialog" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+    </style>
 </resources>

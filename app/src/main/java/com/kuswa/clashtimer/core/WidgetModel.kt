@@ -58,7 +58,7 @@ data class WidgetModel(
     val strings: CoreStrings = EnglishCoreStrings,
     /** Full status for all 4 village helpers (Apprentice, Lab Assistant, Prospector, Alchemist). */
     val allHelperStatuses: List<AllHelperStatus> = emptyList(),
-    val villageScope: VillageScope = VillageScope.HOME,
+    val villageScope: VillageScope = VillageScope.MIXED,
     val builderHall: Int? = null,
     val bbBuildersBusy: Int = 0,
     val bbBuildersTotal: Int = 1,
@@ -67,10 +67,17 @@ data class WidgetModel(
     val bbBuilderRows: List<WidgetRow> = emptyList(),
     val bbLabRow: WidgetRow = WidgetModelBuilder.idleRow("Star Laboratory", WidgetModelBuilder.STAR_LABORATORY),
     val timeOffsetSec: Long = 0L,
+    val exportedAt: Long? = null,
+    val accountTag: String? = null,
+    val hasLaboratory: Boolean = true,
+    val hasPetHouse: Boolean = true,
+    val hasBuilderBase: Boolean = false,
+    val hasStarLaboratory: Boolean = true,
+    val hasClockTower: Boolean = false,
 ) {
     val buildersLabel: String get() = strings.buildersLabel(buildersBusy, buildersTotal)
     val idleBuildersCount: Int get() = (buildersTotal - buildersBusy).coerceAtLeast(0)
-    val bbBuildersLabel: String get() = if (strings.isChinese) "夜世界工人 $bbBuildersBusy/$bbBuildersTotal" else "BB BUILDERS $bbBuildersBusy/$bbBuildersTotal"
+    val bbBuildersLabel: String get() = strings.bbBuildersLabel(bbBuildersBusy, bbBuildersTotal)
     val title: String
         get() = when {
             villageScope == VillageScope.BUILDER_BASE && builderHall != null -> "$playerName BH$builderHall"
@@ -79,10 +86,21 @@ data class WidgetModel(
     /** The LAB section: own research first, then the Goblin Researcher's. */
     val labRows: List<WidgetRow> get() = listOfNotNull(labRow, labGoblinRow)
     val allRows: List<WidgetRow>
-        get() = when (villageScope) {
-            VillageScope.HOME -> builderRows + labRows + petRow
-            VillageScope.BUILDER_BASE -> bbBuilderRows + bbLabRow
-            VillageScope.MIXED -> builderRows + labRows + petRow + bbBuilderRows + bbLabRow
+        get() {
+            val home = buildList {
+                addAll(builderRows)
+                if (hasLaboratory) addAll(labRows)
+                if (hasPetHouse) add(petRow)
+            }
+            val bb = if (hasBuilderBase) buildList {
+                addAll(bbBuilderRows)
+                if (hasStarLaboratory) add(bbLabRow)
+            } else emptyList()
+            return when (villageScope) {
+                VillageScope.HOME -> home
+                VillageScope.BUILDER_BASE -> bb
+                VillageScope.MIXED -> home + bb
+            }
         }
     /** Soonest up to 3 running upgrades (used by Compact Top 3 widget theme). */
     val top3Rows: List<WidgetRow>
@@ -117,7 +135,7 @@ data class BoostPill(
         get() = secondsLeft?.let(WidgetModelBuilder::formatPill) ?: when (type) {
             BoostType.BUILDER_BITE -> strings.bitePill
             BoostType.STUDY_SOUP -> strings.soupPill
-            BoostType.CLOCK_TOWER -> if (strings.isChinese) "钟塔" else "Clock"
+            BoostType.CLOCK_TOWER -> if (strings.isChinese) "钟塔" else strings.boostLabel(BoostType.CLOCK_TOWER)
             else -> strings.potionAddPill
         }
 }
@@ -248,6 +266,11 @@ object WidgetModelBuilder {
                 strings = strings,
                 villageScope = settings.villageScope,
                 timeOffsetSec = state.timeOffsetSec,
+                hasLaboratory = false,
+                hasPetHouse = false,
+                hasBuilderBase = false,
+                hasStarLaboratory = false,
+                hasClockTower = false,
             )
         }
 
@@ -257,6 +280,8 @@ object WidgetModelBuilder {
         val timings = allExportJobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
         val finish = timings.toMap().mapKeys { it.key.key }
         fun running(job: Job) = !Finish.isDone(finish.getValue(job.key), calNow)
+        val canLinkApprentice = VillageUnlocks.canLinkApprentice(export)
+        val canLinkLabAssistant = VillageUnlocks.canLinkLabAssistant(export)
 
         fun row(job: Job): WidgetRow {
             val finishAt = finish.getValue(job.key)
@@ -270,9 +295,10 @@ object WidgetModelBuilder {
                 job.key == state.links.apprenticeJobKey -> RowButton.APPRENTICE
                 job.key == state.links.labAssistantJobKey -> RowButton.LAB_ASSISTANT
                 job.category == JobCategory.PET || job.category == JobCategory.BB_BUILDER || job.category == JobCategory.BB_LAB -> RowButton.NONE
+                job.category == JobCategory.BUILDER -> if (canLinkApprentice) RowButton.LINK else RowButton.NONE
                 // The Lab Assistant can't work for the Goblin Researcher.
-                job.category == JobCategory.LAB && job.isGoblin -> RowButton.NONE
-                else -> RowButton.LINK
+                job.category == JobCategory.LAB -> if (!job.isGoblin && canLinkLabAssistant) RowButton.LINK else RowButton.NONE
+                else -> RowButton.NONE
             }
             return WidgetRow(
                 kind = if (done) RowKind.COMPLETED else RowKind.RUNNING,
@@ -289,7 +315,7 @@ object WidgetModelBuilder {
                 jobKey = job.key,
                 fallbackIcon = Fallbacks.icon(job.source.itemKind, names.isKnown(job)),
                 unknownId = job.dataId.takeUnless { names.isKnown(job) },
-                finishClock = strings.finishClockFormatter.format(Instant.ofEpochSecond(finishAt).atZone(zone)),
+                finishClock = strings.formatFinishClock(finishAt, calNow, zone),
                 strings = strings,
                 helperRecurrent = job.helperLinked,
                 wasteWarning = if (done) null else BoostWaste.analyzeJob(job, finishAt, timings, state.boosts, settings.boosts, calNow),
@@ -309,7 +335,7 @@ object WidgetModelBuilder {
 
         val bbBuilderRows = sorted(export.bbBuilderJobs).map(::row)
         val bbLabRow = sorted(export.bbLabJobs).firstOrNull()?.let(::row)
-            ?: idleRow(if (strings.isChinese) "星空实验室" else "Star Laboratory", STAR_LABORATORY, strings)
+            ?: idleRow(if (strings.isChinese) "星空实验室" else strings.starLabSection, STAR_LABORATORY, strings)
         val ctCooldownLeft = export.clockTowerCooldownRemaining
             ?.let { (export.timestamp + it - calNow).takeIf { rem -> rem > 0 } }
 
@@ -322,10 +348,15 @@ object WidgetModelBuilder {
         }
 
         // Edges after which the model itself changes (countdown text edges are added by WidgetSchedule).
+        val todayDate = Instant.ofEpochSecond(calNow).atZone(zone).toLocalDate()
         val edges = buildList {
             // A row turns Completed GRACE_SEC before its finish; redraw again GRACE_SEC after it as a safety net.
             finish.values.forEach { add(it - Finish.GRACE_SEC); add(it + Finish.GRACE_SEC) }
-            allExportJobs.filter(::running).forEach { job ->
+            val runningJobs = allExportJobs.filter(::running)
+            if (runningJobs.any { Instant.ofEpochSecond(finish.getValue(it.key)).atZone(zone).toLocalDate().isAfter(todayDate) }) {
+                add(todayDate.plusDays(1).atStartOfDay(zone).toEpochSecond())
+            }
+            runningJobs.forEach { job ->
                 engine.boostsFor(job, export, state.links, state.boosts).mapNotNull { it.nextEdgeAfter(at) }.forEach(::add)
             }
             state.boosts.filter { it.end > calNow }.forEach { add(if (it.start > calNow) it.start else it.end) }
@@ -375,11 +406,18 @@ object WidgetModelBuilder {
             bbBuilderRows = bbBuilderRows,
             bbLabRow = bbLabRow,
             timeOffsetSec = state.timeOffsetSec,
+            exportedAt = export.timestamp,
+            accountTag = export.tag,
+            hasLaboratory = VillageUnlocks.hasLaboratory(export),
+            hasPetHouse = VillageUnlocks.hasPetHouse(export),
+            hasBuilderBase = VillageUnlocks.hasBuilderBase(export),
+            hasStarLaboratory = VillageUnlocks.hasStarLaboratory(export),
+            hasClockTower = VillageUnlocks.hasClockTower(export),
         )
     }
 
-    const val LABORATORY = 1000007
-    const val PET_HOUSE = 1000068
+    const val LABORATORY = GameIds.LABORATORY
+    const val PET_HOUSE = GameIds.PET_HOUSE
     const val STAR_LABORATORY = GameIds.STAR_LABORATORY
 
     internal fun idleRow(name: String, iconId: Int, strings: CoreStrings = EnglishCoreStrings) = WidgetRow(

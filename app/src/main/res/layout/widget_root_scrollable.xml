@@ -23,18 +23,38 @@
             android:paddingEnd="4dp"
             android:paddingBottom="4dp">
 
-            <TextView
-                android:id="@+id/who"
-                style="@style/WidgetText"
+            <LinearLayout
+                android:id="@+id/header_title_group"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:ellipsize="end"
-                android:shadowColor="#73000000"
-                android:shadowDy="2"
-                android:shadowRadius="0.01"
-                android:text="Chief"
-                android:textSize="17dp" />
+                android:orientation="vertical"
+                android:paddingEnd="4dp">
+
+                <TextView
+                    android:id="@+id/who"
+                    style="@style/WidgetText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:shadowColor="#73000000"
+                    android:shadowDy="2"
+                    android:shadowRadius="0.01"
+                    android:singleLine="true"
+                    android:text="CC Buddy"
+                    android:textSize="16dp" />
+
+                <TextView
+                    android:id="@+id/header_sub"
+                    style="@style/WidgetText.Footer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:textColor="#FFE9DCC8"
+                    android:textSize="10dp"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/idle_badge"
@@ -142,6 +162,15 @@
                 android:singleLine="false"
                 android:text="Copy village data in Clash, then tap Sync"
                 android:textSize="15dp" />
+
+            <TextView
+                android:id="@+id/empty_hint"
+                style="@style/WidgetText.Footer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/widget_empty_hint"
+                android:textSize="12dp" />
         </LinearLayout>
 
         <LinearLayout

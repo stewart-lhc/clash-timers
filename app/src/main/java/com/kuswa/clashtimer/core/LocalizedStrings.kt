@@ -1,7 +1,15 @@
 package com.kuswa.clashtimer.core
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
+
+private val FINISH_CLOCK_TODAY: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+private val FINISH_CLOCK_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT)
 
 /** Localized strings used by pure-Kotlin core models (WidgetModel, FinishNotices, NameMap, SyncLogic). */
 interface CoreStrings {
@@ -23,6 +31,42 @@ interface CoreStrings {
     val soupPill: String
     val potionAddPill: String
     val finishClockFormatter: DateTimeFormatter
+
+    fun formatFinishClock(finishAt: Long, now: Long, zone: ZoneId): String {
+        val finishZdt = Instant.ofEpochSecond(finishAt).atZone(zone)
+        val nowDate = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+        val days = ChronoUnit.DAYS.between(nowDate, finishZdt.toLocalDate())
+        return when {
+            days <= 0L -> FINISH_CLOCK_TODAY.format(finishZdt)
+            days < 7L -> finishClockFormatter.format(finishZdt)
+            else -> FINISH_CLOCK_DATE.format(finishZdt)
+        }
+    }
+
+    val newTag: String get() = if (isChinese) "新" else "new"
+    val starLabSection: String get() = if (isChinese) "星空实验室" else "STAR LAB"
+    fun bbBuildersLabel(busy: Int, total: Int): String =
+        if (isChinese) "夜世界工人 $busy/$total" else "BB BUILDERS $busy/$total"
+    fun freeBadge(count: Int): String = if (isChinese) "$count 空闲" else "$count FREE"
+    fun updatedAtLabel(clock: String): String = if (isChinese) "更新于 $clock" else "Updated $clock"
+    fun soonestTop3(busy: Int, total: Int): String =
+        if (isChinese) "即将完成 Top3 · $busy/$total" else "SOONEST 3 · $busy/$total"
+    fun helperName(kind: VillageHelperKind): String = when (kind) {
+        VillageHelperKind.APPRENTICE -> helperFullName(HelperKind.APPRENTICE)
+        VillageHelperKind.LAB_ASSISTANT -> helperFullName(HelperKind.LAB_ASSISTANT)
+        VillageHelperKind.PROSPECTOR -> if (isChinese) "探矿者" else "Prospector"
+        VillageHelperKind.ALCHEMIST -> if (isChinese) "炼金术士" else "Alchemist"
+    }
+    fun boostLabel(type: BoostType): String = when (type) {
+        BoostType.BUILDER_POTION -> if (isChinese) "工人药水" else "Builder Potion"
+        BoostType.BUILDER_BITE -> if (isChinese) "工人大餐" else "Builder Bite"
+        BoostType.RESEARCH_POTION -> if (isChinese) "研究药水" else "Research Potion"
+        BoostType.PET_POTION -> if (isChinese) "战宠药水" else "Pet Potion"
+        BoostType.STUDY_SOUP -> if (isChinese) "研究浓汤" else "Study Soup"
+        BoostType.CLOCK_TOWER -> if (isChinese) "时光钟塔" else "Clock Tower"
+    }
+    fun thShort(level: Int): String = if (isChinese) "${level}本" else "TH$level"
+    fun bhShort(level: Int): String = if (isChinese) "${level}夜" else "BH$level"
 
     fun buildersLabel(busy: Int, total: Int): String
     fun syncedAgo(agoText: String): String
@@ -345,4 +389,283 @@ object ChineseCoreStrings : CoreStrings {
         "已将$helperName 指派给 $jobLabel" + (movedFrom?.let { "（原指派：$it）" } ?: "")
 
     override fun actionUnknown(action: String, arg: String): String = "未知操作 $action/$arg"
+}
+
+/** Official per-locale Clash of Clans terms extracted directly from Supercell `translations.json`. */
+@Serializable
+data class OfficialGameTerms(
+    val town_hall: String = "Town Hall",
+    val builder_hall: String = "Builder Hall",
+    val laboratory: String = "Laboratory",
+    val star_laboratory: String = "Star Laboratory",
+    val pet_house: String = "Pet House",
+    val clock_tower: String = "Clock Tower",
+    val goblin: String = "Goblin",
+    val helper_apprentice: String = "Builder's Apprentice",
+    val helper_lab_assistant: String = "Lab Assistant",
+    val helper_alchemist: String = "Alchemist",
+    val helper_prospector: String = "Prospector",
+    val boost_builder_potion: String = "Builder Potion",
+    val boost_builder_bite: String = "Builder Bite",
+    val boost_research_potion: String = "Research Potion",
+    val boost_study_soup: String = "Study Soup",
+    val boost_pet_potion: String = "Pet Potion",
+    val boost_clock_tower: String = "Clock Tower",
+) {
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        fun parseAll(text: String): Map<String, OfficialGameTerms> =
+            runCatching { json.decodeFromString<Map<String, OfficialGameTerms>>(text) }.getOrDefault(emptyMap())
+    }
+}
+
+/**
+ * Core strings implementation supporting all 22 official Clash of Clans languages using exact
+ * Supercell official names from [OfficialGameTerms] and concise locale formatting.
+ */
+class LocalizedCoreStrings(
+    val language: AppLanguage,
+    val locale: Locale,
+    val terms: OfficialGameTerms,
+) : CoreStrings {
+    private val code = language.cocCode ?: "EN"
+
+    override val isChinese: Boolean = language == AppLanguage.ZH_CN || language == AppLanguage.ZH_TW
+    override val defaultPlayerName: String = when (code) {
+        "CN" -> "首领"
+        "CNT" -> "首領"
+        "JP" -> "チーフ"
+        "KR" -> "대장님"
+        "DE" -> "Anführer"
+        "FR" -> "Chef"
+        "ES" -> "Jefe"
+        "IT" -> "Capo"
+        "PT" -> "Chefe"
+        "RU" -> "Вождь"
+        "TR" -> "Şef"
+        else -> "Chief"
+    }
+    override val goblinPlus: String = " + ${terms.goblin}"
+    override val goblinTag: String = terms.goblin.uppercase(locale)
+    override val completed: String = when (code) {
+        "CNT" -> "已完成"
+        "JP" -> "完了"
+        "KR" -> "완료"
+        "DE" -> "Fertig"
+        "FR" -> "Terminé"
+        "ES" -> "Completado"
+        "IT" -> "Completato"
+        "PT" -> "Concluído"
+        "RU" -> "Готово"
+        "TR" -> "Tamamlandı"
+        "AR" -> "مكتمل"
+        "VI" -> "Xong"
+        "TH" -> "เสร็จแล้ว"
+        else -> "Completed"
+    }
+    override val idle: String = when (code) {
+        "CNT" -> "閒置"
+        "JP" -> "空き"
+        "KR" -> "대기"
+        "DE" -> "Frei"
+        "FR" -> "Libre"
+        "ES" -> "Libre"
+        "IT" -> "Libero"
+        "PT" -> "Livre"
+        "RU" -> "Свободно"
+        "TR" -> "Boşta"
+        "AR" -> "متاح"
+        "VI" -> "Rảnh"
+        "TH" -> "ว่าง"
+        else -> "Idle"
+    }
+    override val syncFailed: String = when (code) {
+        "CNT" -> "同步失敗 — 請在遊戲內複製後點同步"
+        "JP" -> "同期失敗 — ゲーム内でコピーして同期をタップ"
+        "KR" -> "동기화 실패 — 복사 후 동기화를 탭하세요"
+        else -> "Sync failed — copy in Clash and tap Sync"
+    }
+    override val noData: String = when (code) {
+        "CNT" -> "請在遊戲內匯出複製村莊資料後點同步"
+        "JP" -> "クラクラで村データをコピーして同期をタップ"
+        "KR" -> "클래시에서 마을 데이터 복사 후 동기화를 탭하세요"
+        else -> "Copy village data in Clash, then tap Sync"
+    }
+    override val laboratoryName: String = terms.laboratory
+    override val petHouseName: String = terms.pet_house
+    override val starLabSection: String = terms.star_laboratory
+    override val buildersSummaryName: String = when (code) {
+        "CNT" -> "建築工人"
+        "JP" -> "大工"
+        "KR" -> "장인"
+        "DE" -> "Bauarbeiter"
+        "FR" -> "Ouvriers"
+        "ES" -> "Constructores"
+        "IT" -> "Costruttori"
+        "PT" -> "Construtores"
+        "RU" -> "Строители"
+        "TR" -> "İnşaatçılar"
+        else -> "Builders"
+    }
+    override val buildersSection: String = buildersSummaryName.uppercase(locale)
+    override val labSection: String = terms.laboratory.uppercase(locale)
+    override val petsSection: String = terms.pet_house.uppercase(locale)
+    override val bitePill: String = terms.boost_builder_bite
+    override val soupPill: String = terms.boost_study_soup
+    override val potionAddPill: String = "+1"
+    override val finishClockFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE HH:mm", locale)
+
+    override val newTag: String = when (code) {
+        "CNT", "CN" -> "新"
+        "JP" -> "新"
+        "KR" -> "신규"
+        "DE" -> "Neu"
+        "FR" -> "Nouveau"
+        "ES" -> "Nuevo"
+        "RU" -> "Новое"
+        else -> "new"
+    }
+
+    override fun thShort(level: Int): String = if (isChinese) "${level}本" else "TH$level"
+    override fun bhShort(level: Int): String = if (isChinese) "${level}夜" else "BH$level"
+    override fun buildersLabel(busy: Int, total: Int): String = "$buildersSection $busy/$total"
+    override fun bbBuildersLabel(busy: Int, total: Int): String =
+        if (code == "CNT") "建築大師工人 $busy/$total" else "${terms.builder_hall} $busy/$total"
+
+    override fun freeBadge(count: Int): String = "$count ${idle.uppercase(locale)}"
+    override fun updatedAtLabel(clock: String): String = when (code) {
+        "CNT" -> "更新於 $clock"
+        "JP" -> "更新 $clock"
+        "KR" -> "업데이트 $clock"
+        "DE" -> "Aktualisiert $clock"
+        "FR" -> "Mis à jour $clock"
+        "ES" -> "Actualizado $clock"
+        "RU" -> "Обновлено $clock"
+        else -> "Updated $clock"
+    }
+
+    override fun soonestTop3(busy: Int, total: Int): String = when (code) {
+        "CNT" -> "即將完成 Top3 · $busy/$total"
+        "JP" -> "間もなく完了 Top3 · $busy/$total"
+        "KR" -> "완료 임박 Top3 · $busy/$total"
+        else -> "TOP 3 · $busy/$total"
+    }
+
+    override fun syncedAgo(agoText: String): String = when (code) {
+        "CNT" -> "同步於$agoText"
+        "JP" -> "$agoText に同期"
+        "KR" -> "동기화: $agoText"
+        else -> "synced $agoText"
+    }
+
+    override fun formatRemaining(seconds: Long): String {
+        val minutes = (seconds + 59) / 60
+        val d = minutes / (24 * 60)
+        val h = (minutes / 60) % 24
+        val m = minutes % 60
+        if (code == "CNT") {
+            return when {
+                d > 0 -> "${d}天${h}小時"
+                h > 0 -> "${h}小時${m}分"
+                else -> "${m}分"
+            }
+        }
+        return when {
+            d > 0 -> "${d}d ${h}h"
+            h > 0 -> "${h}h ${m}m"
+            else -> "${m}m"
+        }
+    }
+
+    override fun formatAgo(seconds: Long): String {
+        val s = seconds.coerceAtLeast(0)
+        if (code == "CNT") {
+            return when {
+                s < 60 -> "剛剛"
+                s < 3600 -> "${s / 60}分鐘前"
+                s < 2 * 86400 -> "${s / 3600}小時前"
+                else -> "${s / 86400}天前"
+            }
+        }
+        return when {
+            s < 60 -> "just now"
+            s < 3600 -> "${s / 60}m ago"
+            s < 2 * 86400 -> "${s / 3600}h ago"
+            else -> "${s / 86400}d ago"
+        }
+    }
+
+    override fun formatCooldown(seconds: Long): String {
+        val s = seconds.coerceAtLeast(1)
+        return if (s > 3600) "${(s + 3599) / 3600}h" else "${(s + 59) / 60}m"
+    }
+
+    override fun helperShortName(kind: HelperKind): String = helperFullName(kind)
+
+    override fun helperFullName(kind: HelperKind): String = when (kind) {
+        HelperKind.APPRENTICE -> terms.helper_apprentice
+        HelperKind.LAB_ASSISTANT -> terms.helper_lab_assistant
+    }
+
+    override fun helperName(kind: VillageHelperKind): String = when (kind) {
+        VillageHelperKind.APPRENTICE -> terms.helper_apprentice
+        VillageHelperKind.LAB_ASSISTANT -> terms.helper_lab_assistant
+        VillageHelperKind.PROSPECTOR -> terms.helper_prospector
+        VillageHelperKind.ALCHEMIST -> terms.helper_alchemist
+    }
+
+    override fun boostLabel(type: BoostType): String = when (type) {
+        BoostType.BUILDER_POTION -> terms.boost_builder_potion
+        BoostType.BUILDER_BITE -> terms.boost_builder_bite
+        BoostType.RESEARCH_POTION -> terms.boost_research_potion
+        BoostType.PET_POTION -> terms.boost_pet_potion
+        BoostType.STUDY_SOUP -> terms.boost_study_soup
+        BoostType.CLOCK_TOWER -> terms.boost_clock_tower
+    }
+
+    override fun helperWorking(shortName: String, jobTitle: String, nextClock: String?): String =
+        if (nextClock != null) "$shortName: $jobTitle · $nextClock" else "$shortName: $jobTitle"
+
+    override fun helperCooldown(shortName: String, cooldownText: String): String = "$shortName: $cooldownText"
+    override fun helperReady(shortName: String): String = "$shortName ($idle)"
+    override fun helperReadyTitle(kind: HelperKind): String = "${helperFullName(kind)} · $idle"
+    override fun helperReadyText(kind: HelperKind): String = terms.town_hall
+
+    override fun upgradeNotice(job: Job, title: String): Pair<String, String> {
+        val heading = when {
+            job.category == JobCategory.LAB -> "${terms.laboratory}: $title"
+            job.category == JobCategory.PET -> "${terms.pet_house}: $title"
+            job.category == JobCategory.BB_LAB -> "${terms.star_laboratory}: $title"
+            job.category == JobCategory.BB_BUILDER -> "${terms.builder_hall}: $title"
+            else -> "${buildersSummaryName}: $title"
+        }
+        val text = if (job.isNewBuilding) "$title · $completed" else "$title → Lv.${job.targetLevel} · $completed"
+        return heading to text
+    }
+
+    override fun fallbackName(kind: ItemKind): String = EnglishCoreStrings.fallbackName(kind)
+    override fun fallbackModuleName(defenseName: String): String = "$defenseName (+)"
+    override fun kindLabel(kind: ItemKind): String = EnglishCoreStrings.kindLabel(kind)
+    override fun unknownItemWithId(id: Int): String = "#$id"
+
+    override fun syncSuccessSummary(export: VillageExport, names: NameMap): String =
+        EnglishCoreStrings.syncSuccessSummary(export, names)
+
+    override fun syncFailureSummary(reason: String): String = "$syncFailed: $reason"
+
+    override fun actionBoostAdd(type: BoostType, ignored: Boolean): String =
+        "${boostLabel(type)} +1h" + if (ignored) " (ignored)" else ""
+
+    override fun actionBoostUndo(type: BoostType, nothingToUndo: Boolean): String =
+        "${boostLabel(type)} undo" + if (nothingToUndo) " (empty)" else ""
+
+    override fun actionHelperChangedNothing(): String = "Helper unchanged"
+    override fun actionHelperUnlinked(helperName: String, jobLabel: String?): String =
+        "$helperName - ${jobLabel ?: "?"}"
+
+    override fun actionHelperLinked(helperName: String, jobLabel: String, movedFrom: String?): String =
+        "$helperName -> $jobLabel"
+
+    override fun actionUnknown(action: String, arg: String): String = "$action/$arg"
 }

@@ -62,8 +62,8 @@ data class AppSettings(
     /** In-app language override: SYSTEM / ZH_CN / EN. */
     val language: AppLanguage = AppLanguage.SYSTEM,
     val notifications: NotificationPrefs = NotificationPrefs(),
-    /** Which village(s) to display: Home, Builder Base, or Mixed (both). */
-    val villageScope: VillageScope = VillageScope.HOME,
+    /** Which village(s) to display: unified dual-village by default. */
+    val villageScope: VillageScope = VillageScope.MIXED,
     /** Accessibility service auto-sync on leaving Clash of Clans (default OFF). */
     val autoSyncEnabled: Boolean = false,
 ) {

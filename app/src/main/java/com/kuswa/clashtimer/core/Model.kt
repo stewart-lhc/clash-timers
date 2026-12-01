@@ -78,6 +78,10 @@ data class VillageExport(
     val hasOttoOutpost: Boolean = false,
     val clockTowerBoostRemaining: Long? = null,
     val clockTowerCooldownRemaining: Long? = null,
+    val laboratoryLevel: Int? = null,
+    val petHouseLevel: Int? = null,
+    val helperHutLevel: Int? = null,
+    val starLaboratoryLevel: Int? = null,
 ) {
     /** Builders derived from the export: huts + B.O.B. Null if no huts were found. */
     val derivedTotalBuilders: Int?

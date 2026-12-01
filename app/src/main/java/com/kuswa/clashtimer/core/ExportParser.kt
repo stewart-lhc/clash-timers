@@ -25,7 +25,7 @@ object ExportParser {
         }
         if (root !is JsonObject) return ParseResult.Invalid("Not a JSON object")
 
-        val tag = (root["tag"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val tag = (root["tag"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.uppercase()
         if (tag == null || !tag.startsWith("#")) return ParseResult.Invalid("Missing or invalid tag")
         val timestamp = (root["timestamp"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
             ?: return ParseResult.Invalid("Missing or invalid timestamp")
@@ -83,20 +83,35 @@ object ExportParser {
         visitBb("heroes2", JobCategory.BB_BUILDER, JobSource.BB_HERO)
         visitBb("units2", JobCategory.BB_LAB, JobSource.BB_UNIT)
 
+        val homeBuildings = buildings.objects()
+        val townHall = homeBuildings.firstOrNull { it.int("data") == GameIds.TOWN_HALL }?.int("lvl")
+        val laboratoryLevel = homeBuildings.firstOrNull { it.int("data") == GameIds.LABORATORY }?.int("lvl")
+        val petHouseLevel = homeBuildings.firstOrNull { it.int("data") == GameIds.PET_HOUSE }?.int("lvl")
+        val helperHutLevel = homeBuildings.firstOrNull { it.int("data") == GameIds.HELPER_HUT }?.int("lvl")
+
         val buildings2 = root.array("buildings2").objects()
-        val builderHallLevel = buildings2.firstOrNull { it.int("data") == GameIds.BUILDER_HALL }?.int("lvl")
-        val clockTowerLevel = buildings2.firstOrNull { it.int("data") == GameIds.CLOCK_TOWER }?.int("lvl")
-        val hasOttoOutpost = buildings2.any { it.int("data") == GameIds.OTTO_OUTPOST }
+        val bbUnlockedByTh = townHall == null || townHall >= VillageUnlocks.MIN_TH_BUILDER_BASE || bbJobs.isNotEmpty()
+        val builderHallLevel = buildings2.firstOrNull { it.int("data") == GameIds.BUILDER_HALL }
+            ?.int("lvl")
+            ?.takeIf { it >= 1 && bbUnlockedByTh }
+        val starLaboratoryLevel = buildings2.firstOrNull { it.int("data") == GameIds.STAR_LABORATORY }
+            ?.int("lvl")
+            ?.takeIf { it >= 1 && builderHallLevel != null }
+        val clockTowerLevel = buildings2.firstOrNull { it.int("data") == GameIds.CLOCK_TOWER }
+            ?.int("lvl")
+            ?.takeIf { it >= 1 && builderHallLevel != null && builderHallLevel >= VillageUnlocks.MIN_BH_CLOCK_TOWER }
+        val hasOttoOutpost = builderHallLevel != null &&
+            builderHallLevel >= VillageUnlocks.MIN_BH_OTTO_OUTPOST &&
+            buildings2.any { it.int("data") == GameIds.OTTO_OUTPOST && (it.int("lvl") ?: 1) >= 1 }
 
         // Active potions and Builder Base Clock Tower.
         val boosts = root["boosts"] as? JsonObject
         fun boostLeft(key: String): Long? = boosts?.long(key)?.takeIf { it > 0 }
 
-        val townHall = buildings.objects().firstOrNull { it.int("data") == GameIds.TOWN_HALL }?.int("lvl")
-        val huts = buildings.objects()
+        val huts = homeBuildings
             .filter { it.int("data") == GameIds.BUILDERS_HUT }
             .sumOf { it.int("cnt") ?: 1 }
-        val bobsHut = buildings.objects().any { it.int("data") == GameIds.BOBS_HUT }
+        val bobsHut = homeBuildings.any { it.int("data") == GameIds.BOBS_HUT }
 
         val helpers = root.array("helpers").objects().mapNotNull { h ->
             val id = h.int("data") ?: return@mapNotNull null
@@ -123,8 +138,12 @@ object ExportParser {
                 builderHallLevel = builderHallLevel,
                 clockTowerLevel = clockTowerLevel,
                 hasOttoOutpost = hasOttoOutpost,
-                clockTowerBoostRemaining = boostLeft("clocktower_boost"),
-                clockTowerCooldownRemaining = boostLeft("clocktower_cooldown"),
+                clockTowerBoostRemaining = if (builderHallLevel != null) boostLeft("clocktower_boost") else null,
+                clockTowerCooldownRemaining = if (builderHallLevel != null) boostLeft("clocktower_cooldown") else null,
+                laboratoryLevel = laboratoryLevel,
+                petHouseLevel = petHouseLevel,
+                helperHutLevel = helperHutLevel,
+                starLaboratoryLevel = starLaboratoryLevel,
             )
         )
     }

@@ -11,8 +11,8 @@ import android.os.Build
 import android.os.Bundle
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AccountNotices
+import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.WidgetActions
-import com.kuswa.clashtimer.core.WidgetListMode
 import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetSchedule
 import com.kuswa.clashtimer.data.LocaleController
@@ -69,6 +69,7 @@ class ClashWidgetReceiver : AppWidgetProvider() {
         val action = segments.getOrNull(0) ?: return
         val arg = segments.getOrNull(1) ?: return
         val wid = intent.data?.getQueryParameter("wid")?.toIntOrNull()
+        val rowTag = intent.data?.getQueryParameter("tag")
         runAsync(context) {
             val app = context.applicationContext
             val repo = StateRepository(app)
@@ -78,9 +79,9 @@ class ClashWidgetReceiver : AppWidgetProvider() {
                 val names = Names.load(app)
                 val strings = LocaleController.coreStrings(app)
                 val now = System.currentTimeMillis() / 1000
-                val boundTag = wid?.let { repo.currentWidgetConfigs().configFor(it).accountTag }
+                val boundTag = wid?.let { repo.currentWidgetConfigs().configFor(it).resolvedActiveTag(repo.currentAccounts()) }
                 val line = repo.updateAccounts { accounts ->
-                    val targetTag = boundTag ?: accounts.current
+                    val targetTag = rowTag ?: boundTag ?: accounts.current
                     resolvedTag = targetTag
                     if (targetTag != null && targetTag in accounts.byTag) {
                         var msg = "Tap ignored"
@@ -171,8 +172,8 @@ object WidgetUpdater {
         val accounts = repo.currentAccounts()
         val configs = repo.currentWidgetConfigs()
         val ids = widgetIds(app).filter { id ->
-            val bound = configs.configFor(id).accountTag ?: accounts.current
-            accountTag == null || bound == accountTag
+            val cfg = configs.configFor(id)
+            accountTag == null || cfg.isAllAccounts || cfg.resolvedActiveTag(accounts) == accountTag
         }.toIntArray()
         doUpdate(context, source, onlyIds = if (ids.isEmpty()) null else ids)
     }
@@ -201,30 +202,22 @@ object WidgetUpdater {
                 val nextRedrawCandidates = mutableListOf<Long>()
                 for (id in allIds) {
                     val cfg = configs.configFor(id)
-                    val tag = cfg.accountTag ?: accounts.current
-                    val state = tag?.let(accounts.byTag::get) ?: accounts.unsynced
+                    val pool = cfg.resolvedTags(accounts)
+                    val activeTag = cfg.resolvedActiveTag(accounts)
+                    val state = activeTag?.let(accounts.byTag::get) ?: accounts.unsynced
                     val effectiveSettings = settings.copy(
-                        playerName = accounts.displayNameFor(tag, settings.displayName(strings)),
-                        villageScope = cfg.villageScope ?: settings.villageScope,
+                        playerName = if (activeTag != null) accounts.displayLabel(activeTag, settings.displayName(strings))
+                        else settings.displayName(strings),
+                        villageScope = VillageScope.MIXED,
+                        liveCountdown = true,
                     )
                     val model = WidgetModelBuilder.build(state, effectiveSettings, names, times, now, strings = strings)
-                    WidgetSchedule.nextUpdateMs(model, nowMs, effectiveSettings.liveCountdown, effectiveSettings.countdownStyle)
+                    WidgetSchedule.nextUpdateMs(model, nowMs, true, settings.countdownStyle)
                         ?.let(nextRedrawCandidates::add)
                     if (id in targetIds) {
-                        manager.updateAppWidget(
-                            id,
-                            renderer.render(
-                                model,
-                                effectiveSettings.liveCountdown,
-                                manager.getAppWidgetOptions(id),
-                                effectiveSettings.countdownStyle,
-                                cfg,
-                            ),
-                        )
-                        if (cfg.listMode == WidgetListMode.SCROLLABLE) {
-                            @Suppress("DEPRECATION")
-                            manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
-                        }
+                        manager.updateAppWidget(id, renderer.renderSingleWithSwitcher(model, cfg, availableCount = pool.size))
+                        @Suppress("DEPRECATION")
+                        manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
                     }
                 }
                 WidgetAlarm.scheduleRedraw(app, nextRedrawCandidates.minOrNull())

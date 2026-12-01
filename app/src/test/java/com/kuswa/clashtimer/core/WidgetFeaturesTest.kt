@@ -37,17 +37,31 @@ class WidgetFeaturesTest {
     }
 
     @Test fun `finish time display styles`() {
-        val lab = build().labRow // own research finishes at T0 + 3432 = Mon 21:29:00 UTC
-        assertEquals("Mon 21:29", lab.finishClock)
+        val lab = build().labRow // own research finishes at T0 + 3432 = Mon 21:29:00 UTC (same day as t0 = Mon 20:31:48 UTC)
+        assertEquals("21:29", lab.finishClock)
         assertEquals("57m", lab.statusText(CountdownStyle.TIME_LEFT))
-        assertEquals("Mon 21:29", lab.statusText(CountdownStyle.FINISH_TIME))
-        assertEquals("57m · Mon 21:29", lab.statusText(CountdownStyle.BOTH))
-        // Days in "Both": no seconds.
+        assertEquals("21:29", lab.statusText(CountdownStyle.FINISH_TIME))
+        assertEquals("57m · 21:29", lab.statusText(CountdownStyle.BOTH))
+        // Days in "Both": no seconds; 1-6 days out keeps weekday.
         val barracks = build().builderRows.single { it.name == "Squad Barracks" }
         assertEquals("1d 10h · Wed 07:29", barracks.statusText(CountdownStyle.BOTH))
         // Finished and idle rows ignore the style.
         val done = build(now = t0 + 4000).labRow
         assertEquals("Completed", done.statusText(CountdownStyle.FINISH_TIME))
+    }
+
+    @Test fun `formatFinishClock omits weekday today and uses date beyond a week`() {
+        val zone = ZoneOffset.UTC
+        val sameDay = t0 + 3432 // Mon 16 Nov 21:29
+        val twoDays = t0 + 36 * 3600 + 2832 // Wed 18 Nov ~09:19
+        val eightDays = t0 + 8 * 86400 // Tue 24 Nov 20:31
+
+        assertEquals("21:29", EnglishCoreStrings.formatFinishClock(sameDay, t0, zone))
+        assertEquals("21:29", ChineseCoreStrings.formatFinishClock(sameDay, t0, zone))
+        assertTrue(EnglishCoreStrings.formatFinishClock(twoDays, t0, zone).startsWith("Wed "))
+        assertTrue(ChineseCoreStrings.formatFinishClock(twoDays, t0, zone).startsWith("周三 "))
+        assertEquals("11-24 20:31", EnglishCoreStrings.formatFinishClock(eightDays, t0, zone))
+        assertEquals("11-24 20:31", ChineseCoreStrings.formatFinishClock(eightDays, t0, zone))
     }
 
     @Test fun `finish time redraws only when something changes, Both when its text changes`() {

@@ -5,7 +5,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="com.kuswa.clashtimer.widget.WidgetConfigActivity"
     android:description="@string/widget_description"
-    android:initialLayout="@layout/widget_root"
+    android:initialLayout="@layout/widget_root_scrollable"
     android:previewLayout="@layout/widget_root"
     android:minWidth="250dp"
     android:minHeight="320dp"

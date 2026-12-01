@@ -28,13 +28,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +63,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,28 +73,20 @@ import com.kuswa.clashtimer.core.AppState
 import com.kuswa.clashtimer.core.BoostPill
 import com.kuswa.clashtimer.core.BoostType
 import com.kuswa.clashtimer.core.CoreStrings
-import com.kuswa.clashtimer.core.Countdown
-import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.HelperStatuses
-import com.kuswa.clashtimer.core.LayoutMode
 import com.kuswa.clashtimer.core.NameMap
-import com.kuswa.clashtimer.core.RowButton
-import com.kuswa.clashtimer.core.RowKind
 import com.kuswa.clashtimer.core.SyncLog
-import com.kuswa.clashtimer.core.SyncLogEntry
 import com.kuswa.clashtimer.core.TimeCalibration
 import com.kuswa.clashtimer.core.UserItems
 import com.kuswa.clashtimer.core.VillageHelperKind
 import com.kuswa.clashtimer.core.VillageScope
+import com.kuswa.clashtimer.core.VillageUnlocks
 import com.kuswa.clashtimer.core.WidgetActions
 import com.kuswa.clashtimer.core.WidgetConfigs
-import com.kuswa.clashtimer.core.WidgetLayout
-import com.kuswa.clashtimer.core.WidgetListMode
 import com.kuswa.clashtimer.core.WidgetModel
 import com.kuswa.clashtimer.core.WidgetModelBuilder
-import com.kuswa.clashtimer.core.WidgetRow
 import com.kuswa.clashtimer.core.WidgetThemeStyle
 import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
@@ -104,19 +96,15 @@ import com.kuswa.clashtimer.sync.SyncRunner
 import com.kuswa.clashtimer.ui.AboutSection
 import com.kuswa.clashtimer.ui.AssetArtworkIcon
 import com.kuswa.clashtimer.ui.ClashCard
-import com.kuswa.clashtimer.ui.CrashSection
 import com.kuswa.clashtimer.ui.GameItemIcon
 import com.kuswa.clashtimer.ui.MicroPill
 import com.kuswa.clashtimer.ui.PlayerNameDialog
 import com.kuswa.clashtimer.ui.SectionHeaderRow
-import com.kuswa.clashtimer.ui.SegmentedPillBar
 import com.kuswa.clashtimer.ui.SettingsSection
-import com.kuswa.clashtimer.ui.SwitchRow
 import com.kuswa.clashtimer.ui.UnknownItemsSection
 import com.kuswa.clashtimer.ui.UpgradeJobRow
 import com.kuswa.clashtimer.ui.VisualWidgetPreviewCard
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
-import com.kuswa.clashtimer.ui.theme.ClashBbBottom
 import com.kuswa.clashtimer.ui.theme.ClashBbTop
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
 import com.kuswa.clashtimer.ui.theme.ClashElixir
@@ -131,7 +119,6 @@ import com.kuswa.clashtimer.ui.theme.ClashWoodBottom
 import com.kuswa.clashtimer.ui.theme.ClashWoodTop
 import com.kuswa.clashtimer.widget.WidgetAlarm
 import com.kuswa.clashtimer.widget.WidgetConfigActivity
-import com.kuswa.clashtimer.widget.WidgetIcons
 import com.kuswa.clashtimer.widget.WidgetRenderer
 import com.kuswa.clashtimer.widget.WidgetUpdater
 import kotlinx.coroutines.delay
@@ -176,13 +163,14 @@ private fun MainShell(onLanguageChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     val userItems by repo.userItems.collectAsState(UserItems())
-    val strings = remember(context) { LocaleController.coreStrings(context) }
-    val zh = strings.isChinese
-    val names = remember(userItems, zh) { Names.get(context, zh).withUser(userItems.names) }
     val accounts by repo.accounts.collectAsState(Accounts())
     val state = accounts.currentState
     val settings by repo.settings.collectAsState(AppSettings())
     val storedSettings by repo.settings.collectAsState<AppSettings, AppSettings?>(null)
+    val resolvedLang = remember(context, settings.language) { LocaleController.resolvedLanguage(context) }
+    val strings = remember(context, settings.language) { LocaleController.coreStrings(context) }
+    val zh = strings.isChinese
+    val names = remember(userItems, resolvedLang) { Names.get(context, resolvedLang).withUser(userItems.names) }
     val log by repo.syncLog.collectAsState(SyncLog())
     val widgetConfigs by repo.widgetConfigs.collectAsState(WidgetConfigs())
 
@@ -200,27 +188,35 @@ private fun MainShell(onLanguageChanged: () -> Unit) {
     var currentTab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     var widgetIdsList by remember { mutableStateOf(emptyList<Int>()) }
-    var widgetSizes by remember { mutableStateOf("") }
 
     val effectiveName = remember(accounts, settings, strings) {
-        accounts.displayNameFor(accounts.current, settings.displayName(strings))
+        val cur = accounts.current
+        if (cur != null) accounts.displayLabel(cur, settings.displayName(strings))
+        else settings.displayName(strings)
     }
     val effectiveSettings = remember(settings, effectiveName) {
-        settings.copy(playerName = effectiveName)
+        settings.copy(playerName = effectiveName, villageScope = VillageScope.MIXED, liveCountdown = true)
     }
     val model = remember(state, effectiveSettings, names, times, now, strings) {
         WidgetModelBuilder.build(state, effectiveSettings, names, times, now, strings = strings)
     }
+    val allAccountModels = remember(accounts, settings, names, times, now, strings) {
+        accounts.orderedTags.mapNotNull { tag ->
+            val acctState = accounts.byTag[tag] ?: return@mapNotNull null
+            val acctSettings = settings.copy(
+                playerName = accounts.displayLabel(tag, settings.displayName(strings)),
+                villageScope = VillageScope.MIXED,
+                liveCountdown = true,
+            )
+            WidgetModelBuilder.build(acctState, acctSettings, names, times, now, strings = strings).takeIf { it.hasData }
+        }
+    }
 
     LaunchedEffect(Unit) {
+        runCatching { WidgetUpdater.updateAll(context, "app_open") }
         while (true) {
             now = System.currentTimeMillis() / 1000
-            val ids = runCatching { WidgetUpdater.widgetIds(context).toList() }.getOrDefault(emptyList())
-            widgetIdsList = ids
-            widgetSizes = runCatching {
-                val curModel = WidgetModelBuilder.build(repo.currentState(), repo.currentSettings(), names, times, now, strings = strings)
-                widgetSizeReport(context, curModel, strings)
-            }.getOrDefault("")
+            widgetIdsList = runCatching { WidgetUpdater.widgetIds(context).toList() }.getOrDefault(emptyList())
             delay(1_000)
         }
     }
@@ -230,13 +226,11 @@ private fun MainShell(onLanguageChanged: () -> Unit) {
             CenterAlignedTopAppBar(
                 title = {
                     val subtitle = state.export?.let { e ->
-                        val badge = when {
-                            effectiveSettings.villageScope == VillageScope.BUILDER_BASE && e.builderHallLevel != null ->
-                                if (zh) "夜本${e.builderHallLevel}" else "BH${e.builderHallLevel}"
-                            e.townHallLevel != null -> if (zh) "${e.townHallLevel}本" else "TH${e.townHallLevel}"
-                            else -> e.tag
-                        }
-                        "$effectiveName · $badge"
+                        val badges = listOfNotNull(
+                            e.townHallLevel?.let { strings.thShort(it) },
+                            if (VillageUnlocks.hasBuilderBase(e)) e.builderHallLevel?.let { strings.bhShort(it) } else null,
+                        ).joinToString(" · ").ifEmpty { e.tag }
+                        "$effectiveName · $badges"
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -261,10 +255,10 @@ private fun MainShell(onLanguageChanged: () -> Unit) {
         bottomBar = {
             NavigationBar {
                 val tabs = listOf(
-                    Triple(MainTab.DASHBOARD, if (zh) "概览" else "Dashboard", R.drawable.ic_nav_dashboard),
-                    Triple(MainTab.WIDGETS, if (zh) "小部件" else "Widgets", R.drawable.ic_nav_widgets),
-                    Triple(MainTab.SETTINGS, if (zh) "设置" else "Settings", R.drawable.ic_nav_settings),
-                    Triple(MainTab.MORE, if (zh) "更多" else "More", R.drawable.ic_nav_more),
+                    Triple(MainTab.DASHBOARD, stringResource(R.string.nav_dashboard), R.drawable.ic_nav_dashboard),
+                    Triple(MainTab.WIDGETS, stringResource(R.string.nav_widgets), R.drawable.ic_nav_widgets),
+                    Triple(MainTab.SETTINGS, stringResource(R.string.nav_settings), R.drawable.ic_nav_settings),
+                    Triple(MainTab.MORE, stringResource(R.string.nav_more), R.drawable.ic_nav_more),
                 )
                 for ((tab, label, iconRes) in tabs) {
                     NavigationBarItem(
@@ -315,9 +309,10 @@ private fun MainShell(onLanguageChanged: () -> Unit) {
                             SyncRunner.refreshWidgets(context, "app")
                         }
                     },
-                    onScopeChange = { vs ->
+                    onRemoveAccount = { tag ->
                         scope.launch {
-                            repo.updateSettings { it.copy(villageScope = vs) }
+                            repo.updateAccounts { it.remove(tag) to Unit }
+                            repo.updateWidgetConfigs { it.pruneAccount(tag) }
                             SyncRunner.refreshWidgets(context, "app")
                         }
                     },
@@ -336,17 +331,12 @@ private fun MainShell(onLanguageChanged: () -> Unit) {
                 MainTab.WIDGETS -> WidgetsTab(
                     widgetIdsList = widgetIdsList,
                     widgetConfigs = widgetConfigs,
-                    widgetSizes = widgetSizes,
-                    model = model,
+                    accounts = accounts,
+                    allModels = allAccountModels,
+                    fallbackModel = model,
                     settings = effectiveSettings,
                     strings = strings,
                     onConfigure = { wid -> context.startActivity(WidgetConfigActivity.intent(context, wid)) },
-                    onToggleLiveCountdown = { on ->
-                        scope.launch {
-                            repo.updateSettings { it.copy(liveCountdown = on) }
-                            SyncRunner.refreshWidgets(context, "app")
-                        }
-                    },
                     onRefreshAll = {
                         scope.launch {
                             val count = SyncRunner.refreshWidgets(context, "app")
@@ -382,10 +372,6 @@ private fun MainShell(onLanguageChanged: () -> Unit) {
                 MainTab.MORE -> MoreTab(
                     accounts = accounts,
                     userItems = userItems,
-                    timesSize = times.size,
-                    iconsSize = WidgetIcons.get(context).available.size,
-                    log = log,
-                    zh = zh,
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -407,12 +393,13 @@ private fun DashboardTab(
     onSync: () -> Unit,
     onSwitchAccount: (String) -> Unit,
     onRenameAccount: (String, String) -> Unit,
-    onScopeChange: (VillageScope) -> Unit,
+    onRemoveAccount: (String) -> Unit,
     onBoostTap: (String, BoostType) -> Unit,
 ) {
     val zh = strings.isChinese
     var busy by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<String?>(null) }
+    var removeTarget by remember { mutableStateOf<String?>(null) }
 
     renameTarget?.let { tag ->
         PlayerNameDialog(
@@ -426,15 +413,31 @@ private fun DashboardTab(
         )
     }
 
-    // 1. Hero Village Command Banner
-    val isBbTheme = settings.villageScope == VillageScope.BUILDER_BASE
-    val heroBrush = if (isBbTheme) {
-        Brush.verticalGradient(listOf(ClashBbTop, ClashBbBottom))
-    } else {
-        Brush.verticalGradient(listOf(ClashWoodTop, ClashOak, ClashWoodBottom))
+    removeTarget?.let { tag ->
+        val label = accounts.displayLabel(tag, tag)
+        AlertDialog(
+            onDismissRequest = { removeTarget = null },
+            title = { Text(stringResource(R.string.remove_account_title)) },
+            text = { Text(stringResource(R.string.remove_account_msg, label, tag)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRemoveAccount(tag)
+                    removeTarget = null
+                }) {
+                    Text(stringResource(R.string.btn_remove), color = ClashCrimson)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeTarget = null }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            },
+        )
     }
-    val heroBorder = if (isBbTheme) Color(0xFF4B6799) else Color(0xFF8E6A44)
-    val hallIconId = if (isBbTheme) GameIds.BUILDER_HALL else GameIds.TOWN_HALL
+
+    // 1. Hero Village Command Banner
+    val heroBrush = Brush.verticalGradient(listOf(ClashWoodTop, ClashOak, ClashWoodBottom))
+    val heroBorder = Color(0xFF8E6A44)
     val export = state.export
 
     Box(
@@ -452,63 +455,160 @@ private fun DashboardTab(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 GameItemIcon(
-                    iconIds = listOf(hallIconId),
+                    iconIds = listOf(GameIds.TOWN_HALL),
                     fallbackIcon = FallbackIcon.BUILDING,
                     size = 54.dp,
                     slotBg = Color(0x40000000),
                 )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = model.playerName,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        val levelBadge = when {
-                            isBbTheme && export?.builderHallLevel != null -> if (zh) "${export.builderHallLevel}级建筑大师" else "BH${export.builderHallLevel}"
-                            export?.townHallLevel != null -> if (zh) "${export.townHallLevel}本" else "TH${export.townHallLevel}"
-                            else -> null
-                        }
-                        if (levelBadge != null) {
-                            MicroPill(
-                                text = levelBadge,
-                                bgColor = ClashGoldBright,
-                                textColor = ClashOakDeep,
+                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    var acctMenuOpen by remember { mutableStateOf(false) }
+                    Box(Modifier.weight(1f)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .then(
+                                        if (accounts.byTag.isNotEmpty()) {
+                                            Modifier
+                                                .background(Color(0x28000000))
+                                                .clickable { acctMenuOpen = true }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            ) {
+                                Text(
+                                    text = model.playerName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                export?.townHallLevel?.let { th ->
+                                    MicroPill(
+                                        text = strings.thShort(th),
+                                        bgColor = ClashGoldBright,
+                                        textColor = ClashOakDeep,
+                                    )
+                                }
+                                if (model.hasBuilderBase) {
+                                    export?.builderHallLevel?.let { bh ->
+                                        MicroPill(
+                                            text = strings.bhShort(bh),
+                                            bgColor = ClashBbTop,
+                                            textColor = Color.White,
+                                        )
+                                    }
+                                }
+                                if (accounts.byTag.isNotEmpty()) {
+                                    Text(
+                                        text = "▾",
+                                        color = ClashGoldBright,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (export != null) {
+                                    val offsetSuffix = if (state.timeOffsetSec != 0L) " · ${TimeCalibration.formatOffset(state.timeOffsetSec, zh)}" else ""
+                                    stringResource(R.string.export_copied_at, fmt(export.timestamp, zh), export.tag) + offsetSuffix
+                                } else {
+                                    stringResource(R.string.no_village_yet)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFE9DCC8),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (accounts.current != null) {
-                            Box(
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x33FFFFFF))
-                                    .clickable { renameTarget = accounts.current },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_edit),
-                                    contentDescription = if (zh) "重命名" else "Rename",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp),
+
+                        DropdownMenu(
+                            expanded = acctMenuOpen,
+                            onDismissRequest = { acctMenuOpen = false },
+                        ) {
+                            accounts.orderedTags.forEach { tag ->
+                                val s = accounts.byTag[tag] ?: return@forEach
+                                val label = accounts.displayLabel(tag, settings.displayName(strings))
+                                val badges = listOfNotNull(
+                                    s.export?.townHallLevel?.let { strings.thShort(it) },
+                                    if (s.export?.let { VillageUnlocks.hasBuilderBase(it) } == true) {
+                                        s.export?.builderHallLevel?.let { strings.bhShort(it) }
+                                    } else null,
+                                ).joinToString("/")
+                                val clock = s.export?.timestamp?.let { WidgetRenderer.formatUpdateClock(it) } ?: ""
+                                val sub = listOfNotNull(
+                                    badges.takeIf { it.isNotEmpty() },
+                                    if (label != tag) tag else null,
+                                    clock.takeIf { it.isNotEmpty() },
+                                ).joinToString(" · ")
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    text = label,
+                                                    fontWeight = if (tag == accounts.current) FontWeight.Bold else FontWeight.Medium,
+                                                )
+                                                if (sub.isNotEmpty()) {
+                                                    Text(
+                                                        text = sub,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            if (tag == accounts.current) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_check),
+                                                    contentDescription = null,
+                                                    tint = ClashEmerald,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        acctMenuOpen = false
+                                        onSwitchAccount(tag)
+                                    },
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.add_account_menu),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                enabled = false,
+                                onClick = {},
+                            )
+                            accounts.current?.let { curTag ->
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.btn_rename)) },
+                                    onClick = {
+                                        acctMenuOpen = false
+                                        renameTarget = curTag
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.btn_remove), color = ClashCrimson) },
+                                    onClick = {
+                                        acctMenuOpen = false
+                                        removeTarget = curTag
+                                    },
                                 )
                             }
                         }
                     }
-                    Text(
-                        text = if (export != null) {
-                            val offsetSuffix = if (state.timeOffsetSec != 0L) " · ${TimeCalibration.formatOffset(state.timeOffsetSec, zh)}" else ""
-                            stringResource(R.string.export_copied_at, fmt(export.timestamp, zh), export.tag) + offsetSuffix
-                        } else {
-                            if (zh) "尚未导入村庄数据" else "No village synced yet"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFE9DCC8),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
 
@@ -520,23 +620,27 @@ private fun DashboardTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     HeroStatChip(
-                        title = if (zh) "家乡工人" else "Builders",
+                        title = stringResource(R.string.stat_builders),
                         value = "${model.buildersBusy}/${model.buildersTotal}" + if (model.goblinWorking) "+1" else "",
                         highlight = model.idleBuildersCount > 0,
                         modifier = Modifier.weight(1f),
                     )
-                    HeroStatChip(
-                        title = if (zh) "夜世界" else "BB",
-                        value = "${model.bbBuildersBusy}/${model.bbBuildersTotal}",
-                        highlight = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HeroStatChip(
-                        title = if (zh) "帮手就绪" else "Helpers",
-                        value = "$readyHelpers/${model.allHelperStatuses.size.coerceAtLeast(1)}",
-                        highlight = readyHelpers > 0,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (model.hasBuilderBase) {
+                        HeroStatChip(
+                            title = stringResource(R.string.stat_bb),
+                            value = "${model.bbBuildersBusy}/${model.bbBuildersTotal}",
+                            highlight = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (model.allHelperStatuses.isNotEmpty()) {
+                        HeroStatChip(
+                            title = stringResource(R.string.stat_helpers),
+                            value = "$readyHelpers/${model.allHelperStatuses.size}",
+                            highlight = readyHelpers > 0,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 
@@ -568,110 +672,71 @@ private fun DashboardTab(
     if (!model.hasData) {
         ClashCard {
             SectionHeaderRow(
-                title = if (zh) "三步开始使用" else "Quick Start",
+                title = stringResource(R.string.quickstart_title),
                 accentColor = ClashGold,
             )
             Text(stringResource(R.string.main_instructions), style = MaterialTheme.typography.bodyMedium)
             Text(
-                if (zh) "提示：也可以在游戏导出文本时点击系统“分享 -> 同步到 CC Buddy”，免剪贴板权限弹窗直接同步。"
-                else "Tip: You can also use Android System Share -> Sync to CC Buddy directly.",
+                stringResource(R.string.quickstart_share_tip),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 
-    // 3. Compact last sync status pill
+    // 3. Inline error banner ONLY when last sync failed (no technical noise on normal success)
     val last = log.lastResult
-    if (last != null) {
-        val isError = last.ok == false
-        val tint = if (isError) ClashCrimson else ClashEmerald
-        val statusLabel = if (last.ok == true) stringResource(R.string.sync_ok) else stringResource(R.string.sync_failed)
+    if (last?.ok == false) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(tint.copy(alpha = 0.1f))
-                .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                .background(ClashCrimson.copy(alpha = 0.1f))
+                .border(1.dp, ClashCrimson.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            MicroPill(text = statusLabel, bgColor = tint, textColor = Color.White)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "${fmt(last.at, zh)} · ${last.source}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tint,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = SyncRunner.plainText(last.message),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isError) ClashCrimson else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-
-    // 4. Multi-village selector (clean pills)
-    if (accounts.byTag.size > 1) {
-        ClashCard {
-            SectionHeaderRow(
-                title = if (zh) "切换村庄账号" else "Saved Villages",
-                accentColor = ClashGold,
-                badgeText = "${accounts.byTag.size}",
+            MicroPill(text = stringResource(R.string.sync_failed), bgColor = ClashCrimson, textColor = Color.White)
+            Text(
+                text = SyncRunner.plainText(last.message),
+                style = MaterialTheme.typography.bodySmall,
+                color = ClashCrimson,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                accounts.all.forEach { (tag, s) ->
-                    val label = accounts.displayNameFor(tag, tag) +
-                        (s.export?.townHallLevel?.let { if (zh) " (${it}本)" else " (TH$it)" } ?: "")
-                    FilterChip(
-                        selected = tag == accounts.current,
-                        onClick = { onSwitchAccount(tag) },
-                        label = { Text(label, fontWeight = if (tag == accounts.current) FontWeight.Bold else FontWeight.Normal) },
-                    )
-                }
-            }
         }
     }
 
     if (!model.hasData) return
 
-    // 5. Village Scope Switcher + Quick Boost Dock
+    // 5. Quick Boost Dock (dual-village boosts together)
     ClashCard {
-        SegmentedPillBar(
-            items = listOf(
-                VillageScope.HOME to (if (zh) "家乡" else "Home"),
-                VillageScope.BUILDER_BASE to (if (zh) "夜世界" else "Builder Base"),
-                VillageScope.MIXED to (if (zh) "双村" else "Both"),
-            ),
-            selected = settings.villageScope,
-            onSelect = onScopeChange,
-        )
-
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Icon(painterResource(R.drawable.ic_spark), contentDescription = null, tint = ClashGold, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = if (zh) "快捷加速（点击 +1 次，点 − 撤销）" else "Quick boosts (tap to add / undo)",
+                text = stringResource(R.string.boosts_dock_title),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val pillsToShow = buildList {
-                if (settings.villageScope != VillageScope.BUILDER_BASE) {
-                    add(Triple(model.bite, if (zh) "工人大餐" else "Bite", "builder_bite" to R.drawable.ic_builder_bite))
-                    add(Triple(model.builderPotion, if (zh) "工人药水" else "Builder", "builder_potion" to R.drawable.ic_builder_potion))
-                    add(Triple(model.researchPotion, if (zh) "研究药水" else "Research", "research_potion" to R.drawable.ic_research_potion))
-                    add(Triple(model.studySoup, if (zh) "研究浓汤" else "Soup", "study_soup" to R.drawable.ic_study_soup))
-                    add(Triple(model.petPotion, if (zh) "战宠药水" else "Pet", "pet_potion" to R.drawable.ic_pet_potion))
+                add(Triple(model.bite, stringResource(R.string.boosts_bite), "builder_bite" to R.drawable.ic_builder_bite))
+                add(Triple(model.builderPotion, stringResource(R.string.boosts_builder), "builder_potion" to R.drawable.ic_builder_potion))
+                if (model.hasLaboratory) {
+                    add(Triple(model.researchPotion, stringResource(R.string.boosts_research), "research_potion" to R.drawable.ic_research_potion))
                 }
-                if (settings.villageScope != VillageScope.HOME) {
-                    add(Triple(model.clockTower, if (zh) "时光钟塔" else "Clock Tower", "clock_tower" to R.drawable.ic_clock_tower))
+                if (model.hasLaboratory || model.hasPetHouse) {
+                    add(Triple(model.studySoup, stringResource(R.string.boosts_soup), "study_soup" to R.drawable.ic_study_soup))
+                }
+                if (model.hasPetHouse) {
+                    add(Triple(model.petPotion, stringResource(R.string.boosts_pet), "pet_potion" to R.drawable.ic_pet_potion))
+                }
+                if (model.hasClockTower) {
+                    add(Triple(model.clockTower, stringResource(R.string.boosts_clock_tower), "clock_tower" to R.drawable.ic_clock_tower))
                 }
             }
             pillsToShow.forEach { (pill, label, assetPair) ->
@@ -680,38 +745,40 @@ private fun DashboardTab(
         }
     }
 
-    // 6. Active Upgrades Queues (with real WebP item icons)
-    if (settings.villageScope != VillageScope.BUILDER_BASE) {
-        ClashCard {
-            SectionHeaderRow(
-                title = "${model.buildersLabel}${if (model.goblinWorking) strings.goblinPlus else ""}",
-                accentColor = ClashGold,
-                badgeText = if (model.idleBuildersCount > 0) {
-                    if (zh) "${model.idleBuildersCount} 空闲" else "${model.idleBuildersCount} FREE"
-                } else null,
-                badgeColor = ClashAmberWarn,
-            )
-            val rows = model.builderRows.ifEmpty {
-                listOf(WidgetModelBuilder.idleRow(strings.buildersSummaryName, GameIds.BUILDERS_HUT, strings))
-            }
-            rows.forEach { UpgradeJobRow(it, zh, ClashGold) }
+    // 6. Active Upgrades Queues — Home Village + Builder Base unified
+    ClashCard {
+        SectionHeaderRow(
+            title = "${model.buildersLabel}${if (model.goblinWorking) strings.goblinPlus else ""}",
+            accentColor = ClashGold,
+            badgeText = if (model.idleBuildersCount > 0) strings.freeBadge(model.idleBuildersCount) else null,
+            badgeColor = ClashAmberWarn,
+        )
+        val rows = model.builderRows.ifEmpty {
+            listOf(WidgetModelBuilder.idleRow(strings.buildersSummaryName, GameIds.BUILDERS_HUT, strings))
         }
+        rows.forEach { UpgradeJobRow(it, zh, ClashGold) }
+    }
 
+    if (model.hasLaboratory) {
         ClashCard {
             SectionHeaderRow(title = strings.labSection, accentColor = ClashElixir)
             model.labRows.forEach { UpgradeJobRow(it, zh, ClashElixir) }
         }
+    }
 
+    if (model.hasPetHouse) {
         ClashCard {
             SectionHeaderRow(title = strings.petsSection, accentColor = ClashPetTeal)
             UpgradeJobRow(model.petRow, zh, ClashPetTeal)
         }
     }
 
-    if (settings.villageScope != VillageScope.HOME) {
-        val bhNote = state.export?.clockTowerCooldownRemaining?.let {
-            if (zh) "钟塔冷却 ${it / 60}分" else "CT CD ${it / 60}m"
-        }
+    if (model.hasBuilderBase) {
+        val bhNote = state.export?.clockTowerCooldownRemaining
+            ?.takeIf { model.hasClockTower }
+            ?.let {
+                if (zh) "钟塔冷却 ${it / 60}分" else "${it / 60}m"
+            }
         ClashCard {
             SectionHeaderRow(
                 title = model.bbBuildersLabel,
@@ -720,14 +787,16 @@ private fun DashboardTab(
                 badgeColor = ClashBbTop,
             )
             val bbRows = model.bbBuilderRows.ifEmpty {
-                listOf(WidgetModelBuilder.idleRow(if (zh) "建筑大师" else "Master Builder", GameIds.BUILDER_HALL, strings))
+                listOf(WidgetModelBuilder.idleRow(strings.buildersSummaryName, GameIds.BUILDER_HALL, strings))
             }
             bbRows.forEach { UpgradeJobRow(it, zh, ClashBbTop) }
         }
 
-        ClashCard {
-            SectionHeaderRow(title = if (zh) "星空实验室" else "STAR LAB", accentColor = ClashElixir)
-            UpgradeJobRow(model.bbLabRow, zh, ClashElixir)
+        if (model.hasStarLaboratory) {
+            ClashCard {
+                SectionHeaderRow(title = strings.starLabSection, accentColor = ClashElixir)
+                UpgradeJobRow(model.bbLabRow, zh, ClashElixir)
+            }
         }
     }
 
@@ -737,9 +806,9 @@ private fun DashboardTab(
         ClashCard {
             val readyCount = model.allHelperStatuses.count { it is AllHelperStatus.Ready }
             SectionHeaderRow(
-                title = if (zh) "村庄帮手总览 (${model.allHelperStatuses.size}/4)" else "Village Helpers (${model.allHelperStatuses.size}/4)",
+                title = stringResource(R.string.helpers_overview_title, model.allHelperStatuses.size, 4),
                 accentColor = ClashEmerald,
-                badgeText = if (readyCount > 0) (if (zh) "$readyCount 就绪" else "$readyCount READY") else null,
+                badgeText = if (readyCount > 0) stringResource(R.string.helpers_ready_badge, readyCount) else null,
                 badgeColor = ClashEmerald,
             )
             val chunks = model.allHelperStatuses.chunked(2)
@@ -747,7 +816,7 @@ private fun DashboardTab(
                 chunks.forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         pair.forEach { h ->
-                            HelperTileCard(h = h, calNow = calNow, names = names, strings = strings, zh = zh, modifier = Modifier.weight(1f))
+                            HelperTileCard(h = h, calNow = calNow, names = names, strings = strings, modifier = Modifier.weight(1f))
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -835,7 +904,6 @@ private fun HelperTileCard(
     calNow: Long,
     names: NameMap,
     strings: CoreStrings,
-    zh: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val (assetName, fallbackRes) = when (h.kind) {
@@ -846,14 +914,14 @@ private fun HelperTileCard(
     }
     val statusText = when (h) {
         is AllHelperStatus.Working -> {
-            val recur = if (h.isRecurrent) (if (zh) " · 循环" else " · Recur") else ""
-            (if (zh) "协助: " else "On ") + names.title(h.job, strings) + recur
+            val recur = if (h.isRecurrent) " · ${stringResource(R.string.recur_tag)}" else ""
+            stringResource(R.string.helper_working_prefix, names.title(h.job, strings)) + recur
         }
         is AllHelperStatus.Cooldown -> {
-            val cd = HelperStatuses.formatCooldown(h.readyAt - calNow)
-            if (zh) "冷却 $cd" else "CD $cd"
+            val cd = HelperStatuses.formatCooldown(h.readyAt - calNow, strings)
+            stringResource(R.string.helper_cooldown_prefix, cd)
         }
-        is AllHelperStatus.Ready -> if (zh) "已就绪" else "Ready"
+        is AllHelperStatus.Ready -> stringResource(R.string.helper_ready)
     }
     val statusColor = when (h) {
         is AllHelperStatus.Ready -> ClashEmerald
@@ -885,7 +953,7 @@ private fun HelperTileCard(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = helperLocalizedName(h.kind, zh),
+                    text = strings.helperName(h.kind),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -913,61 +981,45 @@ private fun HelperTileCard(
 private fun WidgetsTab(
     widgetIdsList: List<Int>,
     widgetConfigs: WidgetConfigs,
-    widgetSizes: String,
-    model: WidgetModel,
+    accounts: Accounts,
+    allModels: List<WidgetModel>,
+    fallbackModel: WidgetModel,
     settings: AppSettings,
     strings: CoreStrings,
     onConfigure: (Int) -> Unit,
-    onToggleLiveCountdown: (Boolean) -> Unit,
     onRefreshAll: () -> Unit,
 ) {
     val zh = strings.isChinese
     val context = androidx.compose.ui.platform.LocalContext.current
     var previewTheme by remember { mutableStateOf(WidgetThemeStyle.CLASSIC_WOOD) }
-    var showRawText by remember { mutableStateOf(false) }
 
     // 1. Live Interactive Widget Visual Preview
     ClashCard {
         SectionHeaderRow(
-            title = if (zh) "桌面小部件实景预览" else "Desktop Widget Preview",
+            title = stringResource(R.string.widget_preview_card_title),
             accentColor = ClashGold,
         )
-        SegmentedPillBar(
+        com.kuswa.clashtimer.ui.SegmentedPillBar(
             items = listOf(
-                WidgetThemeStyle.CLASSIC_WOOD to (if (zh) "经典木纹" else "Classic Wood"),
-                WidgetThemeStyle.DARK_SLATE to (if (zh) "深空玄石" else "Obsidian Slate"),
-                WidgetThemeStyle.COMPACT_TOP3 to (if (zh) "紧凑 Top3" else "Top 3"),
+                WidgetThemeStyle.CLASSIC_WOOD to stringResource(R.string.theme_classic_wood),
+                WidgetThemeStyle.DARK_SLATE to stringResource(R.string.theme_dark_slate),
+                WidgetThemeStyle.COMPACT_TOP3 to stringResource(R.string.theme_compact_top3),
             ),
             selected = previewTheme,
             onSelect = { previewTheme = it },
         )
         VisualWidgetPreviewCard(
-            model = model,
+            model = allModels.firstOrNull() ?: fallbackModel,
             themeStyle = previewTheme,
             countdownStyle = settings.countdownStyle,
             zh = zh,
+            availableAccountsCount = accounts.byTag.size,
         )
         Text(
-            text = if (zh) "小部件顶栏右侧新增「应用」按钮（点击图标外任何顶栏空白也可）可直接进入本 App，无需在桌面另摆应用图标。"
-            else "Widgets now include an 'App' button in the header to jump straight into this app.",
+            text = stringResource(R.string.widget_preview_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextButton(onClick = { showRawText = !showRawText }) {
-            Text(
-                if (showRawText) (if (zh) "收起纯文本预览" else "Hide text diagnostics")
-                else (if (zh) "查看纯文本预览" else "Show text diagnostics"),
-            )
-        }
-        if (showRawText) {
-            SelectionContainer {
-                Text(
-                    widgetPreview(model, settings.countdownStyle),
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
     }
 
     // 2. Placed Widget Instances
@@ -975,34 +1027,33 @@ private fun WidgetsTab(
         SectionHeaderRow(
             title = stringResource(R.string.widget_title),
             accentColor = ClashEmerald,
-            badgeText = if (widgetIdsList.isEmpty()) (if (zh) "未添加" else "0") else "${widgetIdsList.size}",
+            badgeText = "${widgetIdsList.size}",
             badgeColor = if (widgetIdsList.isEmpty()) ClashAmberWarn else ClashEmerald,
         )
         if (widgetIdsList.isEmpty()) {
             Text(stringResource(R.string.widgets_placed_none), style = MaterialTheme.typography.bodyMedium)
             Text(
-                if (zh) "添加方法：长按手机桌面空白处 -> 添加小部件 -> 找到「CC Buddy」拖到桌面，随后可为每个小部件独立绑定账号、夜世界视图与皮肤。"
-                else "Long-press your home screen -> Widgets -> drag CC Buddy onto your desktop to bind accounts and themes.",
+                stringResource(R.string.widgets_add_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             Text(stringResource(R.string.widgets_placed_count, widgetIdsList.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            widgetIdsList.forEach { wid ->
+            widgetIdsList.forEachIndexed { idx, wid ->
                 val cfg = widgetConfigs.configFor(wid)
-                val acct = cfg.accountTag ?: (if (zh) "自动跟随" else "Auto")
-                val scopeLbl = when (cfg.villageScope) {
-                    VillageScope.HOME -> if (zh) "仅家乡" else "Home"
-                    VillageScope.BUILDER_BASE -> if (zh) "仅夜世界" else "Builder Base"
-                    VillageScope.MIXED -> if (zh) "双村" else "Both"
-                    null -> if (zh) "全局默认" else "Global"
+                val acctSummary = when {
+                    cfg.isAllAccounts -> if (accounts.byTag.size > 1) {
+                        stringResource(R.string.widget_acct_all, accounts.byTag.size)
+                    } else stringResource(R.string.widget_acct_all_single)
+                    else -> cfg.resolvedTags(accounts).joinToString(" · ") { tag ->
+                        accounts.displayLabel(tag, tag)
+                    }.ifEmpty { stringResource(R.string.widget_acct_all_single) }
                 }
                 val themeLbl = when (cfg.themeStyle) {
-                    WidgetThemeStyle.CLASSIC_WOOD -> if (zh) "经典木纹" else "Wood"
-                    WidgetThemeStyle.DARK_SLATE -> if (zh) "深空玄石" else "Slate"
-                    WidgetThemeStyle.COMPACT_TOP3 -> if (zh) "紧凑Top3" else "Top3"
+                    WidgetThemeStyle.CLASSIC_WOOD -> stringResource(R.string.theme_classic_wood)
+                    WidgetThemeStyle.DARK_SLATE -> stringResource(R.string.theme_dark_slate)
+                    WidgetThemeStyle.COMPACT_TOP3 -> stringResource(R.string.theme_compact_top3)
                 }
-                val listLbl = if (cfg.listMode == WidgetListMode.SCROLLABLE) (if (zh) "可滚动" else "Scroll") else (if (zh) "固定" else "Fixed")
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -1013,36 +1064,27 @@ private fun WidgetsTab(
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            if (zh) "桌面小部件 #$wid" else "Widget #$wid",
+                            stringResource(R.string.widget_item_title, idx + 1),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            "$acct · $scopeLbl · $themeLbl · $listLbl",
+                            "$acctSummary · $themeLbl",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     OutlinedButton(onClick = { onConfigure(wid) }) {
                         Icon(painterResource(R.drawable.ic_tune), contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (zh) "配置" else "Configure")
+                        Text(stringResource(R.string.btn_configure))
                     }
                 }
             }
-            if (widgetSizes.isNotEmpty()) {
-                Text(widgetSizes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
-    }
 
-    // 3. Refresh & Exact Alarm Control
-    ClashCard {
-        SectionHeaderRow(
-            title = if (zh) "刷新与闹钟精度" else "Refresh & Exact Alarms",
-            accentColor = MaterialTheme.colorScheme.primary,
-        )
-        SwitchRow(stringResource(R.string.switch_live_countdown), settings.liveCountdown, onToggleLiveCountdown)
         Button(onClick = onRefreshAll, modifier = Modifier.fillMaxWidth()) {
             Icon(painterResource(R.drawable.ic_sync), contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
@@ -1067,96 +1109,30 @@ private fun WidgetsTab(
 private fun MoreTab(
     accounts: Accounts,
     userItems: UserItems,
-    timesSize: Int,
-    iconsSize: Int,
-    log: SyncLog,
-    zh: Boolean,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-
     ClashCard {
         SectionHeaderRow(
-            title = if (zh) "快捷同步入口指南" else "Quick Sync Channels",
+            title = stringResource(R.string.quick_channels_title),
             accentColor = ClashGold,
         )
         GuideRowCard(
             iconRes = R.drawable.ic_tile_sync,
-            title = if (zh) "通知栏快捷磁贴" else "Quick Settings Tile",
-            desc = if (zh) "下拉通知栏添加「CC Buddy 同步」，游戏内下拉一键完成同步。" else "Add \"CC Buddy Sync\" to your Quick Settings shade for one-tap sync.",
+            title = stringResource(R.string.channel_tile_title),
+            desc = stringResource(R.string.channel_tile_desc),
         )
         GuideRowCard(
             iconRes = R.drawable.ic_spark,
-            title = if (zh) "系统分享直接导入" else "Android System Share",
-            desc = if (zh) "复制或分享游戏 JSON 文本到「同步到 CC Buddy」，绕过剪贴板权限弹窗。" else "Share JSON text to \"Sync to CC Buddy\" directly.",
+            title = stringResource(R.string.channel_share_title),
+            desc = stringResource(R.string.channel_share_desc),
         )
         GuideRowCard(
             iconRes = R.drawable.ic_open_app,
-            title = if (zh) "小部件顶栏直达 App" else "Open App from Widget",
-            desc = if (zh) "点击桌面小部件顶栏「应用」按钮或村庄标题即可直接打开本应用。" else "Tap the 'App' button or village title on any widget to open this app.",
+            title = stringResource(R.string.channel_app_title),
+            desc = stringResource(R.string.channel_app_desc),
         )
     }
 
     UnknownItemsSection(accounts.all.mapNotNull { it.second.export }, userItems)
-
-    ClashCard {
-        val exactOk = WidgetAlarm.canScheduleExact(context)
-        SectionHeaderRow(
-            title = stringResource(R.string.diagnostics_title),
-            accentColor = ClashBbTop,
-            badgeText = if (exactOk) (if (zh) "精确闹钟正常" else "Exact OK") else (if (zh) "受限" else "Restricted"),
-            badgeColor = if (exactOk) ClashEmerald else ClashAmberWarn,
-        )
-        val alarmsText = if (exactOk) stringResource(R.string.exact_alarms_allowed)
-        else stringResource(R.string.exact_alarms_denied)
-        Text(
-            stringResource(R.string.diag_icons_times, iconsSize, timesSize, alarmsText),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        CrashSection()
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        Text(stringResource(R.string.recent_activity_title), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-        if (log.entries.isEmpty()) {
-            Text(stringResource(R.string.nothing_yet), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                log.entries.take(12).forEach { entry ->
-                    val badgeColor = when (entry.ok) {
-                        true -> ClashEmerald
-                        false -> ClashCrimson
-                        null -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                            .padding(8.dp),
-                    ) {
-                        MicroPill(
-                            text = when (entry.ok) { true -> "OK"; false -> "FAIL"; null -> "INFO" },
-                            bgColor = badgeColor.copy(alpha = 0.16f),
-                            textColor = badgeColor,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "${fmt(entry.at, zh)} · ${entry.source}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                SyncRunner.plainText(entry.message),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     AboutSection()
 }
@@ -1196,75 +1172,3 @@ private fun GuideRowCard(
         }
     }
 }
-
-private fun helperLocalizedName(kind: VillageHelperKind, zh: Boolean): String = if (zh) {
-    when (kind) {
-        VillageHelperKind.APPRENTICE -> "建筑工人学徒"
-        VillageHelperKind.LAB_ASSISTANT -> "实验室助手"
-        VillageHelperKind.PROSPECTOR -> "探矿者"
-        VillageHelperKind.ALCHEMIST -> "炼金术士"
-    }
-} else {
-    kind.fullName
-}
-
-private fun SyncLogEntry.line(zh: Boolean): String {
-    val mark = when (ok) { true -> "OK"; false -> "FAIL"; null -> "·" }
-    return "${fmt(at, zh)}  [$source] $mark  $message"
-}
-
-/** Each placed widget's size as the launcher reports it, and which row size it gets. */
-private fun widgetSizeReport(context: Context, model: WidgetModel, strings: CoreStrings): String {
-    val manager = AppWidgetManager.getInstance(context)
-    val rows = model.allRows.size
-    return WidgetUpdater.widgetIds(context).joinToString("\n") { id ->
-        val o = manager.getAppWidgetOptions(id)
-        val w = WidgetRenderer.reportedWidthDp(o)
-        val h = WidgetRenderer.reportedHeightDp(o)
-        val size = if (w != null && h != null) "${w}×${h} dp" else if (strings.isChinese) "未上报尺寸" else "size not reported"
-        val rowSize = when (WidgetRenderer.layoutMode(o, rows)) {
-            LayoutMode.NORMAL -> "30 dp rows"
-            LayoutMode.COMPACT -> "compact 25 dp rows"
-            LayoutMode.SUMMARY -> "one line per section"
-        }
-        "#$id: $size · $rowSize (${WidgetLayout.normalHeightDp(rows)}/${WidgetLayout.compactHeightDp(rows)} dp)"
-    }
-}
-
-/** The widget model as text, so a rendering problem can be told apart from a data problem. */
-private fun widgetPreview(m: WidgetModel, style: CountdownStyle): String = SyncRunner.plainText(buildString {
-    val strings = m.strings
-    appendLine("${m.title}   [App] [Sync]")
-    if (!m.hasData) {
-        append(if (m.syncFailed) strings.syncFailed else strings.noData)
-        return@buildString
-    }
-    fun line(r: WidgetRow) {
-        val time = if (r.kind == RowKind.RUNNING && style == CountdownStyle.TIME_LEFT) Countdown.text(r.remaining)
-        else r.statusText(style)
-        val button = when (r.button) {
-            RowButton.NONE -> ""
-            RowButton.LINK -> " [+]"
-            RowButton.APPRENTICE -> " [Apprentice]"
-            RowButton.LAB_ASSISTANT -> " [Assistant]"
-        }
-        val goblin = if (r.goblin) "${strings.goblinTag} " else ""
-        val label = if (r.kind == RowKind.RUNNING) r.label else r.name
-        val id = r.unknownId?.let { " ($it)" } ?: ""
-        val waste = r.wasteWarning?.let { " [${it.badgeText}]" } ?: ""
-        appendLine("  $goblin$label$id$waste | $time | ${(r.progress * 100).toInt()}%$button")
-    }
-    appendLine("${m.buildersLabel}${if (m.goblinWorking) strings.goblinPlus else ""}   [${m.bite.text}] [${m.builderPotion.text}]")
-    m.builderRows.forEach(::line)
-    appendLine("${strings.labSection}   [${m.studySoup.text}] [${m.researchPotion.text}]")
-    m.labRows.forEach(::line)
-    appendLine("${strings.petsSection}   [${m.petPotion.text}]")
-    line(m.petRow)
-    if (m.villageScope != VillageScope.HOME) {
-        appendLine("${m.bbBuildersLabel}   [${m.clockTower.text}]")
-        m.bbBuilderRows.forEach(::line)
-        appendLine("STAR LAB")
-        line(m.bbLabRow)
-    }
-    append(m.footerLeft.joinToString("\n") { it.text + if (it.check) " [ready]" else "" }).append("   ").append(m.footerRight)
-})

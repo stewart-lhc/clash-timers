@@ -1,0 +1,53 @@
+{
+  "source": "Official Supercell static_data.json + Clash of Clans Builder Base boat unlock (TH4)",
+  "home_buildings": {
+    "laboratory": {
+      "id": 1000007,
+      "required_townhall": 3
+    },
+    "builder_base": {
+      "id": 1000034,
+      "required_townhall": 4
+    },
+    "helper_hut": {
+      "id": 1000093,
+      "required_townhall": 9
+    },
+    "pet_house": {
+      "id": 1000068,
+      "required_townhall": 14
+    }
+  },
+  "helpers": {
+    "lab_assistant": {
+      "id": 93000001,
+      "required_townhall": 9
+    },
+    "apprentice": {
+      "id": 93000000,
+      "required_townhall": 10
+    },
+    "prospector": {
+      "id": 93000003,
+      "required_townhall": 10
+    },
+    "alchemist": {
+      "id": 93000002,
+      "required_townhall": 11
+    }
+  },
+  "builder_base_buildings": {
+    "star_laboratory": {
+      "id": 1000046,
+      "required_builderhall": 1
+    },
+    "clock_tower": {
+      "id": 1000039,
+      "required_builderhall": 4
+    },
+    "otto_outpost": {
+      "id": 1000078,
+      "required_builderhall": 6
+    }
+  }
+}

@@ -47,7 +47,8 @@ class NameMap(
             val defense = (job.typeDataId?.let(::nameOrNull) ?: job.parentDataId?.let(::nameOrNull))
             val module = nameOrNull(job.dataId)
             when {
-                defense != null && module != null -> "$defense $module"
+                defense != null && module != null ->
+                    if (module.startsWith(defense, ignoreCase = true)) module else "$defense $module"
                 defense != null -> strings.fallbackModuleName(defense)
                 else -> module ?: fallback(ItemKind.MODULE, strings)
             }

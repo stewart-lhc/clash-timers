@@ -33,6 +33,26 @@ data class Accounts(
     val all: List<Pair<String, AppState>>
         get() = byTag.entries.sortedBy { if (it.key == current) 0 else 1 }.map { it.key to it.value }
 
+    /** Stable insertion-ordered tags so multi-account widgets never reorder unexpectedly. */
+    val orderedTags: List<String>
+        get() = byTag.keys.toList()
+
+    /**
+     * Label for [tag] in UI and multi-account widgets: explicit custom name wins; otherwise
+     * show the village tag when multiple accounts exist, or [singleFallback] for a single account.
+     */
+    fun displayLabel(tag: String, singleFallback: String): String =
+        displayNames[tag]?.trim()?.takeIf(String::isNotEmpty)
+            ?: if (byTag.size > 1) tag else singleFallback
+
+    /** Removes [tag] without disturbing other saved accounts, advancing [current] if needed. */
+    fun remove(tag: String): Accounts {
+        val nextMap = byTag - tag
+        val nextNames = displayNames - tag
+        val nextCurrent = if (current == tag) nextMap.keys.firstOrNull() else current
+        return copy(byTag = nextMap, current = nextCurrent, displayNames = nextNames)
+    }
+
     /** Applies [f] to the account the widget shows (widget taps, notification marks). */
     fun updateCurrent(f: (AppState) -> AppState): Accounts {
         val tag = current

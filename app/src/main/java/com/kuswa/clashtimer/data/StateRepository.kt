@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kuswa.clashtimer.core.Accounts
+import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.AppState
 import com.kuswa.clashtimer.core.NameMap
@@ -112,42 +113,62 @@ class StateRepository(context: Context) {
     }
 }
 
-/** Bundled `assets/names.json` + `assets/names_overrides.json` (+ `names_zh.json` in ZH locale). */
+/** Bundled `assets/names.json` + `assets/names_bb.json` + `assets/i18n/names_<lang>.json`. */
 object Names {
-    @Volatile private var cachedEn: NameMap? = null
-    @Volatile private var cachedZh: NameMap? = null
+    private val cache = java.util.concurrent.ConcurrentHashMap<AppLanguage, NameMap>()
+    @Volatile private var baseEn: Map<Int, String>? = null
+    @Volatile private var overridesEn: Map<Int, String>? = null
 
-    /** Bundled names only (the "Unknown items" screen compares against these). */
-    fun get(context: Context, zh: Boolean = LocaleController.isChinese(context)): NameMap {
-        if (zh) {
-            cachedZh?.let { return it }
-        } else {
-            cachedEn?.let { return it }
-        }
+    private fun ensureBase(context: Context): Pair<Map<Int, String>, Map<Int, String>> {
+        val b = baseEn
+        val o = overridesEn
+        if (b != null && o != null) return b to o
         return synchronized(this) {
-            if (zh) cachedZh else cachedEn
-        } ?: synchronized(this) {
             val assets = context.applicationContext.assets
-            val generated = assets.open("names.json").bufferedReader().use { it.readText() }
-            val bbNames = runCatching { assets.open("names_bb.json").bufferedReader().use { it.readText() } }.getOrNull()
-            val overrides = runCatching { assets.open("names_overrides.json").bufferedReader().use { it.readText() } }.getOrNull()
-            val enMap = runCatching { NameMap.fromJson(generated, overrides, bbNames) }.getOrElse { NameMap.fromJson(generated) }
-            cachedEn = enMap
-            if (!zh) return@synchronized enMap
-
-            val zhText = runCatching { assets.open("names_zh.json").bufferedReader().use { it.readText() } }.getOrNull()
-            val zhMap = if (zhText != null) {
-                val combined = (
-                    NameMap.parse(generated) +
-                        (bbNames?.let(NameMap::parse) ?: emptyMap()) +
-                        (overrides?.let(NameMap::parse) ?: emptyMap())
-                    )
-                NameMap(combined, NameMap.parse(zhText))
-            } else enMap
-            cachedZh = zhMap
-            zhMap
+            val curB = baseEn ?: run {
+                val generated = assets.open("names.json").bufferedReader().use { it.readText() }
+                val bbNames = runCatching { assets.open("names_bb.json").bufferedReader().use { it.readText() } }.getOrNull()
+                (NameMap.parse(generated) + (bbNames?.let(NameMap::parse) ?: emptyMap())).also { baseEn = it }
+            }
+            val curO = overridesEn ?: run {
+                val ovText = runCatching { assets.open("names_overrides.json").bufferedReader().use { it.readText() } }.getOrNull()
+                (ovText?.let(NameMap::parse) ?: emptyMap()).also { overridesEn = it }
+            }
+            curB to curO
         }
     }
+
+    /** Bundled names for [lang] (using official Supercell translations in `assets/i18n/`). */
+    fun get(context: Context, lang: AppLanguage = LocaleController.resolvedLanguage(context)): NameMap {
+        val normalized = if (lang == AppLanguage.SYSTEM) LocaleController.resolvedLanguage(context) else lang
+        cache[normalized]?.let { return it }
+        return synchronized(this) {
+            cache[normalized]?.let { return it }
+            val (base, ov) = ensureBase(context)
+            val assets = context.applicationContext.assets
+            val map = if (normalized == AppLanguage.EN) {
+                NameMap(base, ov)
+            } else {
+                val code = normalized.cocCode?.lowercase(java.util.Locale.ROOT)
+                val i18nText = code?.let { c ->
+                    runCatching { assets.open("i18n/names_$c.json").bufferedReader().use { it.readText() } }.getOrNull()
+                } ?: if (normalized == AppLanguage.ZH_CN) {
+                    runCatching { assets.open("names_zh.json").bufferedReader().use { it.readText() } }.getOrNull()
+                } else null
+                if (i18nText != null) {
+                    NameMap(base + ov, NameMap.parse(i18nText))
+                } else {
+                    NameMap(base, ov)
+                }
+            }
+            cache[normalized] = map
+            map
+        }
+    }
+
+    /** Backwards-compatible boolean selector overload. */
+    fun get(context: Context, zh: Boolean): NameMap =
+        get(context, if (zh) AppLanguage.ZH_CN else AppLanguage.EN)
 
     /** What the widget shows: bundled names with the player's own names on top. */
     suspend fun load(context: Context): NameMap =

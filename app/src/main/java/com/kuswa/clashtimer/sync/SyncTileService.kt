@@ -1,12 +1,14 @@
 package com.kuswa.clashtimer.sync
 
 import android.app.PendingIntent
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.kuswa.clashtimer.R
 
 /**
- * Quick Settings tile "Clash Sync" (plan 1.1 §5.3): lets the player sync from inside the game.
+ * Quick Settings tile "CC Buddy Sync" (plan 1.1 §5.3): lets the player sync from inside the game.
  * Copy the village data in Clash, pull down the notification shade, tap the tile. It opens the same
  * invisible [SyncActivity] as the widget's Sync button, which reads the clipboard once it has focus,
  * syncs and closes.
@@ -16,6 +18,7 @@ class SyncTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         qsTile?.run {
+            icon = Icon.createWithResource(this@SyncTileService, R.drawable.ic_tile_sync)
             state = Tile.STATE_INACTIVE
             updateTile()
         }

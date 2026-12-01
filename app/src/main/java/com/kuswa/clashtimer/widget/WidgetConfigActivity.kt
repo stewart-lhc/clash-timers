@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,8 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.UserItems
@@ -59,15 +62,14 @@ import com.kuswa.clashtimer.ui.ClashCard
 import com.kuswa.clashtimer.ui.SectionHeaderRow
 import com.kuswa.clashtimer.ui.SegmentedPillBar
 import com.kuswa.clashtimer.ui.VisualWidgetPreviewCard
-import com.kuswa.clashtimer.ui.theme.ClashBbTop
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
 import com.kuswa.clashtimer.ui.theme.ClashGold
 import com.kuswa.clashtimer.ui.theme.ClashTimerTheme
 import kotlinx.coroutines.launch
 
 /**
- * Configures a single placed widget instance (#appWidgetId): account binding, visual theme,
- * village scope, and Fixed vs Scrollable list mode, with a live miniature widget preview.
+ * Configures a placed widget instance: multi-account selection and visual theme,
+ * always unified on scrollable dual-village display with a live preview.
  */
 class WidgetConfigActivity : ComponentActivity() {
 
@@ -91,7 +93,6 @@ class WidgetConfigActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            val zh = LocaleController.isChinese(this)
             ClashTimerTheme {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -99,7 +100,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         CenterAlignedTopAppBar(
                             title = {
                                 Text(
-                                    if (zh) "配置小部件 #$appWidgetId" else "Configure Widget #$appWidgetId",
+                                    stringResource(R.string.config_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -151,20 +152,38 @@ private fun WidgetConfigScreen(
     val configs by repo.widgetConfigs.collectAsState(WidgetConfigs())
     val storedConfig = configs.configFor(widgetId)
 
-    var selectedAccount by remember(storedConfig) { mutableStateOf(storedConfig.accountTag) }
+    var useAllAccounts by remember(storedConfig) { mutableStateOf(storedConfig.isAllAccounts) }
+    var selectedTags by remember(storedConfig) {
+        val initial = when {
+            storedConfig.accountTags.isNotEmpty() -> storedConfig.accountTags.toSet()
+            storedConfig.accountTag != null -> setOf(storedConfig.accountTag)
+            else -> emptySet()
+        }
+        mutableStateOf(initial)
+    }
     var selectedTheme by remember(storedConfig) { mutableStateOf(storedConfig.themeStyle) }
-    var selectedMode by remember(storedConfig) { mutableStateOf(storedConfig.listMode) }
-    var selectedScope by remember(storedConfig) { mutableStateOf(storedConfig.villageScope) }
+
     val strings = remember(context) { LocaleController.coreStrings(context) }
     val zh = strings.isChinese
-    val names = remember(userItems, zh) { Names.get(context, zh).withUser(userItems.names) }
+    val names = remember(userItems, context) { Names.get(context, LocaleController.resolvedLanguage(context)).withUser(userItems.names) }
 
-    val previewModel = remember(accounts, settings, selectedAccount, selectedScope, names, strings) {
-        val targetTag = selectedAccount ?: accounts.current
-        val targetState = targetTag?.let(accounts.byTag::get) ?: accounts.unsynced
+    val tagsToPreview = if (useAllAccounts) {
+        accounts.orderedTags
+    } else {
+        accounts.orderedTags.filter { it in selectedTags }.ifEmpty { accounts.orderedTags }
+    }
+    val activePreviewTag = remember(accounts, storedConfig, tagsToPreview) {
+        storedConfig.activeAccountTag?.takeIf { it in tagsToPreview }
+            ?: accounts.current?.takeIf { it in tagsToPreview }
+            ?: tagsToPreview.firstOrNull()
+    }
+    val previewModel = remember(accounts, settings, activePreviewTag, names, strings) {
+        val targetState = activePreviewTag?.let(accounts.byTag::get) ?: accounts.unsynced
         val effSettings = settings.copy(
-            playerName = accounts.displayNameFor(targetTag, settings.displayName(strings)),
-            villageScope = selectedScope ?: settings.villageScope,
+            playerName = if (activePreviewTag != null) accounts.displayLabel(activePreviewTag, settings.displayName(strings))
+            else settings.displayName(strings),
+            villageScope = VillageScope.MIXED,
+            liveCountdown = true,
         )
         WidgetModelBuilder.build(targetState, effSettings, names, times, System.currentTimeMillis() / 1000, strings = strings)
     }
@@ -178,7 +197,7 @@ private fun WidgetConfigScreen(
     ) {
         ClashCard {
             SectionHeaderRow(
-                title = if (zh) "实时预览" else "Live Preview",
+                title = stringResource(R.string.config_live_preview),
                 accentColor = ClashGold,
             )
             VisualWidgetPreviewCard(
@@ -186,88 +205,82 @@ private fun WidgetConfigScreen(
                 themeStyle = selectedTheme,
                 countdownStyle = settings.countdownStyle,
                 zh = zh,
+                availableAccountsCount = tagsToPreview.size,
             )
         }
 
         ClashCard {
             SectionHeaderRow(
-                title = if (zh) "绑定村庄账号" else "Bound village account",
+                title = stringResource(R.string.config_accounts_title),
                 accentColor = ClashEmerald,
             )
             OptionCardRow(
-                label = if (zh) "跟随最近同步的账号（自动）" else "Follow latest synced account (Auto)",
-                selected = selectedAccount == null,
-                onClick = { selectedAccount = null },
+                label = stringResource(R.string.config_accounts_all),
+                selected = useAllAccounts,
+                onClick = { useAllAccounts = true },
             )
-            accounts.all.forEach { (tag, appState) ->
-                val th = appState.export?.townHallLevel?.let { if (zh) "${it}本 · " else "TH$it · " } ?: ""
-                val customName = accounts.displayNames[tag]?.let { "$it · " } ?: ""
-                OptionCardRow(
-                    label = "$customName$th$tag",
-                    selected = selectedAccount == tag,
-                    onClick = { selectedAccount = tag },
+            accounts.orderedTags.forEach { tag ->
+                val appState = accounts.byTag[tag] ?: return@forEach
+                val th = appState.export?.townHallLevel?.let { "${strings.thShort(it)} · " } ?: ""
+                val display = accounts.displayLabel(tag, settings.displayName(strings))
+                val updated = appState.export?.timestamp?.let { " · ${WidgetRenderer.formatUpdateClock(it)}" } ?: ""
+                val checked = !useAllAccounts && tag in selectedTags
+                CheckCardRow(
+                    label = if (display == tag) "$th$tag$updated" else "$display · $th$tag$updated",
+                    checked = checked,
+                    onToggle = {
+                        val next = if (useAllAccounts) {
+                            setOf(tag)
+                        } else if (tag in selectedTags) {
+                            selectedTags - tag
+                        } else {
+                            selectedTags + tag
+                        }
+                        if (next.isEmpty()) {
+                            useAllAccounts = true
+                            selectedTags = emptySet()
+                        } else {
+                            useAllAccounts = false
+                            selectedTags = next
+                        }
+                    },
                 )
             }
         }
 
         ClashCard {
             SectionHeaderRow(
-                title = if (zh) "显示村庄范围" else "Village scope",
-                accentColor = ClashBbTop,
-            )
-            for ((vs, label) in listOf(
-                null to (if (zh) "跟随全局设置（默认）" else "Follow global setting (Default)"),
-                VillageScope.HOME to (if (zh) "仅家乡" else "Home Village only"),
-                VillageScope.BUILDER_BASE to (if (zh) "仅夜世界" else "Builder Base only"),
-                VillageScope.MIXED to (if (zh) "双村合并显示" else "Both Villages"),
-            )) {
-                OptionCardRow(
-                    label = label,
-                    selected = selectedScope == vs,
-                    onClick = { selectedScope = vs },
-                )
-            }
-        }
-
-        ClashCard {
-            SectionHeaderRow(
-                title = if (zh) "视觉风格与列表模式" else "Theme & List Mode",
+                title = stringResource(R.string.config_theme_title),
                 accentColor = ClashGold,
             )
             SegmentedPillBar(
                 items = listOf(
-                    WidgetThemeStyle.CLASSIC_WOOD to (if (zh) "经典木纹" else "Classic Wood"),
-                    WidgetThemeStyle.DARK_SLATE to (if (zh) "深空玄石" else "Obsidian Slate"),
-                    WidgetThemeStyle.COMPACT_TOP3 to (if (zh) "紧凑 Top3" else "Top 3"),
+                    WidgetThemeStyle.CLASSIC_WOOD to stringResource(R.string.theme_classic_wood),
+                    WidgetThemeStyle.DARK_SLATE to stringResource(R.string.theme_dark_slate),
+                    WidgetThemeStyle.COMPACT_TOP3 to stringResource(R.string.theme_compact_top3),
                 ),
                 selected = selectedTheme,
                 onSelect = { selectedTheme = it },
             )
-            for ((mode, label) in listOf(
-                WidgetListMode.FIXED to (if (zh) "固定高度布局" else "Fixed layout (compact summary on small sizes)"),
-                WidgetListMode.SCROLLABLE to (if (zh) "可滚动列表（适合极小桌面格子）" else "Scrollable list (ideal for small launcher cells)"),
-            )) {
-                OptionCardRow(
-                    label = label,
-                    selected = selectedMode == mode,
-                    onClick = { selectedMode = mode },
-                )
-            }
         }
 
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                Text(if (zh) "取消" else "Cancel")
+                Text(stringResource(R.string.btn_cancel))
             }
             Button(
                 onClick = {
+                    val chosenTags = if (useAllAccounts) emptyList() else accounts.orderedTags.filter { it in selectedTags }
+                    val nextActive = storedConfig.activeAccountTag?.takeIf { chosenTags.isEmpty() || it in chosenTags }
                     val cfg = WidgetConfig(
                         widgetId = widgetId,
-                        accountTag = selectedAccount,
+                        accountTag = null,
+                        accountTags = chosenTags,
+                        activeAccountTag = nextActive,
                         themeStyle = selectedTheme,
-                        listMode = selectedMode,
-                        villageScope = selectedScope,
+                        listMode = WidgetListMode.SCROLLABLE,
+                        villageScope = VillageScope.MIXED,
                     )
                     scope.launch {
                         repo.updateWidgetConfigs { it.withConfig(cfg) }
@@ -277,7 +290,7 @@ private fun WidgetConfigScreen(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text(if (zh) "保存并刷新" else "Save")
+                Text(stringResource(R.string.btn_save_refresh))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -301,6 +314,27 @@ private fun OptionCardRow(label: String, selected: Boolean, onClick: () -> Unit)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         RadioButton(selected = selected, onClick = null)
-        Text(label, modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+@Composable
+private fun CheckCardRow(label: String, checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .border(
+                width = 1.dp,
+                color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                shape = RoundedCornerShape(12.dp),
+            )
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 6.dp))
     }
 }

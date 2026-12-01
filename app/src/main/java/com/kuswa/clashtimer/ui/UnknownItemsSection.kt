@@ -62,9 +62,18 @@ fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
     val icons = remember { WidgetIcons.get(context) }
     val strings = remember(context) { LocaleController.coreStrings(context) }
     val zh = strings.isChinese
-    val items = remember(exports, user, zh) {
-        UnknownItems.find(exports, Names.get(context, zh), { icons.hasBundled(it.toString()) }, user)
+    val items = remember(exports, user, context) {
+        UnknownItems.find(
+            exports,
+            Names.get(context, LocaleController.resolvedLanguage(context)),
+            { icons.hasBundled(it.toString()) },
+            user,
+        )
     }
+    if (exports.isEmpty() || items.isEmpty()) return
+
+    val badgeComplete = stringResource(R.string.done_short)
+
     var pickingFor by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -87,7 +96,7 @@ fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
         SectionHeaderRow(
             title = stringResource(R.string.unknown_items_title),
             accentColor = ClashAmberWarn,
-            badgeText = if (exports.isEmpty()) null else if (items.isEmpty()) (if (zh) "齐全" else "Complete") else "${items.size}",
+            badgeText = if (exports.isEmpty()) null else if (items.isEmpty()) badgeComplete else "${items.size}",
             badgeColor = if (items.isEmpty()) ClashEmerald else ClashAmberWarn,
         )
         if (exports.isEmpty()) {

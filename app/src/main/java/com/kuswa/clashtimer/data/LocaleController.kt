@@ -6,15 +6,20 @@ import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.ChineseCoreStrings
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.EnglishCoreStrings
+import com.kuswa.clashtimer.core.LocalizedCoreStrings
+import com.kuswa.clashtimer.core.OfficialGameTerms
 import java.util.Locale
 
 /**
  * Persists [AppLanguage] in synchronous SharedPreferences so [Activity.attachBaseContext],
- * [WidgetRenderer], and [Notifier] can apply the chosen locale without blocking on DataStore.
+ * [WidgetRenderer], and [Notifier] can apply any of the 22 official Clash of Clans locales
+ * without blocking on DataStore.
  */
 object LocaleController {
     private const val PREFS = "clash_locale"
     private const val KEY = "app_language"
+
+    @Volatile private var termsCache: Map<String, OfficialGameTerms>? = null
 
     fun getLanguage(context: Context): AppLanguage {
         val raw = context.applicationContext
@@ -31,27 +36,57 @@ object LocaleController {
             .apply()
     }
 
-    fun resolveLocale(context: Context): Locale = when (getLanguage(context)) {
-        AppLanguage.ZH_CN -> Locale.SIMPLIFIED_CHINESE
-        AppLanguage.EN -> Locale.ENGLISH
+    fun resolvedLanguage(context: Context): AppLanguage = when (val pref = getLanguage(context)) {
         AppLanguage.SYSTEM -> {
             val sys = context.applicationContext.resources.configuration.locales[0] ?: Locale.getDefault()
-            if (sys.language.equals("zh", ignoreCase = true)) Locale.SIMPLIFIED_CHINESE else sys
+            AppLanguage.fromLocale(sys)
+        }
+        else -> pref
+    }
+
+    fun resolveLocale(context: Context): Locale = when (val pref = getLanguage(context)) {
+        AppLanguage.SYSTEM -> {
+            val resolved = resolvedLanguage(context)
+            resolved.toLocale()
+        }
+        else -> pref.toLocale()
+    }
+
+    fun isChinese(context: Context): Boolean = when (resolvedLanguage(context)) {
+        AppLanguage.ZH_CN, AppLanguage.ZH_TW -> true
+        else -> false
+    }
+
+    private fun loadTerms(context: Context): Map<String, OfficialGameTerms> {
+        termsCache?.let { return it }
+        return synchronized(this) {
+            termsCache ?: runCatching {
+                context.applicationContext.assets.open("i18n/game_terms.json").bufferedReader().use {
+                    OfficialGameTerms.parseAll(it.readText())
+                }
+            }.getOrDefault(emptyMap()).also { termsCache = it }
         }
     }
 
-    fun isChinese(context: Context): Boolean = resolveLocale(context).language.equals("zh", ignoreCase = true)
-
-    fun coreStrings(context: Context): CoreStrings =
-        if (isChinese(context)) ChineseCoreStrings else EnglishCoreStrings
+    fun coreStrings(context: Context): CoreStrings {
+        return when (val lang = resolvedLanguage(context)) {
+            AppLanguage.EN -> EnglishCoreStrings
+            AppLanguage.ZH_CN -> ChineseCoreStrings
+            else -> {
+                val terms = loadTerms(context)[lang.cocCode] ?: OfficialGameTerms()
+                LocalizedCoreStrings(lang, lang.toLocale(), terms)
+            }
+        }
+    }
 
     fun wrap(base: Context): Context {
         val lang = getLanguage(base)
         if (lang == AppLanguage.SYSTEM) return base
-        val locale = resolveLocale(base)
+        val locale = lang.toLocale()
         Locale.setDefault(locale)
         val config = Configuration(base.resources.configuration)
         config.setLocale(locale)
+        config.setLayoutDirection(locale)
         return base.createConfigurationContext(config)
     }
 }

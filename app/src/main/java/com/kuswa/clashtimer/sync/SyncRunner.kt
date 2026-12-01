@@ -52,23 +52,33 @@ object SyncRunner {
                 val settings = repo.currentSettings()
                 val now = System.currentTimeMillis() / 1000
                 // The export's village tag picks the account; other accounts are left as they are.
-                val (outcome, accountCount) = repo.updateAccounts { accounts ->
+                val (outcome, nextAccounts, isNewAccount) = repo.updateAccounts { accounts ->
                     val (next, o) = AccountSync.apply(accounts, rawText, silent = silent)
-                    next to (o to next.byTag.size)
+                    val syncedTag = when (o) {
+                        is SyncLogic.Outcome.Synced -> o.export.tag
+                        is SyncLogic.Outcome.UpToDate -> o.export.tag
+                        is SyncLogic.Outcome.Failed -> null
+                    }
+                    val newlyAdded = syncedTag != null && syncedTag !in accounts.byTag && syncedTag in next.byTag
+                    next to Triple(o, next, newlyAdded)
                 }
                 val tag = when (outcome) {
                     is SyncLogic.Outcome.Synced -> outcome.export.tag
                     is SyncLogic.Outcome.UpToDate -> outcome.export.tag
                     is SyncLogic.Outcome.Failed -> null
                 }
+                val accountCount = nextAccounts.byTag.size
                 val skipped = outcome is SyncLogic.Outcome.UpToDate
                 if (outcome is SyncLogic.Outcome.Synced) shouldRefresh = true
                 val extra = if (outcome is SyncLogic.Outcome.Synced && accountCount > 1) {
                     if (strings.isChinese) " · 账号 ${outcome.export.tag}（已保存 $accountCount 个）"
                     else " · account ${outcome.export.tag} ($accountCount saved)"
                 } else ""
+                val accountLabel = if (tag != null && (accountCount > 1 || isNewAccount)) {
+                    nextAccounts.displayLabel(tag, settings.displayName(strings))
+                } else null
                 val detail = outcome.describe(names, strings) + extra
-                val toast = outcome.describeToast(settings, now, strings)
+                val toast = outcome.describeToast(settings, now, strings, accountLabel = accountLabel, isNewAccount = isNewAccount)
                 Result(
                     ok = outcome !is SyncLogic.Outcome.Failed,
                     message = plainText(detail),

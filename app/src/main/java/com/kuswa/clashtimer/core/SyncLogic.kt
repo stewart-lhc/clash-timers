@@ -109,11 +109,18 @@ fun SyncLogic.Outcome.describeToast(
     settings: AppSettings = AppSettings(),
     now: Long? = null,
     strings: CoreStrings = EnglishCoreStrings,
+    accountLabel: String? = null,
+    isNewAccount: Boolean = false,
 ): String = when (this) {
     is SyncLogic.Outcome.Failed -> strings.syncFailureSummary(reason)
-    is SyncLogic.Outcome.UpToDate ->
-        if (strings.isChinese) "数据已是最新，无需重复导入"
-        else "Already up to date, no need to re-import"
+    is SyncLogic.Outcome.UpToDate -> {
+        val label = accountLabel?.takeIf { it.isNotBlank() }
+        if (strings.isChinese) {
+            if (label != null) "$label 数据已是最新，无需重复导入" else "数据已是最新，无需重复导入"
+        } else {
+            if (label != null) "$label already up to date" else "Already up to date, no need to re-import"
+        }
+    }
     is SyncLogic.Outcome.Synced -> {
         val e = export
         val checkAt = maxOf(now ?: e.timestamp, e.timestamp)
@@ -125,8 +132,13 @@ fun SyncLogic.Outcome.describeToast(
         }
         val total = settings.totalBuilders(e)
         val nextLeft = finishes.filter { !Finish.isDone(it, checkAt) }.minOrNull()?.let { (it - checkAt).coerceAtLeast(1) }
+        val label = accountLabel?.takeIf { it.isNotBlank() }
         buildString {
-            append(if (strings.isChinese) "已同步" else "Synced")
+            when {
+                isNewAccount && label != null -> append(if (strings.isChinese) "已新增账号 $label" else "Added $label")
+                label != null -> append(if (strings.isChinese) "已同步 $label" else "Synced $label")
+                else -> append(if (strings.isChinese) "已同步" else "Synced")
+            }
             e.townHallLevel?.let { append(if (strings.isChinese) " ${it}本" else " TH$it") }
             append(if (strings.isChinese) " · $busy/${total}忙碌" else " · $busy/$total busy")
             nextLeft?.let {

@@ -112,7 +112,8 @@ class WidgetModelTest {
         val m = build(t0 + 30L * 86400)
         assertEquals("BUILDERS 0/6", m.buildersLabel)
         assertEquals(6, m.builderRows.size) // finished jobs stay until the next sync; free builders get no rows
-        assertTrue(m.allRows.all { it.kind == RowKind.COMPLETED })
+        assertTrue((m.builderRows + m.labRows + m.petRow).all { it.kind == RowKind.COMPLETED })
+        assertEquals(RowKind.IDLE, m.bbLabRow.kind)
         assertEquals(
             listOf(FooterPart("Apprentice ready", FooterTone.IDLE, check = true), FooterPart("Assistant ready", FooterTone.IDLE, check = true)),
             m.footerLeft,

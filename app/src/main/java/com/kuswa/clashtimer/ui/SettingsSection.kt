@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -87,14 +90,63 @@ fun SettingsSection(
     fun boosts(f: (BoostSettings) -> BoostSettings) = onChange { it.copy(boosts = f(it.boosts)) }
 
     var permissionTick by remember { mutableIntStateOf(0) }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
     val notificationsAllowed = remember(now, permissionTick) { Notifier.allowed(context) }
+
+    if (showLanguagePicker) {
+        val options = remember { listOf(AppLanguage.SYSTEM) + AppLanguage.supported }
+        AlertDialog(
+            onDismissRequest = { showLanguagePicker = false },
+            title = { Text(stringResource(R.string.setting_language)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    options.forEach { lang ->
+                        val selected = settings.language == lang
+                        val label = if (lang == AppLanguage.SYSTEM) stringResource(R.string.lang_system) else lang.nativeName
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                )
+                                .clickable {
+                                    showLanguagePicker = false
+                                    if (!selected) onChange { it.copy(language = lang) }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguagePicker = false }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            },
+        )
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Card 1: Profile, Language & Time format
         ClashCard {
             SectionHeaderRow(
-                title = if (zh) "外观与偏好" else "Profile & Display",
+                title = stringResource(R.string.setting_profile_title),
                 accentColor = ClashGold,
             )
 
@@ -126,16 +178,32 @@ fun SettingsSection(
                 )
             }
 
-            Text(stringResource(R.string.setting_language), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            SegmentedPillBar(
-                items = listOf(
-                    AppLanguage.SYSTEM to stringResource(R.string.lang_system),
-                    AppLanguage.ZH_CN to stringResource(R.string.lang_zh_cn),
-                    AppLanguage.EN to stringResource(R.string.lang_en),
-                ),
-                selected = settings.language,
-                onSelect = { lang -> onChange { it.copy(language = lang) } },
-            )
+            // 22 Official Clash of Clans Languages selector
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    .clickable { showLanguagePicker = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.setting_language), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = if (settings.language == AppLanguage.SYSTEM) {
+                            "${stringResource(R.string.lang_system)} (${LocaleController.resolvedLanguage(context).nativeName})"
+                        } else {
+                            settings.language.nativeName
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                OutlinedButton(onClick = { showLanguagePicker = true }) {
+                    Text(stringResource(R.string.btn_change))
+                }
+            }
 
             Text(stringResource(R.string.setting_widget_times), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -166,80 +234,12 @@ fun SettingsSection(
             }
         }
 
-        // Card 2: Potions & Snacks Speedups
-        ClashCard {
-            SectionHeaderRow(
-                title = stringResource(R.string.setting_potions_title),
-                accentColor = ClashElixir,
-            )
-            HoursStepper(stringResource(R.string.setting_builder_potion), "builder_potion", R.drawable.ic_builder_potion, b.builderPotionSavingSec, 1..47) { v -> boosts { it.copy(builderPotionSavingSec = v) } }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            HoursStepper(stringResource(R.string.setting_builder_bite), "builder_bite", R.drawable.ic_builder_bite, b.builderBiteSavingSec, 1..23) { v -> boosts { it.copy(builderBiteSavingSec = v) } }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            HoursStepper(stringResource(R.string.setting_research_potion), "research_potion", R.drawable.ic_research_potion, b.researchPotionSavingSec, 1..47) { v -> boosts { it.copy(researchPotionSavingSec = v) } }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            HoursStepper(stringResource(R.string.setting_pet_potion), "pet_potion", R.drawable.ic_pet_potion, b.petPotionSavingSec, 1..47) { v -> boosts { it.copy(petPotionSavingSec = v) } }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            HoursStepper(stringResource(R.string.setting_study_soup), "study_soup", R.drawable.ic_study_soup, b.studySoupSavingSec, 1..23) { v -> boosts { it.copy(studySoupSavingSec = v) } }
-            Text(stringResource(R.string.setting_potions_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        // Card 3: Helpers & Builders
-        ClashCard {
-            SectionHeaderRow(
-                title = stringResource(R.string.setting_helpers_title),
-                accentColor = ClashEmerald,
-            )
-            AutoHoursStepper(
-                label = stringResource(R.string.setting_apprentice_saving),
-                assetName = "apprentice",
-                fallbackRes = R.drawable.ic_cat_troop,
-                override = b.apprenticeSavingSecOverride,
-                auto = export?.helper(GameIds.HELPER_BUILDERS_APPRENTICE)?.level?.times(H),
-                range = 1..24,
-            ) { v -> boosts { it.copy(apprenticeSavingSecOverride = v) } }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            AutoHoursStepper(
-                label = stringResource(R.string.setting_lab_assistant_saving),
-                assetName = "lab_assistant",
-                fallbackRes = R.drawable.ic_cat_troop,
-                override = b.labAssistantSavingSecOverride,
-                auto = export?.helper(GameIds.HELPER_LAB_ASSISTANT)?.level?.times(H),
-                range = 1..24,
-            ) { v -> boosts { it.copy(labAssistantSavingSecOverride = v) } }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            Stepper(
-                label = stringResource(R.string.setting_helper_period),
-                assetName = "clock",
-                fallbackRes = R.drawable.ic_clock,
-                value = stringResource(R.string.value_hours_short, (b.helperPeriodSec / H).toInt()),
-                hint = stringResource(R.string.setting_helper_period_hint),
-                onMinus = (b.helperPeriodSec - H).takeIf { it >= 2 * H }?.let { v -> { boosts { it.copy(helperPeriodSec = v) } } },
-                onPlus = (b.helperPeriodSec + H).takeIf { it <= 48 * H }?.let { v -> { boosts { it.copy(helperPeriodSec = v) } } },
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            val derived = export?.derivedTotalBuilders
-            val total = settings.totalBuildersOverride
-            Stepper(
-                label = stringResource(R.string.setting_total_builders),
-                assetName = GameIds.BUILDERS_HUT.toString(),
-                fallbackRes = R.drawable.ic_cat_building,
-                value = total?.toString() ?: stringResource(R.string.value_auto_builders, derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS),
-                hint = if (total == null) stringResource(R.string.setting_total_builders_hint) else null,
-                onMinus = ((total ?: derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS) - 1).takeIf { it >= 1 }
-                    ?.let { v -> { onChange { it.copy(totalBuildersOverride = v) } } },
-                onPlus = ((total ?: derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS) + 1).takeIf { it <= 10 }
-                    ?.let { v -> { onChange { it.copy(totalBuildersOverride = v) } } },
-                onAuto = if (total != null) ({ onChange { it.copy(totalBuildersOverride = null) } }) else null,
-            )
-        }
-
-        // Card 4: Notifications & Boost Waste Alerts
+        // Card 2: Notifications & Boost Waste Alerts
         ClashCard {
             SectionHeaderRow(
                 title = stringResource(R.string.setting_notifications_title),
                 accentColor = ClashAmberWarn,
-                badgeText = if (notificationsAllowed) (if (zh) "已授权" else "Enabled") else (if (zh) "未授权" else "Blocked"),
+                badgeText = if (notificationsAllowed) stringResource(R.string.notif_status_enabled) else stringResource(R.string.notif_status_blocked),
                 badgeColor = if (notificationsAllowed) ClashEmerald else ClashCrimson,
             )
             SwitchRow(stringResource(R.string.setting_notifications_switch), settings.notificationsEnabled) { on ->
@@ -253,7 +253,7 @@ fun SettingsSection(
             fun notifPrefs(f: (NotificationPrefs) -> NotificationPrefs) = onChange { it.copy(notifications = f(it.notifications)) }
             val leadOptions = listOf(0, 5, 15, 30, 60)
 
-            Text(if (zh) "提前预警时间（全局默认）" else "Advance reminder (default)", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.setting_adv_lead_default), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 leadOptions.forEach { mins ->
                     FilterChip(
@@ -261,11 +261,7 @@ fun SettingsSection(
                         onClick = { notifPrefs { it.copy(advanceReminderMin = mins) } },
                         label = {
                             Text(
-                                when {
-                                    mins == 0 -> if (zh) "关闭" else "Off"
-                                    zh -> "提前 ${mins}m"
-                                    else -> "${mins}m"
-                                },
+                                if (mins == 0) stringResource(R.string.setting_off) else stringResource(R.string.setting_lead_min, mins),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         },
@@ -273,14 +269,15 @@ fun SettingsSection(
                 }
             }
 
-            Text(if (zh) "分项提前提醒" else "Per-category reminder", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.setting_adv_lead_cat), style = MaterialTheme.typography.labelLarge)
             fun nextLead(cur: Int) = leadOptions[(leadOptions.indexOf(cur).let { if (it < 0) 0 else (it + 1) % leadOptions.size })]
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                for ((cat, label) in listOf(
-                    JobCategory.BUILDER to (if (zh) "工人" else "Builders"),
-                    JobCategory.LAB to (if (zh) "研究" else "Lab"),
-                    JobCategory.PET to (if (zh) "战宠" else "Pets"),
+                for ((cat, labelRes) in listOf(
+                    JobCategory.BUILDER to R.string.setting_cat_builders,
+                    JobCategory.LAB to R.string.setting_cat_lab,
+                    JobCategory.PET to R.string.setting_cat_pets,
                 )) {
+                    val label = stringResource(labelRes)
                     val cur = np.advanceReminderByCategory[cat]
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
@@ -296,20 +293,20 @@ fun SettingsSection(
                             }
                         },
                     ) {
-                        val v = cur?.let { "${it}m" } ?: (if (zh) "默认" else "Auto")
+                        val v = cur?.let { "${it}m" } ?: stringResource(R.string.setting_auto_default)
                         Text("$label: $v", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            SwitchRow(if (zh) "防药水浪费提醒（药水即将空转预警）" else "Boost waste alerts (potions & snacks)", np.boostWasteWarningEnabled) { on ->
+            SwitchRow(stringResource(R.string.setting_waste_switch), np.boostWasteWarningEnabled) { on ->
                 notifPrefs { it.copy(boostWasteWarningEnabled = on) }
             }
             if (np.boostWasteWarningEnabled) {
                 val wasteLeads = listOf(5, 15, 30)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (zh) "浪费预警提前量" else "Waste alert lead", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.setting_waste_lead), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         wasteLeads.forEach { m ->
                             FilterChip(
@@ -350,55 +347,20 @@ fun SettingsSection(
             }
         }
 
-        // Card 5: Time Calibration & Auto-Sync
+        // Card 3: Accessibility Auto-Sync
         ClashCard {
             SectionHeaderRow(
-                title = if (zh) "校准与高级同步" else "Calibration & Auto-Sync",
-                accentColor = MaterialTheme.colorScheme.primary,
+                title = stringResource(R.string.setting_autosync_title),
+                accentColor = ClashEmerald,
             )
-
-            if (onSetTimeOffset != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (zh) "倒计时时间校准" else "Clock calibration", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                    MicroPill(
-                        text = TimeCalibration.formatOffset(timeOffsetSec, zh),
-                        bgColor = MaterialTheme.colorScheme.primaryContainer,
-                        textColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                    for ((delta, lbl) in listOf(
-                        -300L to "-5m",
-                        -60L to "-1m",
-                        0L to (if (zh) "归零" else "Reset"),
-                        60L to "+1m",
-                        300L to "+5m",
-                    )) {
-                        OutlinedButton(
-                            onClick = {
-                                val next = if (delta == 0L) 0L else TimeCalibration.adjust(timeOffsetSec, delta)
-                                onSetTimeOffset(next)
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) { Text(lbl, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(painterResource(R.drawable.ic_shield), contentDescription = null, tint = ClashEmerald, modifier = Modifier.size(16.dp))
-                Text(if (zh) "无障碍切出游戏自动同步（默认关闭）" else "Accessibility Auto-Sync (default OFF)", style = MaterialTheme.typography.labelLarge)
-            }
             SwitchRow(
-                if (zh) "切出国际服/国服部落冲突时自动静默同步" else "Auto-sync when leaving Clash of Clans (Global/CN)",
+                stringResource(R.string.setting_autosync_switch),
                 settings.autoSyncEnabled,
             ) { on ->
                 onChange { it.copy(autoSyncEnabled = on) }
             }
             Text(
-                if (zh) "仅监听窗口包名切换（绝不读取屏幕内容）。Android 13+ 如遇开关受限：先点击“允许受限设置 -> 右上角三点 -> 允许受限设置”，再到系统无障碍开启本服务。"
-                else "Only observes window switches (never reads screen content). On Android 13+, open App Info -> 3-dot menu -> Allow restricted settings before enabling Accessibility.",
+                stringResource(R.string.setting_autosync_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -412,21 +374,120 @@ fun SettingsSection(
                         }.onFailure { openAppSettings(context) }
                     },
                     modifier = Modifier.weight(1f),
-                ) { Text(if (zh) "无障碍设置" else "Accessibility") }
+                ) { Text(stringResource(R.string.btn_accessibility)) }
                 OutlinedButton(
                     onClick = { openAppSettings(context) },
                     modifier = Modifier.weight(1f),
-                ) { Text(if (zh) "允许受限设置" else "App Info") }
+                ) { Text(stringResource(R.string.btn_app_info)) }
             }
         }
 
-        // Reset defaults button
-        OutlinedButton(
-            onClick = {
-                onChange { AppSettings(liveCountdown = it.liveCountdown, playerName = it.playerName, language = it.language) }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.btn_reset_settings), color = ClashCrimson) }
+        // Card 4: Collapsible Advanced Numeric Tuning
+        ClashCard {
+            SectionHeaderRow(
+                title = stringResource(R.string.setting_advanced_title),
+                accentColor = MaterialTheme.colorScheme.primary,
+                trailing = {
+                    TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                        Text(stringResource(if (showAdvanced) R.string.btn_hide else R.string.btn_show))
+                    }
+                },
+            )
+            if (!showAdvanced) {
+                Text(
+                    stringResource(R.string.setting_advanced_collapsed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(stringResource(R.string.setting_potions_title), style = MaterialTheme.typography.labelLarge, color = ClashElixir)
+                HoursStepper(stringResource(R.string.setting_builder_potion), "builder_potion", R.drawable.ic_builder_potion, b.builderPotionSavingSec, 1..47) { v -> boosts { it.copy(builderPotionSavingSec = v) } }
+                HoursStepper(stringResource(R.string.setting_builder_bite), "builder_bite", R.drawable.ic_builder_bite, b.builderBiteSavingSec, 1..23) { v -> boosts { it.copy(builderBiteSavingSec = v) } }
+                HoursStepper(stringResource(R.string.setting_research_potion), "research_potion", R.drawable.ic_research_potion, b.researchPotionSavingSec, 1..47) { v -> boosts { it.copy(researchPotionSavingSec = v) } }
+                HoursStepper(stringResource(R.string.setting_pet_potion), "pet_potion", R.drawable.ic_pet_potion, b.petPotionSavingSec, 1..47) { v -> boosts { it.copy(petPotionSavingSec = v) } }
+                HoursStepper(stringResource(R.string.setting_study_soup), "study_soup", R.drawable.ic_study_soup, b.studySoupSavingSec, 1..23) { v -> boosts { it.copy(studySoupSavingSec = v) } }
+                Text(stringResource(R.string.setting_potions_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Text(stringResource(R.string.setting_helpers_title), style = MaterialTheme.typography.labelLarge, color = ClashEmerald)
+                AutoHoursStepper(
+                    label = stringResource(R.string.setting_apprentice_saving),
+                    assetName = "apprentice",
+                    fallbackRes = R.drawable.ic_cat_troop,
+                    override = b.apprenticeSavingSecOverride,
+                    auto = export?.helper(GameIds.HELPER_BUILDERS_APPRENTICE)?.level?.times(H),
+                    range = 1..24,
+                ) { v -> boosts { it.copy(apprenticeSavingSecOverride = v) } }
+                AutoHoursStepper(
+                    label = stringResource(R.string.setting_lab_assistant_saving),
+                    assetName = "lab_assistant",
+                    fallbackRes = R.drawable.ic_cat_troop,
+                    override = b.labAssistantSavingSecOverride,
+                    auto = export?.helper(GameIds.HELPER_LAB_ASSISTANT)?.level?.times(H),
+                    range = 1..24,
+                ) { v -> boosts { it.copy(labAssistantSavingSecOverride = v) } }
+                Stepper(
+                    label = stringResource(R.string.setting_helper_period),
+                    assetName = "clock",
+                    fallbackRes = R.drawable.ic_clock,
+                    value = stringResource(R.string.value_hours_short, (b.helperPeriodSec / H).toInt()),
+                    hint = stringResource(R.string.setting_helper_period_hint),
+                    onMinus = (b.helperPeriodSec - H).takeIf { it >= 2 * H }?.let { v -> { boosts { it.copy(helperPeriodSec = v) } } },
+                    onPlus = (b.helperPeriodSec + H).takeIf { it <= 48 * H }?.let { v -> { boosts { it.copy(helperPeriodSec = v) } } },
+                )
+                val derived = export?.derivedTotalBuilders
+                val total = settings.totalBuildersOverride
+                Stepper(
+                    label = stringResource(R.string.setting_total_builders),
+                    assetName = GameIds.BUILDERS_HUT.toString(),
+                    fallbackRes = R.drawable.ic_cat_building,
+                    value = total?.toString() ?: stringResource(R.string.value_auto_builders, derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS),
+                    hint = if (total == null) stringResource(R.string.setting_total_builders_hint) else null,
+                    onMinus = ((total ?: derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS) - 1).takeIf { it >= 1 }
+                        ?.let { v -> { onChange { it.copy(totalBuildersOverride = v) } } },
+                    onPlus = ((total ?: derived ?: AppSettings.DEFAULT_TOTAL_BUILDERS) + 1).takeIf { it <= 10 }
+                        ?.let { v -> { onChange { it.copy(totalBuildersOverride = v) } } },
+                    onAuto = if (total != null) ({ onChange { it.copy(totalBuildersOverride = null) } }) else null,
+                )
+
+                if (onSetTimeOffset != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.setting_clock_calibration), modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                        MicroPill(
+                            text = TimeCalibration.formatOffset(timeOffsetSec, zh),
+                            bgColor = MaterialTheme.colorScheme.primaryContainer,
+                            textColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        for ((delta, lbl) in listOf(
+                            -300L to "-5m",
+                            -60L to "-1m",
+                            0L to stringResource(R.string.setting_reset_offset),
+                            60L to "+1m",
+                            300L to "+5m",
+                        )) {
+                            OutlinedButton(
+                                onClick = {
+                                    val next = if (delta == 0L) 0L else TimeCalibration.adjust(timeOffsetSec, delta)
+                                    onSetTimeOffset(next)
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(lbl, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                OutlinedButton(
+                    onClick = {
+                        onChange { AppSettings(liveCountdown = true, playerName = it.playerName, language = it.language, autoSyncEnabled = it.autoSyncEnabled) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.btn_reset_settings), color = ClashCrimson) }
+            }
+        }
     }
 }
 
