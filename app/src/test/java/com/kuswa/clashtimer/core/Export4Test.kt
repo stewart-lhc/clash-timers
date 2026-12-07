@@ -62,9 +62,11 @@ class Export4Test {
         assertEquals(3348L, withoutCurrent - withCurrent)
     }
 
-    @Test fun currentSessionOnlyCountsWhileLinked() {
+    @Test fun currentSessionStillCountsWhenNotRecurrentlyLinked() {
         val unlinked = synced.copy(links = HelperLinks())
-        assertEquals(t0 + 518637, engine.finishTime(lab, export4, unlinked.links, unlinked.boosts))
+        // Even without helper_recurrent link, the active 279 s session (279 × 12 = 3348 s saved) still counts,
+        // while future 23 h sessions are not predicted.
+        assertEquals(t0 + 518637 - 3348, engine.finishTime(lab, export4, unlinked.links, unlinked.boosts))
     }
 
     @Test fun builderBoostFromExport() {

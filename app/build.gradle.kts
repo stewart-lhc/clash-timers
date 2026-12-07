@@ -30,8 +30,8 @@ android {
         minSdk = 26
         targetSdk = 37
         // Bump both for every release; a lower versionCode can't install over a higher one.
-        versionCode = 7
-        versionName = "1.2.2-custom"
+        versionCode = 11
+        versionName = "1.4.2-custom"
         // Shown in crash reports (crash/CrashReporter.kt). R8 is off in every build (see release below).
         manifestPlaceholders["r8"] = "off"
 
@@ -89,6 +89,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.okhttp)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

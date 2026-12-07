@@ -5,32 +5,28 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,12 +37,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AppSettings
+import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.UserItems
 import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.WidgetConfig
@@ -58,12 +58,20 @@ import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.data.Times
+import com.kuswa.clashtimer.ui.ClashButton
+import com.kuswa.clashtimer.ui.ClashButtonTone
 import com.kuswa.clashtimer.ui.ClashCard
+import com.kuswa.clashtimer.ui.ClashCheckboxTile
+import com.kuswa.clashtimer.ui.ClashOutlinedText
+import com.kuswa.clashtimer.ui.ClashRadioTile
 import com.kuswa.clashtimer.ui.SectionHeaderRow
 import com.kuswa.clashtimer.ui.SegmentedPillBar
 import com.kuswa.clashtimer.ui.VisualWidgetPreviewCard
+import com.kuswa.clashtimer.ui.theme.ClashDisplayFont
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
 import com.kuswa.clashtimer.ui.theme.ClashGold
+import com.kuswa.clashtimer.ui.theme.ClashGoldBright
+import com.kuswa.clashtimer.ui.theme.ClashTheme
 import com.kuswa.clashtimer.ui.theme.ClashTimerTheme
 import kotlinx.coroutines.launch
 
@@ -77,7 +85,6 @@ class WidgetConfigActivity : ComponentActivity() {
         super.attachBaseContext(LocaleController.wrap(newBase))
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val appWidgetId = intent?.extras?.getInt(
@@ -91,38 +98,65 @@ class WidgetConfigActivity : ComponentActivity() {
             return
         }
 
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
         setContent {
             ClashTimerTheme {
+                val palette = ClashTheme.colors
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    containerColor = palette.canvasTop,
                     topBar = {
-                        CenterAlignedTopAppBar(
-                            title = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(palette.canvasTop)
+                                .statusBarsPadding(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text(
-                                    stringResource(R.string.config_title),
+                                    text = stringResource(R.string.config_title),
+                                    color = palette.textPrimary,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                            ),
-                        )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.75.dp)
+                                    .background(palette.dockRail),
+                            )
+                        }
                     },
                 ) { padding ->
-                    WidgetConfigScreen(
-                        widgetId = appWidgetId,
-                        modifier = Modifier.padding(padding),
-                        onSaved = {
-                            setResult(
-                                RESULT_OK,
-                                Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
-                            )
-                            finish()
-                        },
-                        onCancel = { finish() },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(palette.canvasTop)
+                            .padding(padding)
+                            .navigationBarsPadding(),
+                    ) {
+                        WidgetConfigScreen(
+                            widgetId = appWidgetId,
+                            onSaved = {
+                                setResult(
+                                    RESULT_OK,
+                                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
+                                )
+                                finish()
+                            },
+                            onCancel = { finish() },
+                        )
+                    }
                 }
             }
         }
@@ -172,20 +206,36 @@ private fun WidgetConfigScreen(
     } else {
         accounts.orderedTags.filter { it in selectedTags }.ifEmpty { accounts.orderedTags }
     }
-    val activePreviewTag = remember(accounts, storedConfig, tagsToPreview) {
-        storedConfig.activeAccountTag?.takeIf { it in tagsToPreview }
+    var manualPreviewTag by remember { mutableStateOf<String?>(null) }
+    val activePreviewTag = remember(accounts, storedConfig, tagsToPreview, manualPreviewTag) {
+        manualPreviewTag?.takeIf { it in tagsToPreview }
+            ?: storedConfig.activeAccountTag?.takeIf { it in tagsToPreview }
             ?: accounts.current?.takeIf { it in tagsToPreview }
             ?: tagsToPreview.firstOrNull()
     }
-    val previewModel = remember(accounts, settings, activePreviewTag, names, strings) {
-        val targetState = activePreviewTag?.let(accounts.byTag::get) ?: accounts.unsynced
-        val effSettings = settings.copy(
-            playerName = if (activePreviewTag != null) accounts.displayLabel(activePreviewTag, settings.displayName(strings))
-            else settings.displayName(strings),
-            villageScope = VillageScope.MIXED,
-            liveCountdown = true,
-        )
-        WidgetModelBuilder.build(targetState, effSettings, names, times, System.currentTimeMillis() / 1000, strings = strings)
+    val now = remember { System.currentTimeMillis() / 1000 }
+    val previewModels = remember(accounts, settings, tagsToPreview, names, strings, now) {
+        tagsToPreview.mapNotNull { tag ->
+            val targetState = accounts.byTag[tag] ?: return@mapNotNull null
+            val effSettings = settings.copy(
+                playerName = accounts.displayLabel(tag, settings.displayName(strings), strings),
+                villageScope = VillageScope.MIXED,
+                liveCountdown = true,
+            )
+            WidgetModelBuilder.build(targetState, effSettings, names, times, now, strings = strings)
+        }
+    }
+    val previewModel = remember(previewModels, activePreviewTag, accounts, settings, names, strings, now) {
+        previewModels.firstOrNull { it.accountTag == activePreviewTag }
+            ?: previewModels.firstOrNull()
+            ?: WidgetModelBuilder.build(
+                accounts.unsynced,
+                settings.copy(playerName = settings.displayName(strings), villageScope = VillageScope.MIXED, liveCountdown = true),
+                names,
+                times,
+                now,
+                strings = strings,
+            )
     }
 
     Column(
@@ -199,6 +249,8 @@ private fun WidgetConfigScreen(
             SectionHeaderRow(
                 title = stringResource(R.string.config_live_preview),
                 accentColor = ClashGold,
+                assetName = GameIds.TOWN_HALL.toString(),
+                fallbackIconRes = R.drawable.ic_cat_building,
             )
             VisualWidgetPreviewCard(
                 model = previewModel,
@@ -206,6 +258,8 @@ private fun WidgetConfigScreen(
                 countdownStyle = settings.countdownStyle,
                 zh = zh,
                 availableAccountsCount = tagsToPreview.size,
+                previewModels = previewModels,
+                onSelectPreviewAccount = { manualPreviewTag = it },
             )
         }
 
@@ -213,8 +267,10 @@ private fun WidgetConfigScreen(
             SectionHeaderRow(
                 title = stringResource(R.string.config_accounts_title),
                 accentColor = ClashEmerald,
+                assetName = "apprentice",
+                fallbackIconRes = R.drawable.ic_cat_troop,
             )
-            OptionCardRow(
+            ClashRadioTile(
                 label = stringResource(R.string.config_accounts_all),
                 selected = useAllAccounts,
                 onClick = { useAllAccounts = true },
@@ -222,11 +278,12 @@ private fun WidgetConfigScreen(
             accounts.orderedTags.forEach { tag ->
                 val appState = accounts.byTag[tag] ?: return@forEach
                 val th = appState.export?.townHallLevel?.let { "${strings.thShort(it)} · " } ?: ""
-                val display = accounts.displayLabel(tag, settings.displayName(strings))
+                val display = accounts.displayLabel(tag, settings.displayName(strings), strings)
                 val updated = appState.export?.timestamp?.let { " · ${WidgetRenderer.formatUpdateClock(it)}" } ?: ""
                 val checked = !useAllAccounts && tag in selectedTags
-                CheckCardRow(
-                    label = if (display == tag) "$th$tag$updated" else "$display · $th$tag$updated",
+                ClashCheckboxTile(
+                    label = display,
+                    subtitle = "$th$tag$updated",
                     checked = checked,
                     onToggle = {
                         val next = if (useAllAccounts) {
@@ -266,10 +323,10 @@ private fun WidgetConfigScreen(
 
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
+            ClashButton(onClick = onCancel, tone = ClashButtonTone.OAK, modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.btn_cancel))
             }
-            Button(
+            ClashButton(
                 onClick = {
                     val chosenTags = if (useAllAccounts) emptyList() else accounts.orderedTags.filter { it in selectedTags }
                     val nextActive = storedConfig.activeAccountTag?.takeIf { chosenTags.isEmpty() || it in chosenTags }
@@ -288,53 +345,12 @@ private fun WidgetConfigScreen(
                         onSaved()
                     }
                 },
+                tone = ClashButtonTone.GOLD,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(stringResource(R.string.btn_save_refresh))
             }
         }
         Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun OptionCardRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .border(
-                width = 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(12.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 6.dp))
-    }
-}
-
-@Composable
-private fun CheckCardRow(label: String, checked: Boolean, onToggle: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .border(
-                width = 1.dp,
-                color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(12.dp),
-            )
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Checkbox(checked = checked, onCheckedChange = null)
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 6.dp))
     }
 }

@@ -95,6 +95,17 @@ class StateRepository(context: Context) {
     }
 
     val widgetConfigs: Flow<WidgetConfigs> = store.data.map { WidgetConfigs.decode(it[WIDGET_CONFIGS]) }.distinctUntilChanged()
+    val libraryFavorites: Flow<com.kuswa.clashtimer.core.LibraryFavorites> =
+        store.data.map { com.kuswa.clashtimer.core.LibraryFavorites.decode(it[LIBRARY_FAVORITES]) }.distinctUntilChanged()
+
+    suspend fun updateLibraryFavorites(
+        transform: (com.kuswa.clashtimer.core.LibraryFavorites) -> com.kuswa.clashtimer.core.LibraryFavorites,
+    ) {
+        store.edit { prefs ->
+            val current = com.kuswa.clashtimer.core.LibraryFavorites.decode(prefs[LIBRARY_FAVORITES])
+            prefs[LIBRARY_FAVORITES] = transform(current).encode()
+        }
+    }
 
     suspend fun currentWidgetConfigs(): WidgetConfigs = widgetConfigs.first()
 
@@ -110,6 +121,7 @@ class StateRepository(context: Context) {
         val SYNC_LOG = stringPreferencesKey("sync_log_json")
         val USER_ITEMS = stringPreferencesKey("user_items_json")
         val WIDGET_CONFIGS = stringPreferencesKey("widget_configs_json")
+        val LIBRARY_FAVORITES = stringPreferencesKey("library_favorites_json")
     }
 }
 

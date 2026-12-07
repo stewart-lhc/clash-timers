@@ -90,7 +90,7 @@
                     android:layout_width="13dp"
                     android:layout_height="13dp"
                     android:layout_marginEnd="4dp"
-                    android:src="@drawable/ic_open_app" />
+                    android:src="@drawable/ic_widget_settings" />
 
                 <TextView
                     android:id="@+id/open_app_text"
@@ -133,6 +133,70 @@
                     android:textColor="@color/w_sync_text"
                     android:textSize="13dp" />
             </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/priority_strip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/alert_chip_0"
+                style="@style/WidgetSmallSans"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:paddingStart="6dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="3dp"
+                android:singleLine="true"
+                android:textSize="9.5dp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/alert_chip_1"
+                style="@style/WidgetSmallSans"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:paddingStart="6dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="3dp"
+                android:singleLine="true"
+                android:textSize="9.5dp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/alert_chip_2"
+                style="@style/WidgetSmallSans"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:paddingStart="6dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="3dp"
+                android:singleLine="true"
+                android:textSize="9.5dp"
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
 
         <ListView
@@ -196,6 +260,187 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/account_tabs_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:background="@drawable/widget_tab_trough"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="3dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/account_tab_prev"
+                style="@style/WidgetSmallSans"
+                android:layout_width="22dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="3dp"
+                android:background="@drawable/widget_tab_arrow"
+                android:text="‹"
+                android:textColor="#FFD24A"
+                android:textSize="14dp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/account_tab_0"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/widget_tab_inactive"
+                android:gravity="center"
+                android:minHeight="28dp"
+                android:orientation="vertical"
+                android:paddingStart="4dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="2dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/account_tab_name_0"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:textColor="#FFF7E6"
+                    android:textSize="10.5dp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/account_tab_sub_0"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:textColor="#C4AF92"
+                    android:textSize="8dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/account_tab_1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/widget_tab_inactive"
+                android:gravity="center"
+                android:minHeight="28dp"
+                android:orientation="vertical"
+                android:paddingStart="4dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="2dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/account_tab_name_1"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:textColor="#FFF7E6"
+                    android:textSize="10.5dp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/account_tab_sub_1"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:textColor="#C4AF92"
+                    android:textSize="8dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/account_tab_2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:background="@drawable/widget_tab_inactive"
+                android:gravity="center"
+                android:minHeight="28dp"
+                android:orientation="vertical"
+                android:paddingStart="4dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="2dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/account_tab_name_2"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:textColor="#FFF7E6"
+                    android:textSize="10.5dp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/account_tab_sub_2"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:textColor="#C4AF92"
+                    android:textSize="8dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/account_tab_3"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/widget_tab_inactive"
+                android:gravity="center"
+                android:minHeight="28dp"
+                android:orientation="vertical"
+                android:paddingStart="4dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="2dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/account_tab_name_3"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:textColor="#FFF7E6"
+                    android:textSize="10.5dp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/account_tab_sub_3"
+                    style="@style/WidgetSmallSans"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:textColor="#C4AF92"
+                    android:textSize="8dp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/account_tab_next"
+                style="@style/WidgetSmallSans"
+                android:layout_width="22dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="3dp"
+                android:background="@drawable/widget_tab_arrow"
+                android:text="›"
+                android:textColor="#FFD24A"
+                android:textSize="14dp"
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

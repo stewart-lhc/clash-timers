@@ -64,6 +64,8 @@ object SyncLogic {
                     job.key to maxOf(old.firstRemaining[job.key] ?: 0L, job.remainingAtT0)
                 },
                 timeOffsetSec = old.timeOffsetSec,
+                online = old.online,
+                onlineSyncError = old.onlineSyncError,
             ),
             export,
         )
@@ -78,6 +80,9 @@ object SyncLogic {
         val candidates = export.jobs.filter { it.category == category && !(category == JobCategory.LAB && it.isGoblin) }
         candidates.firstOrNull { it.helperLinked }?.let { return it.key }
         if (category in export.helperOnFinishedItem) return null
+        // An active one-time session (`helper_timer > 0` without `helper_recurrent: true`) is tracked
+        // by TimerEngine for its active window only; do not keep a stale manual link elsewhere.
+        if (candidates.any { it.helperTimer > 0L }) return null
         return carryOver(oldKey, previous, candidates)
     }
 

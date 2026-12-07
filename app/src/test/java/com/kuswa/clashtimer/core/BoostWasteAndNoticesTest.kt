@@ -95,4 +95,31 @@ class BoostWasteAndNoticesTest {
         val second = FinishNotices.check(sNotified, settings, NameMap(emptyMap()), checkAt + 60L)
         assertTrue(second.notices.isEmpty())
     }
+
+    @Test
+    fun supportsOneMinuteAdvanceReminderAndOneMinuteWasteLead() {
+        assertTrue(1 in NotificationPrefs.ADVANCE_LEAD_OPTIONS)
+        assertTrue(1 in NotificationPrefs.BOOST_WASTE_LEAD_OPTIONS)
+
+        val t0 = 1_700_000_000L
+        // Pet finishes at t0 + 2580s under 24x Pet Potion (3600s).
+        val s0 = sampleState(petRemainingSec = 2580L * 24L, labRemainingSec = 100_000L)
+        val s1 = WidgetActions.addBoost(s0, BoostType.PET_POTION, now = t0, settings = BoostSettings())
+        val settings = AppSettings(
+            notifications = NotificationPrefs(
+                advanceReminderMin = 1,
+                boostWasteWarningEnabled = true,
+                boostWasteLeadMin = 1,
+            ),
+        )
+
+        // 70s before finish (t0 + 2510): neither 1m advance reminder nor 1m waste alert should fire yet.
+        val before = FinishNotices.check(s1, settings, NameMap(emptyMap()), t0 + 2510L)
+        assertTrue(before.notices.isEmpty())
+
+        // 58s before finish (t0 + 2522): both 1m advance reminder and 1m waste alert fire!
+        val at1Min = FinishNotices.check(s1, settings, NameMap(emptyMap()), t0 + 2522L)
+        assertTrue(at1Min.notices.any { it.jobKey.startsWith("advance:") && it.channel == NoticeChannel.UPGRADE_DONE })
+        assertTrue(at1Min.notices.any { it.jobKey.startsWith("waste:") && it.channel == NoticeChannel.BOOST_WARNING })
+    }
 }

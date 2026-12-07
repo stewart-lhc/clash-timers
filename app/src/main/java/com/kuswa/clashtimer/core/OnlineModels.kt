@@ -1,0 +1,270 @@
+package com.kuswa.clashtimer.core
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Configuration for optional Supercell Clash of Clans API enrichment via Cloudflare Worker.
+ */
+@Serializable
+data class OnlineSettings(
+    val enabled: Boolean = true,
+    val baseUrl: String = DEFAULT_BASE_URL,
+    val clientToken: String = "",
+    val refreshIntervalMin: Int = 30,
+) {
+    val cleanBaseUrl: String
+        get() = baseUrl.trim().trimEnd('/').ifEmpty { DEFAULT_BASE_URL }
+
+    companion object {
+        const val DEFAULT_BASE_URL = "https://ccbuddy-api.stewart-jas23.workers.dev"
+        val REFRESH_INTERVAL_OPTIONS: List<Int> = listOf(15, 30, 60)
+    }
+}
+
+@Serializable
+data class OnlineEquipment(
+    val name: String,
+    val level: Int,
+    val maxLevel: Int,
+    val isEpic: Boolean = false,
+)
+
+@Serializable
+data class OnlineHero(
+    val name: String,
+    val level: Int,
+    val maxLevel: Int,
+    val village: String = "home",
+    val equipment: List<OnlineEquipment> = emptyList(),
+)
+
+@Serializable
+data class OnlineUnit(
+    val name: String,
+    val level: Int,
+    val maxLevel: Int,
+    val category: String = "troop",
+)
+
+@Serializable
+data class MaxingCategoryStat(
+    val currentLevels: Int = 0,
+    val maxLevels: Int = 0,
+    val maxedCount: Int = 0,
+    val totalCount: Int = 0,
+    val pct: Int = 0,
+)
+
+@Serializable
+data class MaxingSummary(
+    val overall: MaxingCategoryStat = MaxingCategoryStat(),
+    val heroes: MaxingCategoryStat = MaxingCategoryStat(),
+    val equipment: MaxingCategoryStat = MaxingCategoryStat(),
+    val homeTroops: MaxingCategoryStat = MaxingCategoryStat(),
+    val spells: MaxingCategoryStat = MaxingCategoryStat(),
+    val siegeMachines: MaxingCategoryStat = MaxingCategoryStat(),
+    val pets: MaxingCategoryStat = MaxingCategoryStat(),
+    val builderBase: MaxingCategoryStat = MaxingCategoryStat(),
+)
+
+@Serializable
+data class OnlineClan(
+    val tag: String,
+    val name: String,
+    val level: Int = 1,
+    val badgeUrl: String? = null,
+    val role: String? = null,
+    val membersCount: Int? = null,
+    val warWinStreak: Int? = null,
+    val warWins: Int? = null,
+    val warLeague: String? = null,
+    val isWarLogPublic: Boolean? = null,
+    val capitalHallLevel: Int? = null,
+) {
+    fun roleLabel(zh: Boolean): String = when (role) {
+        "leader" -> if (zh) "首领" else "Leader"
+        "coLeader" -> if (zh) "副首领" else "Co-Leader"
+        "admin" -> if (zh) "长老" else "Elder"
+        "member" -> if (zh) "成员" else "Member"
+        else -> role.orEmpty()
+    }
+}
+
+@Serializable
+data class OnlinePlayer(
+    val tag: String,
+    val name: String,
+    val townHallLevel: Int = 1,
+    val townHallWeaponLevel: Int? = null,
+    val builderHallLevel: Int? = null,
+    val expLevel: Int = 1,
+    val trophies: Int = 0,
+    val bestTrophies: Int = 0,
+    val builderBaseTrophies: Int = 0,
+    val bestBuilderBaseTrophies: Int = 0,
+    val warStars: Int = 0,
+    val attackWins: Int = 0,
+    val defenseWins: Int = 0,
+    val warPreference: String? = null,
+    val donations: Int = 0,
+    val donationsReceived: Int = 0,
+    val clanCapitalContributions: Int = 0,
+    val leagueName: String? = null,
+    val leagueIconUrl: String? = null,
+    val builderBaseLeague: String? = null,
+    val legendRank: Int? = null,
+    val legendTrophies: Int? = null,
+    val clan: OnlineClan? = null,
+    val heroes: List<OnlineHero> = emptyList(),
+    val heroEquipment: List<OnlineEquipment> = emptyList(),
+    val units: List<OnlineUnit> = emptyList(),
+    val maxing: MaxingSummary = MaxingSummary(),
+)
+
+@Serializable
+data class OnlineWarAttack(
+    val defenderTag: String,
+    val defenderName: String? = null,
+    val defenderTownHall: Int? = null,
+    val stars: Int = 0,
+    val destructionPercentage: Double = 0.0,
+)
+
+@Serializable
+data class OnlineWarMember(
+    val tag: String,
+    val name: String,
+    val townHallLevel: Int = 1,
+    val mapPosition: Int = 0,
+    val attacksUsed: Int = 0,
+    val attacksTotal: Int = 2,
+)
+
+@Serializable
+data class OnlineWarSnapshot(
+    val warType: String = "none",
+    val state: String = "notInWar",
+    val cwlRound: Int? = null,
+    val teamSize: Int = 0,
+    val attacksPerMember: Int = 2,
+    val preparationStartTime: Long? = null,
+    val startTime: Long? = null,
+    val endTime: Long? = null,
+    val clanName: String? = null,
+    val clanTag: String? = null,
+    val clanBadgeUrl: String? = null,
+    val clanStars: Int = 0,
+    val clanDestruction: Double = 0.0,
+    val clanAttacksUsed: Int = 0,
+    val opponentName: String? = null,
+    val opponentTag: String? = null,
+    val opponentBadgeUrl: String? = null,
+    val opponentStars: Int = 0,
+    val opponentDestruction: Double = 0.0,
+    val opponentAttacksUsed: Int = 0,
+    val playerInWar: Boolean = false,
+    val playerAttacksUsed: Int = 0,
+    val playerAttacksTotal: Int = 0,
+    val playerBestStars: Int = 0,
+    val playerAttacks: List<OnlineWarAttack> = emptyList(),
+    val unattackedMembers: List<OnlineWarMember> = emptyList(),
+) {
+    val isCwl: Boolean get() = warType == "cwl"
+    val isActive: Boolean get() = state == "inWar" || state == "preparation"
+    val isBattleDay: Boolean get() = state == "inWar"
+    val remainingAttacks: Int
+        get() = if (playerInWar) (playerAttacksTotal - playerAttacksUsed).coerceAtLeast(0) else 0
+}
+
+@Serializable
+data class OnlineRaidSnapshot(
+    val state: String = "none",
+    val startTime: Long? = null,
+    val endTime: Long? = null,
+    val capitalTotalLoot: Long = 0,
+    val raidsCompleted: Int = 0,
+    val totalAttacks: Int = 0,
+    val enemyDistrictsDestroyed: Int = 0,
+    val offensiveReward: Int = 0,
+    val defensiveReward: Int = 0,
+    val playerAttacksUsed: Int = 0,
+    val playerAttacksTotal: Int = 0,
+    val playerAttackLimit: Int? = null,
+    val playerBonusAttackLimit: Int? = null,
+    val playerLooted: Long = 0,
+    val participantsCount: Int = 0,
+) {
+    val isOngoing: Boolean get() = state == "ongoing"
+    val remainingAttacks: Int
+        get() = if (isOngoing) (playerAttacksTotal - playerAttacksUsed).coerceAtLeast(0) else 0
+    val estimatedMedals: Int
+        get() {
+            if (offensiveReward <= 0 && defensiveReward <= 0) return 0
+            val attacks = when {
+                state == "ended" -> playerAttacksUsed
+                isOngoing -> maxOf(playerAttacksTotal, playerAttacksUsed)
+                else -> 0
+            }
+            if (attacks <= 0) return 0
+            return offensiveReward * attacks + defensiveReward
+        }
+}
+
+@Serializable
+data class OnlineAccountSnapshot(
+    val fetchedAt: Long = 0L,
+    val player: OnlinePlayer,
+    val war: OnlineWarSnapshot = OnlineWarSnapshot(),
+    val raid: OnlineRaidSnapshot = OnlineRaidSnapshot(),
+) {
+    val warRemainingAttacks: Int get() = war.remainingAttacks
+    val raidRemainingAttacks: Int get() = raid.remainingAttacks
+
+    fun isWarActionNeeded(now: Long): Boolean {
+        if (!war.playerInWar || war.remainingAttacks <= 0) return false
+        return when (war.state) {
+            "inWar" -> (war.endTime ?: Long.MAX_VALUE) > now
+            "preparation" -> (war.startTime ?: Long.MAX_VALUE) > now
+            else -> false
+        }
+    }
+
+    fun isRaidActionNeeded(now: Long): Boolean =
+        raid.isOngoing && raid.remainingAttacks > 0 && (raid.endTime ?: Long.MAX_VALUE) > now
+}
+
+@Serializable
+data class HealthStatus(
+    val ok: Boolean = false,
+    val service: String = "",
+    val version: String = "",
+    val configured: Boolean = false,
+    val upstreamHost: String = "",
+    val whitelistIpHint: String = "45.79.218.79",
+    val serverTimeEpochSec: Long = 0L,
+)
+
+object OnlineFormat {
+    fun formatShortTimeLeft(seconds: Long, zh: Boolean): String {
+        val clamped = seconds.coerceAtLeast(1L)
+        val totalMin = (clamped + 59L) / 60L
+        val d = totalMin / (24 * 60)
+        val h = (totalMin / 60) % 24
+        val m = totalMin % 60
+        return if (zh) {
+            when {
+                d > 0 -> "${d}天${h}时"
+                h > 0 && m > 0 -> "${h}h${m}m"
+                h > 0 -> "${h}小时"
+                else -> "${m}分"
+            }
+        } else {
+            when {
+                d > 0 -> "${d}d${h}h"
+                h > 0 && m > 0 -> "${h}h${m}m"
+                h > 0 -> "${h}h"
+                else -> "${m}m"
+            }
+        }
+    }
+}

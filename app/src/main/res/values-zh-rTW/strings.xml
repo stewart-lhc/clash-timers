@@ -158,7 +158,7 @@
     <string name="about_disclaimer">非官方玩家工具，未獲 Supercell 授權認可（www.supercell.com/fan-content-policy）。</string>
     <string name="about_credits">《部落衝突》名稱與圖片版權歸 Supercell 所有。資料來源：clash-of-clans-data 與 ClashKing。</string>
     <string name="widget_sync_btn">同步</string>
-    <string name="widget_open_app_btn">應用</string>
+    <string name="widget_open_app_btn">設定</string>
     <string name="widget_empty_hint">遊戲內：設定 &gt; 資料匯出 &gt; 複製</string>
     <string name="notif_channel_finished_name">升級完成與提前提醒</string>
     <string name="notif_channel_finished_desc">建築工人、實驗室、戰寵與建築大師基地完成通知</string>

@@ -17,7 +17,7 @@ enum class JobSource { BUILDING, MODULE, TRAP, HERO, GUARDIAN, UNIT, SPELL, SIEG
  * @param isGoblin `"extra": true` — done by the event Goblin Builder (a temporary extra builder),
  *   not one of the regular builders.
  * @param helperTimer `helper_timer`: seconds left in the helper hour running on this item right now
- *   (0 = no session running).
+ *   (applies to both recurring and one-time active helper sessions; 0 = no session running).
  * @param occurrence 0-based index among jobs with the same category + data + target level,
  *   so two identical upgrades (e.g. two Wizard Towers → 17) get distinct keys.
  */
@@ -37,6 +37,10 @@ data class Job(
     val targetLevel: Int get() = currentLevel + 1
     val isNewBuilding: Boolean get() = currentLevel == 0
     val key: String get() = "$category:$dataId:$targetLevel#$occurrence"
+
+    /** True while the active helper session reported by `helper_timer` is still running at [now]. */
+    fun isHelperSessionActiveAt(exportTimestamp: Long, now: Long): Boolean =
+        helperTimer > 0L && now < exportTimestamp + helperTimer
 }
 
 /**
@@ -82,6 +86,8 @@ data class VillageExport(
     val petHouseLevel: Int? = null,
     val helperHutLevel: Int? = null,
     val starLaboratoryLevel: Int? = null,
+    /** Optional player nickname if present in an enriched export JSON (`name` / `playerName` / `player_name`). */
+    val playerName: String? = null,
 ) {
     /** Builders derived from the export: huts + B.O.B. Null if no huts were found. */
     val derivedTotalBuilders: Int?

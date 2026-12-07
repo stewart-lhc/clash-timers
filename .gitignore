@@ -1,6 +1,7 @@
 # Build outputs
 .gradle/
 .kotlin/
+.cloudflare/
 build/
 captures/
 .externalNativeBuild/

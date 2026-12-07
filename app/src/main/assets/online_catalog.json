@@ -1,0 +1,802 @@
+{
+  "barbarian": {
+    "icon": "4000000",
+    "zh": "野蛮人"
+  },
+  "archer": {
+    "icon": "4000001",
+    "zh": "弓箭手"
+  },
+  "goblin": {
+    "icon": "4000002",
+    "zh": "哥布林"
+  },
+  "giant": {
+    "icon": "4000003",
+    "zh": "巨人"
+  },
+  "wall breaker": {
+    "icon": "4000004",
+    "zh": "炸弹人"
+  },
+  "balloon": {
+    "icon": "4000005",
+    "zh": "气球兵"
+  },
+  "wizard": {
+    "icon": "4000006",
+    "zh": "法师"
+  },
+  "healer": {
+    "icon": "4000007",
+    "zh": "天使"
+  },
+  "dragon": {
+    "icon": "4000008",
+    "zh": "飞龙"
+  },
+  "p.e.k.k.a": {
+    "icon": "4000009",
+    "zh": "皮卡超人"
+  },
+  "minion": {
+    "icon": "4000010",
+    "zh": "亡灵"
+  },
+  "hog rider": {
+    "icon": "4000011",
+    "zh": "野猪骑士"
+  },
+  "valkyrie": {
+    "icon": "4000012",
+    "zh": "瓦基丽武神"
+  },
+  "golem": {
+    "icon": "4000013",
+    "zh": "戈仑石人"
+  },
+  "witch": {
+    "icon": "4000015",
+    "zh": "女巫"
+  },
+  "lava hound": {
+    "icon": "4000017",
+    "zh": "熔岩猎犬"
+  },
+  "bowler": {
+    "icon": "4000022",
+    "zh": "巨石投手"
+  },
+  "baby dragon": {
+    "icon": "4000023",
+    "zh": "飞龙宝宝"
+  },
+  "miner": {
+    "icon": "4000024",
+    "zh": "掘地矿工"
+  },
+  "super barbarian": {
+    "icon": "4000026",
+    "zh": "超级野蛮人"
+  },
+  "super archer": {
+    "icon": "4000027",
+    "zh": "超级弓箭手"
+  },
+  "super wall breaker": {
+    "icon": "4000028",
+    "zh": "超级炸弹人"
+  },
+  "super giant": {
+    "icon": "4000029",
+    "zh": "超级巨人"
+  },
+  "ice wizard": {
+    "icon": "4000030",
+    "zh": "寒冰法师"
+  },
+  "battle ram": {
+    "icon": "4000045",
+    "zh": "野蛮人攻城槌"
+  },
+  "royal ghost": {
+    "icon": "4000047",
+    "zh": "皇家幽灵"
+  },
+  "pumpkin barbarian": {
+    "icon": "4000048",
+    "zh": "南瓜野蛮人"
+  },
+  "giant skeleton": {
+    "icon": "4000050",
+    "zh": "骷髅巨人"
+  },
+  "wall wrecker": {
+    "icon": "4000051",
+    "zh": "攻城战车"
+  },
+  "battle blimp": {
+    "icon": "4000052",
+    "zh": "攻城飞艇"
+  },
+  "yeti": {
+    "icon": "4000053",
+    "zh": "大雪怪"
+  },
+  "sneaky goblin": {
+    "icon": "4000055",
+    "zh": "隐秘哥布林"
+  },
+  "super miner": {
+    "icon": "4000056",
+    "zh": "超级矿工"
+  },
+  "rocket balloon": {
+    "icon": "4000057",
+    "zh": "火箭气球兵"
+  },
+  "ice golem": {
+    "icon": "4000058",
+    "zh": "戈仑冰人"
+  },
+  "electro dragon": {
+    "icon": "4000059",
+    "zh": "雷电飞龙"
+  },
+  "skeleton barrel": {
+    "icon": "4000061",
+    "zh": "骷髅飞桶"
+  },
+  "stone slammer": {
+    "icon": "4000062",
+    "zh": "攻城气球"
+  },
+  "inferno dragon": {
+    "icon": "4000063",
+    "zh": "地狱飞龙"
+  },
+  "super valkyrie": {
+    "icon": "4000064",
+    "zh": "超级瓦基丽武神"
+  },
+  "dragon rider": {
+    "icon": "4000065",
+    "zh": "龙骑士"
+  },
+  "super witch": {
+    "icon": "4000066",
+    "zh": "超级女巫"
+  },
+  "m.e.c.h.a": {
+    "icon": "4000067",
+    "zh": "机甲超人"
+  },
+  "party wizard": {
+    "icon": "4000072",
+    "zh": "派对法师"
+  },
+  "siege barracks": {
+    "icon": "4000075",
+    "zh": "攻城训练营"
+  },
+  "ice hound": {
+    "icon": "4000076",
+    "zh": "寒冰猎犬"
+  },
+  "super bowler": {
+    "icon": "4000080",
+    "zh": "超级巨石投手"
+  },
+  "super dragon": {
+    "icon": "4000081",
+    "zh": "超级飞龙"
+  },
+  "headhunter": {
+    "icon": "4000082",
+    "zh": "英雄猎手"
+  },
+  "super wizard": {
+    "icon": "4000083",
+    "zh": "超级法师"
+  },
+  "super minion": {
+    "icon": "4000084",
+    "zh": "超级亡灵"
+  },
+  "log launcher": {
+    "icon": "4000087",
+    "zh": "攻城滚木车"
+  },
+  "flame flinger": {
+    "icon": "4000091",
+    "zh": "攻城烈焰车"
+  },
+  "battle drill": {
+    "icon": "4000092",
+    "zh": "攻城钻机"
+  },
+  "ram rider": {
+    "icon": "4000094",
+    "zh": "蛮羊骑士"
+  },
+  "electro titan": {
+    "icon": "4000095",
+    "zh": "雷霆泰坦"
+  },
+  "apprentice warden": {
+    "icon": "4000097",
+    "zh": "守护者学徒"
+  },
+  "super hog rider": {
+    "icon": "4000098",
+    "zh": "超级野猪骑士"
+  },
+  "barcher": {
+    "icon": "4000101",
+    "zh": "野蛮箭手"
+  },
+  "witch golem": {
+    "icon": "4000102",
+    "zh": "女巫戈仑"
+  },
+  "hog wizard": {
+    "icon": "4000103",
+    "zh": "野猪法师"
+  },
+  "lavaloon": {
+    "icon": "4000104",
+    "zh": "熔岩气球"
+  },
+  "ruin witch": {
+    "icon": "4000109",
+    "zh": "废墟女巫"
+  },
+  "root rider": {
+    "icon": "4000110",
+    "zh": "根蔓骑士"
+  },
+  "c.o.o.k.i.e": {
+    "icon": "4000118",
+    "zh": "饼干皮卡"
+  },
+  "firecracker": {
+    "icon": "4000119",
+    "zh": "烟花炮手"
+  },
+  "azure dragon": {
+    "icon": "4000120",
+    "zh": "驭水青龙"
+  },
+  "barbarian kicker": {
+    "icon": "4000121",
+    "zh": "任意球野蛮人"
+  },
+  "giant thrower": {
+    "icon": "4000122",
+    "zh": "边线球巨人"
+  },
+  "druid": {
+    "icon": "4000123",
+    "zh": "德鲁伊"
+  },
+  "broom witch": {
+    "icon": "4000125",
+    "zh": "扫帚女巫"
+  },
+  "ice minion": {
+    "icon": "4000130",
+    "zh": "寒冰亡灵"
+  },
+  "thrower": {
+    "icon": "4000132",
+    "zh": "巨矛投手"
+  },
+  "troop launcher": {
+    "icon": "4000135",
+    "zh": "部队发射器"
+  },
+  "debt collector": {
+    "icon": "4000136",
+    "zh": "收债哥布林"
+  },
+  "snake barrel": {
+    "icon": "4000142",
+    "zh": "灵蛇飞桶"
+  },
+  "super yeti": {
+    "icon": "4000147",
+    "zh": "超级大雪怪"
+  },
+  "furnace": {
+    "icon": "4000150",
+    "zh": "烈焰熔炉"
+  },
+  "giant giant": {
+    "icon": "4000156",
+    "zh": "霸天巨人"
+  },
+  "k.a.n.e": {
+    "icon": "4000157",
+    "zh": "皮卡凯恩"
+  },
+  "the disarmer": {
+    "icon": "4000158",
+    "zh": "铁臂终结者"
+  },
+  "yeeter": {
+    "icon": "4000159",
+    "zh": "战吼狂人"
+  },
+  "meteor golem": {
+    "icon": "4000177",
+    "zh": "陨石戈仑"
+  },
+  "elephant rider": {
+    "icon": "4000185",
+    "zh": "大象骑士"
+  },
+  "sky wagon": {
+    "icon": "4000188",
+    "zh": "空中战车"
+  },
+  "yeti undertaker": {
+    "icon": "4000190",
+    "zh": "送葬者大雪怪"
+  },
+  "totem thrower": {
+    "icon": "4000194",
+    "zh": "图腾投手"
+  },
+  "barbarian king": {
+    "icon": "28000000",
+    "zh": "野蛮人之王"
+  },
+  "archer queen": {
+    "icon": "28000001",
+    "zh": "弓箭女皇"
+  },
+  "grand warden": {
+    "icon": "28000002",
+    "zh": "大守护者"
+  },
+  "royal champion": {
+    "icon": "28000004",
+    "zh": "飞盾战神"
+  },
+  "minion prince": {
+    "icon": "28000006",
+    "zh": "亡灵王子"
+  },
+  "dragon duke": {
+    "icon": "28000007",
+    "zh": "飞龙公爵"
+  },
+  "raged barbarian": {
+    "icon": "4000031",
+    "zh": "狂暴野蛮人"
+  },
+  "bb:raged barbarian": {
+    "icon": "4000031",
+    "zh": "狂暴野蛮人"
+  },
+  "sneaky archer": {
+    "icon": "4000032",
+    "zh": "隐秘弓箭手"
+  },
+  "bb:sneaky archer": {
+    "icon": "4000032",
+    "zh": "隐秘弓箭手"
+  },
+  "beta minion": {
+    "icon": "4000033",
+    "zh": "异变亡灵"
+  },
+  "bb:beta minion": {
+    "icon": "4000033",
+    "zh": "异变亡灵"
+  },
+  "boxer giant": {
+    "icon": "4000034",
+    "zh": "巨人拳击手"
+  },
+  "bb:boxer giant": {
+    "icon": "4000034",
+    "zh": "巨人拳击手"
+  },
+  "bomber": {
+    "icon": "4000035",
+    "zh": "炸弹兵"
+  },
+  "bb:bomber": {
+    "icon": "4000035",
+    "zh": "炸弹兵"
+  },
+  "power p.e.k.k.a": {
+    "icon": "4000036",
+    "zh": "雷霆皮卡"
+  },
+  "bb:power p.e.k.k.a": {
+    "icon": "4000036",
+    "zh": "雷霆皮卡"
+  },
+  "cannon cart": {
+    "icon": "4000037",
+    "zh": "加农炮战车"
+  },
+  "bb:cannon cart": {
+    "icon": "4000037",
+    "zh": "加农炮战车"
+  },
+  "drop ship": {
+    "icon": "4000038",
+    "zh": "骷髅气球"
+  },
+  "bb:drop ship": {
+    "icon": "4000038",
+    "zh": "骷髅气球"
+  },
+  "bb:baby dragon": {
+    "icon": "4000041",
+    "zh": "飞龙宝宝"
+  },
+  "night witch": {
+    "icon": "4000042",
+    "zh": "暗夜女巫"
+  },
+  "bb:night witch": {
+    "icon": "4000042",
+    "zh": "暗夜女巫"
+  },
+  "hog glider": {
+    "icon": "4000070",
+    "zh": "野猪飞骑"
+  },
+  "bb:hog glider": {
+    "icon": "4000070",
+    "zh": "野猪飞骑"
+  },
+  "electrofire wizard": {
+    "icon": "4000106",
+    "zh": "电火法师"
+  },
+  "bb:electrofire wizard": {
+    "icon": "4000106",
+    "zh": "电火法师"
+  },
+  "lightning spell": {
+    "icon": "26000000",
+    "zh": "雷电法术"
+  },
+  "healing spell": {
+    "icon": "26000001",
+    "zh": "疗伤法术"
+  },
+  "rage spell": {
+    "icon": "26000002",
+    "zh": "狂暴法术"
+  },
+  "jump spell": {
+    "icon": "26000003",
+    "zh": "弹跳法术"
+  },
+  "freeze spell": {
+    "icon": "26000005",
+    "zh": "冰冻法术"
+  },
+  "santa's surprise": {
+    "icon": "26000006",
+    "zh": "圣诞奇袭"
+  },
+  "poison spell": {
+    "icon": "26000009",
+    "zh": "伤害药水法术"
+  },
+  "earthquake spell": {
+    "icon": "26000010",
+    "zh": "地震法术"
+  },
+  "haste spell": {
+    "icon": "26000011",
+    "zh": "急速法术"
+  },
+  "clone spell": {
+    "icon": "26000016",
+    "zh": "镜像法术"
+  },
+  "skeleton spell": {
+    "icon": "26000017",
+    "zh": "骷髅法术"
+  },
+  "bat spell": {
+    "icon": "26000028",
+    "zh": "蝙蝠法术"
+  },
+  "invisibility spell": {
+    "icon": "26000035",
+    "zh": "隐形法术"
+  },
+  "recall spell": {
+    "icon": "26000053",
+    "zh": "回溯法术"
+  },
+  "overgrowth spell": {
+    "icon": "26000070",
+    "zh": "疯狂蔓生法术"
+  },
+  "bag of frostmites": {
+    "icon": "26000073",
+    "zh": "袋装小冰怪"
+  },
+  "revive spell": {
+    "icon": "26000098",
+    "zh": "复苏法术"
+  },
+  "ice block spell": {
+    "icon": "26000109",
+    "zh": "冰障法术"
+  },
+  "totem spell": {
+    "icon": "26000120",
+    "zh": "图腾法术"
+  },
+  "angry spell": {
+    "icon": "26000123",
+    "zh": "愤怒法术"
+  },
+  "battle machine": {
+    "icon": "28000003",
+    "zh": "战争机器"
+  },
+  "bb:battle machine": {
+    "icon": "28000003",
+    "zh": "战争机器"
+  },
+  "battle copter": {
+    "icon": "28000005",
+    "zh": "战斗直升机"
+  },
+  "bb:battle copter": {
+    "icon": "28000005",
+    "zh": "战斗直升机"
+  },
+  "l.a.s.s.i": {
+    "icon": "73000000",
+    "zh": "莱希"
+  },
+  "mighty yak": {
+    "icon": "73000001",
+    "zh": "大牦"
+  },
+  "electro owl": {
+    "icon": "73000002",
+    "zh": "闪枭"
+  },
+  "unicorn": {
+    "icon": "73000003",
+    "zh": "独角"
+  },
+  "phoenix": {
+    "icon": "73000004",
+    "zh": "凤凰"
+  },
+  "poison lizard": {
+    "icon": "73000007",
+    "zh": "猛蜥"
+  },
+  "diggy": {
+    "icon": "73000008",
+    "zh": "地兽"
+  },
+  "frosty": {
+    "icon": "73000009",
+    "zh": "冰牙"
+  },
+  "spirit fox": {
+    "icon": "73000010",
+    "zh": "灵狐"
+  },
+  "angry jelly": {
+    "icon": "73000011",
+    "zh": "愤怒水母"
+  },
+  "sneezy": {
+    "icon": "73000016",
+    "zh": "阿啾"
+  },
+  "greedy raven": {
+    "icon": "73000017",
+    "zh": "贪婪渡鸦"
+  },
+  "barbarian puppet": {
+    "icon": "90000000",
+    "zh": "野蛮人木偶"
+  },
+  "rage vial": {
+    "icon": "90000001",
+    "zh": "狂暴药水瓶"
+  },
+  "archer puppet": {
+    "icon": "90000002",
+    "zh": "弓箭手木偶"
+  },
+  "invisibility vial": {
+    "icon": "90000003",
+    "zh": "隐形药水瓶"
+  },
+  "eternal tome": {
+    "icon": "90000004",
+    "zh": "永恒书卷"
+  },
+  "life gem": {
+    "icon": "90000005",
+    "zh": "生命宝石"
+  },
+  "seeking shield": {
+    "icon": "90000006",
+    "zh": "寻踪飞盾"
+  },
+  "royal gem": {
+    "icon": "90000007",
+    "zh": "皇家宝石"
+  },
+  "earthquake boots": {
+    "icon": "90000008",
+    "zh": "地震金靴"
+  },
+  "hog rider puppet": {
+    "icon": "90000009",
+    "zh": "野猪骑士木偶"
+  },
+  "giant gauntlet": {
+    "icon": "90000010",
+    "zh": "巨型手套"
+  },
+  "vampstache": {
+    "icon": "90000011",
+    "zh": "治疗胡须"
+  },
+  "haste vial": {
+    "icon": "90000012",
+    "zh": "急速药水瓶"
+  },
+  "rocket spear": {
+    "icon": "90000013",
+    "zh": "火箭飞矛"
+  },
+  "spiky ball": {
+    "icon": "90000014",
+    "zh": "尖刺足球"
+  },
+  "frozen arrow": {
+    "icon": "90000015",
+    "zh": "冰封箭矢"
+  },
+  "monolith arrow": {
+    "icon": "90000016",
+    "zh": "擎天箭矢"
+  },
+  "giant arrow": {
+    "icon": "90000017",
+    "zh": "巨型箭矢"
+  },
+  "heroic torch": {
+    "icon": "90000019",
+    "zh": "英雄火炬"
+  },
+  "healer puppet": {
+    "icon": "90000020",
+    "zh": "天使木偶"
+  },
+  "fireball": {
+    "icon": "90000022",
+    "zh": "巨大火球"
+  },
+  "rage gem": {
+    "icon": "90000024",
+    "zh": "狂暴宝石"
+  },
+  "snake bracelet": {
+    "icon": "90000032",
+    "zh": "灵蛇手镯"
+  },
+  "healing tome": {
+    "icon": "90000034",
+    "zh": "治疗书卷"
+  },
+  "dark crown": {
+    "icon": "90000035",
+    "zh": "暗黑皇冠"
+  },
+  "magic mirror": {
+    "icon": "90000039",
+    "zh": "克隆魔镜"
+  },
+  "electro boots": {
+    "icon": "90000040",
+    "zh": "雷电战靴"
+  },
+  "lavaloon puppet": {
+    "icon": "90000041",
+    "zh": "熔岩气球玩偶"
+  },
+  "henchmen puppet": {
+    "icon": "90000042",
+    "zh": "护卫玩偶"
+  },
+  "dark orb": {
+    "icon": "90000043",
+    "zh": "暗黑魔球"
+  },
+  "metal pants": {
+    "icon": "90000044",
+    "zh": "铁甲短裤"
+  },
+  "noble iron": {
+    "icon": "90000047",
+    "zh": "贵族哑铃"
+  },
+  "action figure": {
+    "icon": "90000048",
+    "zh": "动作人偶"
+  },
+  "meteor staff": {
+    "icon": "90000049",
+    "zh": "陨石法杖"
+  },
+  "frost flake": {
+    "icon": "90000050",
+    "zh": "冷冽冰晶"
+  },
+  "stick horse": {
+    "icon": "90000051",
+    "zh": "木棍马驹"
+  },
+  "fire heart": {
+    "icon": "90000052",
+    "zh": "烈焰之心"
+  },
+  "rocket backpack": {
+    "icon": "90000053",
+    "zh": "火箭背包"
+  },
+  "stun blaster": {
+    "icon": "90000056",
+    "zh": "爆震器"
+  },
+  "flame blower": {
+    "icon": "90000057",
+    "zh": "助燃器"
+  },
+  "electro fangs": {
+    "icon": "90000059",
+    "zh": "雷电獠牙"
+  },
+  "revenge deck": {
+    "icon": "90000060",
+    "zh": "反击卡组"
+  },
+  "portal pendant": {
+    "icon": "90000061",
+    "zh": "传送吊坠"
+  },
+  "longshot": {
+    "icon": "107000000",
+    "zh": "远袭者"
+  },
+  "smasher": {
+    "icon": "107000001",
+    "zh": "粉碎者"
+  },
+  "logger": {
+    "icon": "107000008",
+    "zh": "滚木手"
+  },
+  "barch squad": {
+    "icon": "4000195",
+    "zh": "野蛮人弓箭手小队"
+  },
+  "giant wizard squad": {
+    "icon": "4000195",
+    "zh": "巨人法师小队"
+  }
+}

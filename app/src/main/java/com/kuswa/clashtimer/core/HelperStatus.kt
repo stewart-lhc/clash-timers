@@ -45,13 +45,27 @@ object HelperStatuses {
         return HelperKind.entries.mapNotNull { kind ->
             val helper = export.helper(kind.dataId)
             val firstSession = helper?.cooldown?.let { export.timestamp + it }
-            val job = kind.linkedKey(state.links)
+            val linkedJob = kind.linkedKey(state.links)
                 ?.let { key -> export.jobs.firstOrNull { it.key == key } }
                 // The Lab Assistant never works for the Goblin Researcher.
                 ?.takeIf { it.category == kind.category && !(kind == HelperKind.LAB_ASSISTANT && it.isGoblin) }
-            val finish = job?.let { engine.finishTime(it, export, state.links, state.boosts) }
-            if (job != null && finish != null && !Finish.isDone(finish, now)) {
-                return@mapNotNull HelperStatus.Working(kind, job, firstSession?.let { startAtOrAfter(it, period, now + 1) })
+            val activeJob = export.jobs.firstOrNull { job ->
+                job.category == kind.category &&
+                    !(kind == HelperKind.LAB_ASSISTANT && job.isGoblin) &&
+                    job.isHelperSessionActiveAt(export.timestamp, now)
+            }
+            val activeFinish = activeJob?.let { engine.finishTime(it, export, state.links, state.boosts) }
+            if (activeJob != null && activeFinish != null && !Finish.isDone(activeFinish, now)) {
+                val nextSession = if (activeJob.key == linkedJob?.key) {
+                    firstSession?.let { startAtOrAfter(it, period, now + 1) }
+                } else {
+                    null
+                }
+                return@mapNotNull HelperStatus.Working(kind, activeJob, nextSession)
+            }
+            val finish = linkedJob?.let { engine.finishTime(it, export, state.links, state.boosts) }
+            if (linkedJob != null && finish != null && !Finish.isDone(finish, now)) {
+                return@mapNotNull HelperStatus.Working(kind, linkedJob, firstSession?.let { startAtOrAfter(it, period, now + 1) })
             }
             // Not unlocked in this village (no entry in `helpers`) and not linked: no footer line.
             if (helper == null) return@mapNotNull null

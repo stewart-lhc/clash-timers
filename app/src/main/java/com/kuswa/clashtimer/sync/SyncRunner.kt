@@ -8,13 +8,20 @@ import com.kuswa.clashtimer.core.describe
 import com.kuswa.clashtimer.core.describeToast
 import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
+import com.kuswa.clashtimer.data.OnlineSyncManager
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.widget.WidgetUpdater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Shared sync pipeline for widget button, QS tile, Share intent (`ACTION_SEND`), and launcher UI. */
 object SyncRunner {
+
+    private val backgroundOnlineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     data class Result(
         val ok: Boolean,
@@ -22,6 +29,8 @@ object SyncRunner {
         val skipped: Boolean = false,
         val syncedTag: String? = null,
         val toastMessage: String = message,
+        val isNewAccount: Boolean = false,
+        val needsNickname: Boolean = false,
     )
 
     /**
@@ -52,20 +61,39 @@ object SyncRunner {
                 val settings = repo.currentSettings()
                 val now = System.currentTimeMillis() / 1000
                 // The export's village tag picks the account; other accounts are left as they are.
-                val (outcome, nextAccounts, isNewAccount) = repo.updateAccounts { accounts ->
-                    val (next, o) = AccountSync.apply(accounts, rawText, silent = silent)
+                val (syncTuple, nextAccounts, beforeAccounts) = repo.updateAccounts { accounts ->
+                    val prepared = accounts.promoteSinglePlayerName(settings.playerName)
+                    val (applied, o) = AccountSync.apply(prepared, rawText, silent = silent)
                     val syncedTag = when (o) {
                         is SyncLogic.Outcome.Synced -> o.export.tag
                         is SyncLogic.Outcome.UpToDate -> o.export.tag
                         is SyncLogic.Outcome.Failed -> null
                     }
+                    val exportPlayerName = when (o) {
+                        is SyncLogic.Outcome.Synced -> o.export.playerName
+                        is SyncLogic.Outcome.UpToDate -> o.export.playerName
+                        is SyncLogic.Outcome.Failed -> null
+                    }
+                    val next = if (syncedTag != null && exportPlayerName != null && applied.displayNames[syncedTag].isNullOrBlank()) {
+                        applied.withDisplayName(syncedTag, exportPlayerName)
+                    } else {
+                        applied
+                    }
                     val newlyAdded = syncedTag != null && syncedTag !in accounts.byTag && syncedTag in next.byTag
-                    next to Triple(o, next, newlyAdded)
+                    next to Triple(Pair(o, newlyAdded), next, accounts)
                 }
+                val (outcome, isNewAccount) = syncTuple
                 val tag = when (outcome) {
                     is SyncLogic.Outcome.Synced -> outcome.export.tag
                     is SyncLogic.Outcome.UpToDate -> outcome.export.tag
                     is SyncLogic.Outcome.Failed -> null
+                }
+                if (tag != null && (outcome is SyncLogic.Outcome.Synced || (!silent && outcome is SyncLogic.Outcome.UpToDate))) {
+                    val placedIds = runCatching { WidgetUpdater.widgetIds(app).toList() }.getOrDefault(emptyList())
+                    repo.updateWidgetConfigs {
+                        it.onAccountSynced(tag, beforeAccounts, nextAccounts, isNewAccount, placedWidgetIds = placedIds)
+                    }
+                    shouldRefresh = true
                 }
                 val accountCount = nextAccounts.byTag.size
                 val skipped = outcome is SyncLogic.Outcome.UpToDate
@@ -75,8 +103,9 @@ object SyncRunner {
                     else " · account ${outcome.export.tag} ($accountCount saved)"
                 } else ""
                 val accountLabel = if (tag != null && (accountCount > 1 || isNewAccount)) {
-                    nextAccounts.displayLabel(tag, settings.displayName(strings))
+                    nextAccounts.displayLabel(tag, settings.displayName(strings), strings)
                 } else null
+                val needsNickname = isNewAccount && tag != null && !nextAccounts.hasExplicitName(tag)
                 val detail = outcome.describe(names, strings) + extra
                 val toast = outcome.describeToast(settings, now, strings, accountLabel = accountLabel, isNewAccount = isNewAccount)
                 Result(
@@ -85,6 +114,8 @@ object SyncRunner {
                     skipped = skipped,
                     syncedTag = tag,
                     toastMessage = plainText(toast),
+                    isNewAccount = isNewAccount,
+                    needsNickname = needsNickname,
                 )
             } catch (t: Throwable) {
                 Result(false, "Error: ${t.javaClass.simpleName}: ${t.message}")
@@ -94,6 +125,17 @@ object SyncRunner {
             }
             if (shouldRefresh) {
                 refreshWidgets(app, source)
+            }
+            if (result.ok && result.syncedTag != null) {
+                val syncedTag = result.syncedTag
+                backgroundOnlineScope.launch {
+                    runCatching {
+                        val settings = repo.currentSettings()
+                        if (settings.online.enabled) {
+                            OnlineSyncManager.refreshAccount(app, syncedTag, force = false, refreshWidget = true)
+                        }
+                    }
+                }
             }
             result
         }

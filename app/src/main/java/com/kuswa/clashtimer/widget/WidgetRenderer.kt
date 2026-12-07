@@ -19,11 +19,16 @@ import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import com.kuswa.clashtimer.MainActivity
 import com.kuswa.clashtimer.R
+import com.kuswa.clashtimer.core.AlertSeverity
+import com.kuswa.clashtimer.core.AlertTarget
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.Countdown
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.Finish
+import com.kuswa.clashtimer.core.OnlineAccountSnapshot
+import com.kuswa.clashtimer.core.PriorityAlert
+import com.kuswa.clashtimer.core.PriorityAlerts
 import com.kuswa.clashtimer.core.RowButton
 import com.kuswa.clashtimer.core.RowKind
 import com.kuswa.clashtimer.core.WidgetActions
@@ -31,6 +36,7 @@ import com.kuswa.clashtimer.core.WidgetConfig
 import com.kuswa.clashtimer.core.WidgetModel
 import com.kuswa.clashtimer.core.WidgetRow
 import com.kuswa.clashtimer.core.WidgetThemeStyle
+import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.sync.SyncActivity
 import java.io.File
 import java.time.Instant
@@ -39,6 +45,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+
+data class WidgetAccountTab(
+    val tag: String,
+    val nickname: String,
+    val shortSub: String,
+    val active: Boolean,
+    val hasUrgent: Boolean = false,
+    val urgencyCrit: Boolean = false,
+)
 
 /** Maps one or more [WidgetModel]s onto the unified scrollable layout `widget_root_scrollable.xml`. */
 class WidgetRenderer(private val context: Context) {
@@ -59,6 +74,9 @@ class WidgetRenderer(private val context: Context) {
         model: WidgetModel,
         config: WidgetConfig = WidgetConfig(0),
         availableCount: Int = 1,
+        accountTabs: List<WidgetAccountTab> = emptyList(),
+        needsPaging: Boolean = false,
+        online: OnlineAccountSnapshot? = null,
     ): RemoteViews {
         val wid = config.widgetId
         val strings = model.strings
@@ -70,19 +88,22 @@ class WidgetRenderer(private val context: Context) {
         val rv = RemoteViews(pkg, R.layout.widget_root_scrollable)
         rv.setInt(R.id.panel, "setBackgroundResource", panelBg)
         val sync = syncIntent()
-        val openApp = openAppIntent(wid)
-        val headerAction = if (availableCount > 1) openAccountPickerIntent(wid) else openApp
-        rv.setOnClickPendingIntent(R.id.header_title_group, headerAction)
-        rv.setOnClickPendingIntent(R.id.open_app_button, openApp)
+        val openDashboard = openAppIntent(wid, startTab = "DASHBOARD")
+        val openSettings = openAppIntent(wid, startTab = "SETTINGS")
+        rv.setOnClickPendingIntent(R.id.header_title_group, openDashboard)
+        rv.setOnClickPendingIntent(R.id.open_app_button, openSettings)
         rv.setOnClickPendingIntent(R.id.sync_button, sync)
         rv.setTextViewText(R.id.open_app_text, context.getString(R.string.widget_open_app_btn))
         rv.setTextViewText(R.id.sync_text, context.getString(R.string.widget_sync_btn))
         rv.setTextViewText(R.id.empty_hint, context.getString(R.string.widget_empty_hint))
-        rv.setTextViewText(R.id.who, title(model, showDropdownChevron = availableCount > 1))
+        rv.setTextViewText(R.id.who, title(model))
+
+        renderAccountTabs(rv, wid, accountTabs, needsPaging, availableCount)
 
         if (!model.hasData) {
             rv.setViewVisibility(R.id.header_sub, View.GONE)
             rv.setViewVisibility(R.id.idle_badge, View.GONE)
+            rv.setViewVisibility(R.id.priority_strip, View.GONE)
             rv.setViewVisibility(R.id.widget_list, View.GONE)
             rv.setViewVisibility(R.id.footer, View.GONE)
             rv.setViewVisibility(R.id.empty, View.VISIBLE)
@@ -95,17 +116,24 @@ class WidgetRenderer(private val context: Context) {
         rv.setViewVisibility(R.id.widget_list, View.VISIBLE)
         rv.setViewVisibility(R.id.footer, View.VISIBLE)
 
-        val subText = model.exportedAt?.let { formatUpdateLabel(it, multi = false, strings = strings) }
-        if (subText != null) {
+        val updateLabel = model.exportedAt?.let { formatUpdateLabel(it, multi = false, strings = strings) }
+        val subText = listOfNotNull(
+            model.accountTag?.takeIf { it.isNotBlank() },
+            online?.player?.clan?.name?.takeIf { it.isNotBlank() },
+            updateLabel,
+        ).joinToString(" · ")
+        if (subText.isNotEmpty()) {
             rv.setViewVisibility(R.id.header_sub, View.VISIBLE)
             rv.setTextViewText(R.id.header_sub, subText)
         } else {
             rv.setViewVisibility(R.id.header_sub, View.GONE)
         }
 
+        val hasAlerts = renderPriorityStrip(rv, wid, model, online, strings)
+
         val idleCount = model.idleBuildersCount
-        rv.setViewVisibility(R.id.idle_badge, if (idleCount > 0) View.VISIBLE else View.GONE)
-        if (idleCount > 0) {
+        rv.setViewVisibility(R.id.idle_badge, if (!hasAlerts && idleCount > 0) View.VISIBLE else View.GONE)
+        if (!hasAlerts && idleCount > 0) {
             rv.setTextViewText(R.id.idle_badge, strings.freeBadge(idleCount))
         }
 
@@ -116,6 +144,139 @@ class WidgetRenderer(private val context: Context) {
         rv.setRemoteAdapter(R.id.widget_list, ClashWidgetListService.serviceIntent(context, wid))
         rv.setPendingIntentTemplate(R.id.widget_list, tapTemplateIntent(wid))
         return rv
+    }
+
+    private fun renderPriorityStrip(
+        rv: RemoteViews,
+        widgetId: Int,
+        model: WidgetModel,
+        online: OnlineAccountSnapshot?,
+        strings: CoreStrings,
+    ): Boolean {
+        val alerts = PriorityAlerts.evaluate(model, online, System.currentTimeMillis() / 1000, strings).take(3)
+        val chipIds = listOf(R.id.alert_chip_0, R.id.alert_chip_1, R.id.alert_chip_2)
+        if (alerts.isEmpty()) {
+            rv.setViewVisibility(R.id.priority_strip, View.GONE)
+            for (id in chipIds) rv.setViewVisibility(id, View.GONE)
+            return false
+        }
+        rv.setViewVisibility(R.id.priority_strip, View.VISIBLE)
+        for (i in chipIds.indices) {
+            val chipId = chipIds[i]
+            val alert = alerts.getOrNull(i)
+            if (alert == null) {
+                rv.setViewVisibility(chipId, View.GONE)
+            } else {
+                rv.setViewVisibility(chipId, View.VISIBLE)
+                rv.setTextViewText(chipId, alert.shortChipText)
+                val (bgRes, textColor) = alertStyle(alert.severity)
+                rv.setInt(chipId, "setBackgroundResource", bgRes)
+                rv.setTextColor(chipId, textColor)
+                val startTab = if (alert.target == AlertTarget.WAR || alert.target == AlertTarget.RAID) "WAR" else "DASHBOARD"
+                rv.setOnClickPendingIntent(
+                    chipId,
+                    openAppIntent(widgetId, startTab = startTab, codeKey = "chip_$i"),
+                )
+            }
+        }
+        return true
+    }
+
+    private fun alertStyle(severity: AlertSeverity): Pair<Int, Int> = when (severity) {
+        AlertSeverity.CRITICAL -> R.drawable.widget_alert_crit to COLOR_WHITE
+        AlertSeverity.WARNING -> R.drawable.widget_alert_warn to COLOR_TAB_ACTIVE_NAME
+        AlertSeverity.READY -> R.drawable.widget_alert_ok to COLOR_WHITE
+        AlertSeverity.INFO -> R.drawable.widget_alert_info to COLOR_WHITE
+    }
+
+    /** Renders a compact War/CWL or Capital Raid banner row for [ClashWidgetListService]. */
+    fun renderAlertBannerRow(
+        alert: PriorityAlert,
+        widgetId: Int = 0,
+        useFillInIntent: Boolean = true,
+    ): RemoteViews {
+        val v = RemoteViews(pkg, R.layout.widget_list_alert_row)
+        val (bgRes, textColor) = alertStyle(alert.severity)
+        val subColor = if (alert.severity == AlertSeverity.WARNING) COLOR_SYNC_TEXT else COLOR_ALERT_SUB_LIGHT
+        v.setInt(R.id.alert_row_root, "setBackgroundResource", bgRes)
+        v.setTextViewText(R.id.alert_row_title, alert.headline)
+        v.setTextColor(R.id.alert_row_title, textColor)
+        v.setTextViewText(R.id.alert_row_sub, alert.detail)
+        v.setTextColor(R.id.alert_row_sub, subColor)
+        v.setTextViewText(R.id.alert_row_cta, if (LocaleController.isChinese(context)) "出刀 ›" else "GO ›")
+        v.setTextColor(R.id.alert_row_cta, textColor)
+        val startTab = if (alert.target == AlertTarget.WAR || alert.target == AlertTarget.RAID) "WAR" else "DASHBOARD"
+        if (useFillInIntent) {
+            v.setOnClickFillInIntent(R.id.alert_row_root, tapFillInIntent(ClashWidgetReceiver.ACTION_OPEN_TAB, startTab, widgetId))
+        } else {
+            v.setOnClickPendingIntent(R.id.alert_row_root, openAppIntent(widgetId, startTab = startTab, codeKey = "banner_${alert.id}"))
+        }
+        return v
+    }
+
+    private fun renderAccountTabs(
+        rv: RemoteViews,
+        widgetId: Int,
+        accountTabs: List<WidgetAccountTab>,
+        needsPaging: Boolean,
+        availableCount: Int,
+    ) {
+        if (availableCount <= 1 || accountTabs.size <= 1) {
+            rv.setViewVisibility(R.id.account_tabs_bar, View.GONE)
+            return
+        }
+        rv.setViewVisibility(R.id.account_tabs_bar, View.VISIBLE)
+        if (needsPaging) {
+            rv.setViewVisibility(R.id.account_tab_prev, View.VISIBLE)
+            rv.setViewVisibility(R.id.account_tab_next, View.VISIBLE)
+            rv.setOnClickPendingIntent(R.id.account_tab_prev, tapIntent(WidgetActions.TAB_PAGE, "prev", widgetId))
+            rv.setOnClickPendingIntent(R.id.account_tab_next, tapIntent(WidgetActions.TAB_PAGE, "next", widgetId))
+        } else {
+            rv.setViewVisibility(R.id.account_tab_prev, View.GONE)
+            rv.setViewVisibility(R.id.account_tab_next, View.GONE)
+        }
+        val slots = listOf(
+            Triple(R.id.account_tab_0, R.id.account_tab_name_0, R.id.account_tab_sub_0),
+            Triple(R.id.account_tab_1, R.id.account_tab_name_1, R.id.account_tab_sub_1),
+            Triple(R.id.account_tab_2, R.id.account_tab_name_2, R.id.account_tab_sub_2),
+            Triple(R.id.account_tab_3, R.id.account_tab_name_3, R.id.account_tab_sub_3),
+        )
+        for (i in slots.indices) {
+            val (containerId, nameId, subId) = slots[i]
+            val tab = accountTabs.getOrNull(i)
+            if (tab == null) {
+                rv.setViewVisibility(containerId, View.GONE)
+            } else {
+                rv.setViewVisibility(containerId, View.VISIBLE)
+                rv.setInt(
+                    containerId,
+                    "setBackgroundResource",
+                    if (tab.active) R.drawable.widget_tab_active else R.drawable.widget_tab_inactive,
+                )
+                val nameText: CharSequence = if (tab.hasUrgent) {
+                    val dotColor = when {
+                        tab.active && tab.urgencyCrit -> COLOR_DOT_ACTIVE_CRIT
+                        tab.active -> COLOR_DOT_ACTIVE_WARN
+                        tab.urgencyCrit -> COLOR_DOT_INACTIVE_CRIT
+                        else -> COLOR_GOLD
+                    }
+                    SpannableStringBuilder("● ").apply {
+                        setSpan(ForegroundColorSpan(dotColor), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        append(tab.nickname)
+                    }
+                } else {
+                    tab.nickname
+                }
+                rv.setTextViewText(nameId, nameText)
+                rv.setTextColor(nameId, if (tab.active) COLOR_TAB_ACTIVE_NAME else COLOR_TAB_INACTIVE_NAME)
+                rv.setTextViewText(subId, tab.shortSub)
+                rv.setTextColor(subId, if (tab.active) COLOR_TAB_ACTIVE_SUB else COLOR_TAB_INACTIVE_SUB)
+                rv.setOnClickPendingIntent(
+                    containerId,
+                    tapIntent(WidgetActions.SWITCH_ACCOUNT, "slot$i", widgetId, accountTag = tab.tag),
+                )
+            }
+        }
     }
 
     fun renderRow(
@@ -327,8 +488,8 @@ class WidgetRenderer(private val context: Context) {
         )
     }
 
-    /** Player name + small gold `TH18` + optional dropdown `▾` chevron when multiple accounts are switchable. */
-    private fun title(model: WidgetModel, showDropdownChevron: Boolean = false): CharSequence {
+    /** Player name + small gold `TH18` (account switching lives in the bottom tab bar). */
+    private fun title(model: WidgetModel): CharSequence {
         val sb = SpannableStringBuilder(model.playerName)
         val badge = when {
             model.townHall != null -> " TH${model.townHall}"
@@ -341,12 +502,6 @@ class WidgetRenderer(private val context: Context) {
             sb.setSpan(AbsoluteSizeSpan(12, true), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             sb.setSpan(ForegroundColorSpan(COLOR_GOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        if (showDropdownChevron) {
-            val start = sb.length
-            sb.append(" ▾")
-            sb.setSpan(AbsoluteSizeSpan(13, true), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(ForegroundColorSpan(COLOR_GOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
         return sb
     }
 
@@ -357,22 +512,17 @@ class WidgetRenderer(private val context: Context) {
         )
     }
 
-    private fun openAccountPickerIntent(widgetId: Int): PendingIntent {
-        val intent = WidgetAccountPickerActivity.intent(context, widgetId)
-        return PendingIntent.getActivity(
-            context,
-            TapCodes.requestCode("pick", "account", widgetId),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun openAppIntent(widgetId: Int): PendingIntent {
+    private fun openAppIntent(
+        widgetId: Int,
+        startTab: String = "DASHBOARD",
+        codeKey: String = "app_$startTab",
+    ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(MainActivity.EXTRA_START_TAB, startTab)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
             context,
-            TapCodes.requestCode("open", "app", widgetId),
+            TapCodes.requestCode("open", codeKey, widgetId),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -382,6 +532,14 @@ class WidgetRenderer(private val context: Context) {
         private const val COLOR_WHITE = 0xFFFFFFFF.toInt()
         private const val COLOR_GOLD = 0xFFFFD24A.toInt()
         private const val COLOR_SYNC_TEXT = 0xFF5A3500.toInt()
+        private const val COLOR_TAB_ACTIVE_NAME = 0xFF3A2008.toInt()
+        private const val COLOR_TAB_ACTIVE_SUB = 0xFF664010.toInt()
+        private const val COLOR_TAB_INACTIVE_NAME = 0xFFFFF7E6.toInt()
+        private const val COLOR_TAB_INACTIVE_SUB = 0xFFC4AF92.toInt()
+        private const val COLOR_ALERT_SUB_LIGHT = 0xFFFFF7E6.toInt()
+        private const val COLOR_DOT_ACTIVE_CRIT = 0xFFA81810.toInt()
+        private const val COLOR_DOT_ACTIVE_WARN = 0xFF7A4200.toInt()
+        private const val COLOR_DOT_INACTIVE_CRIT = 0xFFFF6B5E.toInt()
 
         private val CLOCK_TODAY: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
         private val CLOCK_OTHER_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT)
@@ -409,7 +567,7 @@ class WidgetIcons private constructor(private val context: Context) {
         runCatching { context.assets.list("icons")?.toSet() }.getOrNull() ?: emptySet()
     }
 
-    private val cache = LruCache<String, Bitmap>(64)
+    private val cache = LruCache<String, Bitmap>(180)
 
     /** Icons the player picked on the "Unknown items" screen: `files/user_icons/<id>.webp`. */
     private val userDir: File get() = File(context.filesDir, USER_DIR)

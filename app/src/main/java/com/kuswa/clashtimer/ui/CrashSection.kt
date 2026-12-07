@@ -14,9 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,16 +34,23 @@ import com.kuswa.clashtimer.crash.CrashReport
 import com.kuswa.clashtimer.crash.CrashReporter
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
+import com.kuswa.clashtimer.ui.theme.ClashTheme
 
 @Composable
 fun CrashSection() {
     val context = LocalContext.current
+    val palette = ClashTheme.colors
     var report by remember { mutableStateOf(CrashReporter.lastReport(context)) }
     var expanded by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.last_crash_title), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                stringResource(R.string.last_crash_title),
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
             if (report == null) {
                 MicroPill(
                     text = stringResource(R.string.last_crash_none),
@@ -70,32 +75,36 @@ fun CrashSection() {
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
+                ClashButton(onClick = {
                     context.getSystemService(ClipboardManager::class.java)
                         ?.setPrimaryClip(ClipData.newPlainText("CC Buddy crash", r))
-                }) { Text(stringResource(R.string.btn_copy)) }
-                OutlinedButton(onClick = { expanded = !expanded }) {
+                }, tone = ClashButtonTone.OAK, compact = true) { Text(stringResource(R.string.btn_copy)) }
+                ClashButton(onClick = { expanded = !expanded }, tone = ClashButtonTone.OAK, compact = true) {
                     Text(stringResource(if (expanded) R.string.btn_hide else R.string.btn_show))
                 }
-                OutlinedButton(onClick = {
+                ClashButton(onClick = {
                     CrashReporter.clear(context)
                     report = null
                     expanded = false
-                }) { Text(stringResource(R.string.btn_clear)) }
+                }, tone = ClashButtonTone.CRIMSON, compact = true) { Text(stringResource(R.string.btn_clear)) }
             }
             if (expanded) {
                 SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {
-                    Text(r, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false)
+                    Text(r, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false, color = palette.textPrimary)
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (r != null) {
-                TextButton(onClick = { context.startActivity(CrashActivity.intent(context)) }) {
+                ClashButton(onClick = { context.startActivity(CrashActivity.intent(context)) }, tone = ClashButtonTone.OAK, compact = true) {
                     Text(stringResource(R.string.btn_open_crash))
                 }
             }
-            TextButton(onClick = { throw RuntimeException("Test crash from the Diagnostics button (not a real error)") }) {
+            ClashButton(
+                onClick = { throw RuntimeException("Test crash from the Diagnostics button (not a real error)") },
+                tone = ClashButtonTone.OAK,
+                compact = true,
+            ) {
                 Text(stringResource(R.string.btn_test_crash))
             }
         }

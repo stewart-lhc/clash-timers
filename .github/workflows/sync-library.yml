@@ -1,0 +1,30 @@
+name: Sync Tactical Library
+
+on:
+  schedule:
+    - cron: "15 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Sync mode: regular or backfill"
+        required: false
+        default: "regular"
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Trigger chunked library sync
+        env:
+          SYNC_ADMIN_TOKEN: ${{ secrets.CCBUDDY_SYNC_SECRET }}
+          MODE: ${{ github.event.inputs.mode || 'regular' }}
+        run: |
+          if [ -z "$SYNC_ADMIN_TOKEN" ]; then
+            echo "CCBUDDY_SYNC_SECRET not configured; skipping."
+            exit 0
+          fi
+          node worker/scripts/sync-library.mjs

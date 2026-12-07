@@ -112,7 +112,7 @@ data class HelperLinks(val apprenticeJobKey: String? = null, val labAssistantJob
         /** Links as reported by `helper_recurrent: true` in the export. */
         fun fromExport(export: VillageExport) = HelperLinks(
             apprenticeJobKey = export.builderJobs.firstOrNull { it.helperLinked }?.key,
-            labAssistantJobKey = export.labJobs.firstOrNull { it.helperLinked }?.key,
+            labAssistantJobKey = export.labJobs.firstOrNull { !it.isGoblin && it.helperLinked }?.key,
         )
     }
 }
@@ -175,32 +175,45 @@ class TimerEngine(val settings: BoostSettings = BoostSettings()) {
     }
 
     /**
-     * The linked helper's sessions for [job]: the one running at export time (`helper_timer`,
-     * `[T0, T0 + helper_timer]`), then one hour at `T0 + helper_cooldown + k · helperPeriodSec`.
+     * Helper sessions for [job]: an active session at export time (`helper_timer`,
+     * `[T0, T0 + helper_timer]`, whether recurring or one-time), plus future sessions at
+     * `T0 + helper_cooldown + k · helperPeriodSec` when linked.
      */
     private fun helperWindows(job: Job, export: VillageExport, links: HelperLinks): List<SpeedBoost> {
-        val (helperId, override) = when {
-            job.category == JobCategory.BUILDER && job.key == links.apprenticeJobKey ->
-                GameIds.HELPER_BUILDERS_APPRENTICE to settings.apprenticeSavingSecOverride
+        val (helperId, override, isLinked) = when {
+            job.category == JobCategory.BUILDER -> Triple(
+                GameIds.HELPER_BUILDERS_APPRENTICE,
+                settings.apprenticeSavingSecOverride,
+                job.key == links.apprenticeJobKey,
+            )
             // Main lab job only: never the Goblin Researcher's, even if a stale link points there.
-            job.category == JobCategory.LAB && !job.isGoblin && job.key == links.labAssistantJobKey ->
-                GameIds.HELPER_LAB_ASSISTANT to settings.labAssistantSavingSecOverride
+            job.category == JobCategory.LAB && !job.isGoblin -> Triple(
+                GameIds.HELPER_LAB_ASSISTANT,
+                settings.labAssistantSavingSecOverride,
+                job.key == links.labAssistantJobKey,
+            )
             else -> return emptyList()
         }
-        val helper = export.helper(helperId) ?: return emptyList()
-        val saving = override ?: (helper.level * HOUR)
+        val hasActiveSession = job.helperTimer > 0L
+        if (!hasActiveSession && !isLinked) return emptyList()
+        val helper = export.helper(helperId)
+        val saving = override ?: ((helper?.level ?: 0) * HOUR)
         if (saving <= 0) return emptyList()
         val rate = saving.toDouble() / settings.helperWindowSec
         return listOfNotNull(
-            job.helperTimer.takeIf { it > 0 }?.let { FixedWindow(export.timestamp, export.timestamp + it, rate) },
-            // No `helper_cooldown` in the export: the next session time is unknown, so none is predicted.
-            helper.cooldown?.let { cooldown ->
-                PeriodicWindow(
-                    firstStart = export.timestamp + cooldown,
-                    duration = settings.helperWindowSec,
-                    period = settings.helperPeriodSec.coerceAtLeast(settings.helperWindowSec),
-                    extraRate = rate,
-                )
+            job.helperTimer.takeIf { it > 0L }?.let { FixedWindow(export.timestamp, export.timestamp + it, rate) },
+            // Future 23 h sessions only when linked; no `helper_cooldown` in the export = unknown, none predicted.
+            if (isLinked) {
+                helper?.cooldown?.let { cooldown ->
+                    PeriodicWindow(
+                        firstStart = export.timestamp + cooldown,
+                        duration = settings.helperWindowSec,
+                        period = settings.helperPeriodSec.coerceAtLeast(settings.helperWindowSec),
+                        extraRate = rate,
+                    )
+                }
+            } else {
+                null
             },
         )
     }

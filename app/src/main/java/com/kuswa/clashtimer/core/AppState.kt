@@ -24,6 +24,10 @@ data class AppState(
     val notified: Set<String> = emptySet(),
     /** Optional per-account clock calibration in seconds (-1800..+1800). */
     val timeOffsetSec: Long = 0L,
+    /** Cached Supercell public API enrichment snapshot (nickname, clan, war/CWL, raid weekend, army/maxing). */
+    val online: OnlineAccountSnapshot? = null,
+    /** Last online sync failure reason (cleared on next online sync success). */
+    val onlineSyncError: String? = null,
 ) {
     /** The parsed export, or null if nothing has been synced yet. */
     val export: VillageExport? by lazy {
@@ -64,8 +68,8 @@ data class AppSettings(
     val notifications: NotificationPrefs = NotificationPrefs(),
     /** Which village(s) to display: unified dual-village by default. */
     val villageScope: VillageScope = VillageScope.MIXED,
-    /** Accessibility service auto-sync on leaving Clash of Clans (default OFF). */
-    val autoSyncEnabled: Boolean = false,
+    /** Supercell public API Cloudflare Worker enrichment settings. */
+    val online: OnlineSettings = OnlineSettings(),
 ) {
     /** The name the widget shows: [playerName], or [DEFAULT_PLAYER_NAME] if it is missing or blank. */
     val displayName: String get() = displayName(EnglishCoreStrings)

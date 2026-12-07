@@ -7,6 +7,8 @@ enum class NoticeChannel(val id: String) {
     UPGRADE_DONE("channel_upgrade_done"),
     BOOST_WARNING("channel_boost_warning"),
     HELPER_READY("channel_helper_ready"),
+    WAR_REMINDER("channel_war_reminder"),
+    RAID_REMINDER("channel_raid_reminder"),
 }
 
 @Serializable
@@ -19,7 +21,26 @@ data class NotificationPrefs(
     val boostWasteWarningEnabled: Boolean = true,
     /** How many minutes before finish the boost waste alert fires. */
     val boostWasteLeadMin: Int = 15,
+    /** Remind when Clan War / CWL Battle Day has unused attacks near the end. */
+    val warReminderEnabled: Boolean = true,
+    /** Lead hours before war end to notify unused attacks. */
+    val warReminderLeadHours: Int = 2,
+    /** Remind when Capital Raid Weekend has remaining attacks near the end. */
+    val raidReminderEnabled: Boolean = true,
+    /** Lead hours before raid weekend end to notify remaining attacks. */
+    val raidReminderLeadHours: Int = 6,
 ) {
     fun leadSecondsFor(category: JobCategory): Long =
         (advanceReminderByCategory[category] ?: advanceReminderMin).coerceAtLeast(0) * 60L
+
+    companion object {
+        /** Global and per-category advance reminder options in minutes (0 = off / at completion). */
+        val ADVANCE_LEAD_OPTIONS: List<Int> = listOf(0, 1, 5, 15, 30, 60)
+        /** Boost waste warning lead options in minutes. */
+        val BOOST_WASTE_LEAD_OPTIONS: List<Int> = listOf(1, 5, 15, 30)
+        /** War reminder lead options in hours. */
+        val WAR_LEAD_HOUR_OPTIONS: List<Int> = listOf(1, 2, 4, 6)
+        /** Capital raid reminder lead options in hours. */
+        val RAID_LEAD_HOUR_OPTIONS: List<Int> = listOf(2, 6, 12)
+    }
 }

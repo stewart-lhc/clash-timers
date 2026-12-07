@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Chunky Clash widget board / cards emblem -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M3,4.5C3,3.67 3.67,3 4.5,3h6C11.33,3 12,3.67 12,4.5v6c0,0.83 -0.67,1.5 -1.5,1.5h-6C3.67,12 3,11.33 3,10.5v-6zM13.5,3h6C20.33,3 21,3.67 21,4.5v4c0,0.83 -0.67,1.5 -1.5,1.5h-6C12.67,10 12,9.33 12,8.5v-4C12,3.67 12.67,3 13.5,3zM3,14.5C3,13.67 3.67,13 4.5,13h6c0.83,0 1.5,0.67 1.5,1.5v5c0,0.83 -0.67,1.5 -1.5,1.5h-6C3.67,21 3,20.33 3,19.5v-5zM13.5,11.5h6c0.83,0 1.5,0.67 1.5,1.5v6.5c0,0.83 -0.67,1.5 -1.5,1.5h-6c-0.83,0 -1.5,-0.67 -1.5,-1.5V13c0,-0.83 0.67,-1.5 1.5,-1.5z" />
+</vector>

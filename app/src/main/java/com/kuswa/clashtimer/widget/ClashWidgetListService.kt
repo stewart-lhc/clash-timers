@@ -8,8 +8,12 @@ import android.os.SystemClock
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.kuswa.clashtimer.R
+import com.kuswa.clashtimer.core.AlertTarget
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.GameIds
+import com.kuswa.clashtimer.core.PriorityAlert
+import com.kuswa.clashtimer.core.PriorityAlerts
+import com.kuswa.clashtimer.core.RowKind
 import com.kuswa.clashtimer.core.TimeCalibration
 import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.WidgetModelBuilder
@@ -38,6 +42,7 @@ class ClashWidgetListService : RemoteViewsService() {
     private sealed interface ListEntry {
         data class Section(val title: String) : ListEntry
         data class Item(val row: WidgetRow, val accountTag: String?, val timeOffsetSec: Long) : ListEntry
+        data class AlertBanner(val alert: PriorityAlert) : ListEntry
     }
 
     private class Factory(
@@ -66,7 +71,7 @@ class ClashWidgetListService : RemoteViewsService() {
             val activeTag = config.resolvedActiveTag(accounts)
             val state = activeTag?.let(accounts.byTag::get) ?: accounts.unsynced
             val effectiveSettings = settings.copy(
-                playerName = if (activeTag != null) accounts.displayLabel(activeTag, settings.displayName(strings))
+                playerName = if (activeTag != null) accounts.displayLabel(activeTag, settings.displayName(strings), strings)
                 else settings.displayName(strings),
                 villageScope = VillageScope.MIXED,
                 liveCountdown = true,
@@ -85,11 +90,32 @@ class ClashWidgetListService : RemoteViewsService() {
                 return@runBlocking
             }
 
+            val online = state.online
+            val urgentBanner = if (online != null && (online.isWarActionNeeded(now) || online.isRaidActionNeeded(now))) {
+                PriorityAlerts.evaluate(model, online, now, strings)
+                    .firstOrNull { it.target == AlertTarget.WAR || it.target == AlertTarget.RAID }
+            } else {
+                null
+            }
+
             entries = buildList {
                 if (config.themeStyle == WidgetThemeStyle.COMPACT_TOP3) {
+                    urgentBanner?.let { add(ListEntry.AlertBanner(it)) }
                     add(ListEntry.Section(strings.soonestTop3(model.buildersBusy, model.buildersTotal)))
-                    model.top3Rows.forEach { add(ListEntry.Item(it, activeTag, state.timeOffsetSec)) }
+                    val topRows = model.top3Rows
+                    topRows.forEach { add(ListEntry.Item(it, activeTag, state.timeOffsetSec)) }
+                    if (model.hasLaboratory && model.labRow.kind == RowKind.IDLE &&
+                        topRows.none { it.name == model.labRow.name }
+                    ) {
+                        add(ListEntry.Item(model.labRow, activeTag, state.timeOffsetSec))
+                    }
+                    if (model.hasPetHouse && model.petRow.kind == RowKind.IDLE &&
+                        topRows.none { it.name == model.petRow.name }
+                    ) {
+                        add(ListEntry.Item(model.petRow, activeTag, state.timeOffsetSec))
+                    }
                 } else {
+                    urgentBanner?.let { add(ListEntry.AlertBanner(it)) }
                     val goblin = if (model.goblinWorking) strings.goblinPlus else ""
                     add(ListEntry.Section(model.buildersLabel + goblin))
                     val builderRows = model.builderRows.ifEmpty {
@@ -146,11 +172,16 @@ class ClashWidgetListService : RemoteViewsService() {
                     useFillInIntent = true,
                     accountTag = entry.accountTag,
                 )
+                is ListEntry.AlertBanner -> renderer.renderAlertBannerRow(
+                    alert = entry.alert,
+                    widgetId = widgetId,
+                    useFillInIntent = true,
+                )
             }
         }
 
         override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount(): Int = 2
+        override fun getViewTypeCount(): Int = 3
         override fun getItemId(position: Int): Long = position.toLong()
         override fun hasStableIds(): Boolean = false
     }

@@ -9,14 +9,18 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import com.kuswa.clashtimer.MainActivity
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AccountNotices
+import com.kuswa.clashtimer.core.AlertSeverity
+import com.kuswa.clashtimer.core.PriorityAlerts
 import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.WidgetActions
 import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetSchedule
 import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
+import com.kuswa.clashtimer.data.OnlineSyncManager
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.data.Times
 import com.kuswa.clashtimer.notify.Notifier
@@ -47,6 +51,7 @@ class ClashWidgetReceiver : AppWidgetProvider() {
         when (intent.action) {
             ACTION_TICK -> refresh(context, "widget")
             ACTION_FINISH -> refresh(context, "alarm")
+            ACTION_ONLINE_SYNC -> onlineSync(context)
             ACTION_TAP -> tap(context, intent)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, ACTION_QUICKBOOT,
@@ -59,20 +64,67 @@ class ClashWidgetReceiver : AppWidgetProvider() {
         StateRepository(context.applicationContext).updateWidgetConfigs { it.removeWidgets(appWidgetIds.toList()) }
     }
 
-    override fun onDisabled(context: Context) = WidgetAlarm.cancelRedraw(context)
+    override fun onDisabled(context: Context) {
+        WidgetAlarm.cancelRedraw(context)
+        WidgetAlarm.cancelOnlineRefresh(context)
+    }
 
     private fun refresh(context: Context, source: String) = runAsync(context) { WidgetUpdater.updateAll(context, source) }
+
+    private fun onlineSync(context: Context) = runAsync(context) {
+        val app = context.applicationContext
+        val synced = runCatching { OnlineSyncManager.refreshAllStale(app, force = false) }.getOrDefault(0)
+        if (synced == 0) {
+            WidgetUpdater.updateAll(app, "online_alarm")
+        }
+    }
 
     /** A widget button: `clashtimer://tap/<action>/<arg>?wid=<id>`. Saved, logged, then redrawn at once. */
     private fun tap(context: Context, intent: Intent) {
         val segments = intent.data?.pathSegments.orEmpty()
         val action = segments.getOrNull(0) ?: return
         val arg = segments.getOrNull(1) ?: return
+        if (action == ACTION_OPEN_TAB) {
+            val launch = Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_START_TAB, arg)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            runCatching { context.startActivity(launch) }
+            return
+        }
         val wid = intent.data?.getQueryParameter("wid")?.toIntOrNull()
         val rowTag = intent.data?.getQueryParameter("tag")
         runAsync(context) {
             val app = context.applicationContext
             val repo = StateRepository(app)
+            if (action == WidgetActions.SWITCH_ACCOUNT) {
+                if (rowTag != null) {
+                    val accounts = repo.currentAccounts()
+                    if (wid != null) {
+                        val cfg = repo.currentWidgetConfigs().configFor(wid)
+                        val pool = cfg.resolvedTags(accounts)
+                        repo.updateWidgetConfigs { it.withConfig(cfg.withActiveAccount(rowTag, pool)) }
+                        if (cfg.isAllAccounts && rowTag in accounts.byTag) {
+                            repo.updateAccounts { it.copy(current = rowTag) to Unit }
+                        }
+                        WidgetUpdater.updateWidget(app, wid, "switch")
+                    } else if (rowTag in accounts.byTag) {
+                        repo.updateAccounts { it.copy(current = rowTag) to Unit }
+                        WidgetUpdater.updateAll(app, "switch")
+                    }
+                }
+                return@runAsync
+            }
+            if (action == WidgetActions.TAB_PAGE) {
+                if (wid != null) {
+                    val delta = if (arg == "prev") -1 else 1
+                    val accounts = repo.currentAccounts()
+                    val cfg = repo.currentWidgetConfigs().configFor(wid)
+                    val pool = cfg.resolvedTags(accounts)
+                    repo.updateWidgetConfigs { it.withConfig(cfg.shiftTabWindow(pool, delta)) }
+                    WidgetUpdater.updateWidget(app, wid, "tab_scroll")
+                }
+                return@runAsync
+            }
             var resolvedTag: String? = null
             try {
                 val settings = repo.currentSettings()
@@ -138,7 +190,9 @@ class ClashWidgetReceiver : AppWidgetProvider() {
     companion object {
         const val ACTION_TICK = "com.kuswa.clashtimer.WIDGET_TICK"
         const val ACTION_FINISH = "com.kuswa.clashtimer.JOB_FINISH"
+        const val ACTION_ONLINE_SYNC = "com.kuswa.clashtimer.ONLINE_SYNC"
         const val ACTION_TAP = "com.kuswa.clashtimer.WIDGET_TAP"
+        const val ACTION_OPEN_TAB = "open_tab"
         /** Some ROMs send this instead of BOOT_COMPLETED after a fast reboot. */
         const val ACTION_QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON"
         /** Well under Android's ~10 s broadcast limit. */
@@ -197,6 +251,7 @@ object WidgetUpdater {
             val targetIds = onlyIds ?: allIds
             if (allIds.isEmpty()) {
                 WidgetAlarm.cancelRedraw(app)
+                WidgetAlarm.cancelOnlineRefresh(app)
             } else {
                 val renderer = WidgetRenderer(locCtx)
                 val nextRedrawCandidates = mutableListOf<Long>()
@@ -206,7 +261,7 @@ object WidgetUpdater {
                     val activeTag = cfg.resolvedActiveTag(accounts)
                     val state = activeTag?.let(accounts.byTag::get) ?: accounts.unsynced
                     val effectiveSettings = settings.copy(
-                        playerName = if (activeTag != null) accounts.displayLabel(activeTag, settings.displayName(strings))
+                        playerName = if (activeTag != null) accounts.displayLabel(activeTag, settings.displayName(strings), strings)
                         else settings.displayName(strings),
                         villageScope = VillageScope.MIXED,
                         liveCountdown = true,
@@ -215,12 +270,55 @@ object WidgetUpdater {
                     WidgetSchedule.nextUpdateMs(model, nowMs, true, settings.countdownStyle)
                         ?.let(nextRedrawCandidates::add)
                     if (id in targetIds) {
-                        manager.updateAppWidget(id, renderer.renderSingleWithSwitcher(model, cfg, availableCount = pool.size))
+                        val window = cfg.visibleTabWindow(pool)
+                        val tabs = window.tags.map { tag ->
+                            val st = accounts.byTag[tag]
+                            val nick = accounts.displayLabel(tag, settings.displayName(strings), strings)
+                            val thShort = st?.export?.townHallLevel?.let { "${strings.thShort(it)} · " } ?: ""
+                            val tabModel = if (tag == activeTag) {
+                                model
+                            } else if (st != null) {
+                                val tabSettings = settings.copy(
+                                    playerName = nick,
+                                    villageScope = VillageScope.MIXED,
+                                    liveCountdown = true,
+                                )
+                                WidgetModelBuilder.build(st, tabSettings, names, times, now, strings = strings)
+                            } else {
+                                null
+                            }
+                            val urgency = PriorityAlerts.accountUrgency(tabModel, st?.online, now)
+                            WidgetAccountTab(
+                                tag = tag,
+                                nickname = nick,
+                                shortSub = "$thShort$tag",
+                                active = tag == activeTag,
+                                hasUrgent = urgency == AlertSeverity.CRITICAL ||
+                                    urgency == AlertSeverity.WARNING ||
+                                    urgency == AlertSeverity.READY,
+                                urgencyCrit = urgency == AlertSeverity.CRITICAL,
+                            )
+                        }
+                        manager.updateAppWidget(
+                            id,
+                            renderer.renderSingleWithSwitcher(
+                                model = model,
+                                config = cfg,
+                                availableCount = pool.size,
+                                accountTabs = tabs,
+                                needsPaging = window.needsPaging,
+                                online = state.online,
+                            ),
+                        )
                         @Suppress("DEPRECATION")
                         manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
                     }
                 }
                 WidgetAlarm.scheduleRedraw(app, nextRedrawCandidates.minOrNull())
+                WidgetAlarm.scheduleOnlineRefresh(
+                    app,
+                    if (settings.online.enabled) settings.online.refreshIntervalMin else null,
+                )
             }
 
             // Notifications for every saved account (timers keep running for the one not shown), marked as
@@ -304,6 +402,17 @@ object WidgetAlarm {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         }
     }
+
+    fun scheduleOnlineRefresh(context: Context, intervalMin: Int?) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = intent(context, ClashWidgetReceiver.ACTION_ONLINE_SYNC, 3)
+        if (intervalMin == null) return am.cancel(pi)
+        val delayMs = intervalMin.coerceAtLeast(5) * 60_000L
+        val at = System.currentTimeMillis() + delayMs
+        am.setWindow(AlarmManager.RTC, at, 5 * 60_000L, pi)
+    }
+
+    fun cancelOnlineRefresh(context: Context) = scheduleOnlineRefresh(context, null)
 
     fun cancelRedraw(context: Context) = scheduleRedraw(context, null)
 }

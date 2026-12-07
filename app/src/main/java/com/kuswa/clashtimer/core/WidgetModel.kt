@@ -290,11 +290,15 @@ object WidgetModelBuilder {
             val full = times.fullTime(job)?.takeIf { it >= job.remainingAtT0 }
                 ?: maxOf(state.firstRemaining[job.key] ?: 0L, job.remainingAtT0)
             val title = names.title(job, strings)
+            val activeHelperSession = !done && job.isHelperSessionActiveAt(export.timestamp, calNow)
             val button = when {
                 done -> RowButton.NONE
-                job.key == state.links.apprenticeJobKey -> RowButton.APPRENTICE
-                job.key == state.links.labAssistantJobKey -> RowButton.LAB_ASSISTANT
-                job.category == JobCategory.PET || job.category == JobCategory.BB_BUILDER || job.category == JobCategory.BB_LAB -> RowButton.NONE
+                job.category == JobCategory.BUILDER && (job.key == state.links.apprenticeJobKey || activeHelperSession) ->
+                    RowButton.APPRENTICE
+                job.category == JobCategory.LAB && !job.isGoblin && (job.key == state.links.labAssistantJobKey || activeHelperSession) ->
+                    RowButton.LAB_ASSISTANT
+                job.category == JobCategory.PET || job.category == JobCategory.BB_BUILDER || job.category == JobCategory.BB_LAB ->
+                    RowButton.NONE
                 job.category == JobCategory.BUILDER -> if (canLinkApprentice) RowButton.LINK else RowButton.NONE
                 // The Lab Assistant can't work for the Goblin Researcher.
                 job.category == JobCategory.LAB -> if (!job.isGoblin && canLinkLabAssistant) RowButton.LINK else RowButton.NONE
@@ -358,6 +362,7 @@ object WidgetModelBuilder {
             }
             runningJobs.forEach { job ->
                 engine.boostsFor(job, export, state.links, state.boosts).mapNotNull { it.nextEdgeAfter(at) }.forEach(::add)
+                if (job.helperTimer > 0L) add(export.timestamp + job.helperTimer)
             }
             state.boosts.filter { it.end > calNow }.forEach { add(if (it.start > calNow) it.start else it.end) }
             BoostType.entries.forEach { type -> boostLeft(state.boosts, type, calNow)?.let { add(calNow + pillEdgeIn(it)) } }

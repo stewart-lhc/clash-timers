@@ -39,8 +39,14 @@ class BoostRulesTest {
 
     /** Average speed over the first hour (work done / 3600 s). */
     private fun speed(job: Job, boosts: List<BoostUse>, linked: HelperLinks = HelperLinks()): Double {
-        val left = TimerEngine().remainingAt(job, export, linked, boosts, t0 + h)
-        return (job.remainingAtT0 - left).toDouble() / h
+        val (targetJob, targetExport) = if (linked == HelperLinks()) {
+            val cleared = job.copy(helperTimer = 0)
+            cleared to export.copy(jobs = export.jobs.map { if (it == job) cleared else it })
+        } else {
+            job to export
+        }
+        val left = TimerEngine().remainingAt(targetJob, targetExport, linked, boosts, t0 + h)
+        return (targetJob.remainingAtT0 - left).toDouble() / h
     }
 
     @Test fun `who each potion and snack affects`() {

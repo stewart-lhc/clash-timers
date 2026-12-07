@@ -69,18 +69,39 @@ object AllHelpers {
             val helperKind = kind.toHelperKind()
 
             if (helperKind != null) {
-                val job = helperKind.linkedKey(state.links)
+                val linkedJob = helperKind.linkedKey(state.links)
                     ?.let { key -> export.jobs.firstOrNull { it.key == key } }
                     ?.takeIf { it.category == helperKind.category && !(helperKind == HelperKind.LAB_ASSISTANT && it.isGoblin) }
-                val finish = job?.let { engine.finishTime(it, export, state.links, state.boosts) }
-                if (job != null && finish != null && !Finish.isDone(finish, now)) {
+                val activeJob = export.jobs.firstOrNull { job ->
+                    job.category == helperKind.category &&
+                        !(helperKind == HelperKind.LAB_ASSISTANT && job.isGoblin) &&
+                        job.isHelperSessionActiveAt(export.timestamp, now)
+                }
+                val activeFinish = activeJob?.let { engine.finishTime(it, export, state.links, state.boosts) }
+                if (activeJob != null && activeFinish != null && !Finish.isDone(activeFinish, now)) {
+                    val nextSession = if (activeJob.key == linkedJob?.key) {
+                        firstSession?.let { HelperStatuses.startAtOrAfter(it, period, now + 1) }
+                    } else {
+                        null
+                    }
                     return@mapNotNull AllHelperStatus.Working(
                         kind = kind,
                         level = helper?.level ?: 1,
                         cooldownAtT0 = helper?.cooldown,
-                        job = job,
+                        job = activeJob,
+                        nextSession = nextSession,
+                        isRecurrent = activeJob.helperLinked,
+                    )
+                }
+                val finish = linkedJob?.let { engine.finishTime(it, export, state.links, state.boosts) }
+                if (linkedJob != null && finish != null && !Finish.isDone(finish, now)) {
+                    return@mapNotNull AllHelperStatus.Working(
+                        kind = kind,
+                        level = helper?.level ?: 1,
+                        cooldownAtT0 = helper?.cooldown,
+                        job = linkedJob,
                         nextSession = firstSession?.let { HelperStatuses.startAtOrAfter(it, period, now + 1) },
-                        isRecurrent = job.helperLinked,
+                        isRecurrent = linkedJob.helperLinked,
                     )
                 }
                 if (helper == null) return@mapNotNull null

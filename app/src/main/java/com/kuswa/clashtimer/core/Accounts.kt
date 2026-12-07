@@ -23,6 +23,9 @@ data class Accounts(
     fun displayNameFor(tag: String?, fallback: String): String =
         tag?.let { displayNames[it]?.trim()?.takeIf(String::isNotEmpty) } ?: fallback
 
+    fun onlineNameFor(tag: String?): String? =
+        tag?.let { byTag[it]?.online?.player?.name?.trim()?.takeIf(String::isNotEmpty) }
+
     fun withDisplayName(tag: String, name: String): Accounts {
         val cleaned = AppSettings.cleanName(name)
         val next = if (cleaned.isEmpty()) displayNames - tag else displayNames + (tag to cleaned)
@@ -38,12 +41,45 @@ data class Accounts(
         get() = byTag.keys.toList()
 
     /**
-     * Label for [tag] in UI and multi-account widgets: explicit custom name wins; otherwise
-     * show the village tag when multiple accounts exist, or [singleFallback] for a single account.
+     * Label for [tag] in UI and multi-account widgets:
+     * 1. Explicit custom name saved in [displayNames]
+     * 2. Official in-game nickname fetched from Supercell API (`online.player.name`)
+     * 3. Optional player nickname parsed from the export JSON
+     * 4. For a single account, [singleFallback] (e.g. AppSettings Chief name)
+     * 5. For multiple unnamed accounts, a friendly numbered village label (`Village 1` / `村庄 1`)
+     *    so raw `#TAG` IDs are never forced as the primary title.
      */
-    fun displayLabel(tag: String, singleFallback: String): String =
-        displayNames[tag]?.trim()?.takeIf(String::isNotEmpty)
-            ?: if (byTag.size > 1) tag else singleFallback
+    fun displayLabel(
+        tag: String,
+        singleFallback: String,
+        strings: CoreStrings = EnglishCoreStrings,
+    ): String {
+        displayNames[tag]?.trim()?.takeIf(String::isNotEmpty)?.let { return it }
+        byTag[tag]?.online?.player?.name?.trim()?.takeIf(String::isNotEmpty)?.let { return it }
+        byTag[tag]?.export?.playerName?.trim()?.takeIf(String::isNotEmpty)?.let { return it }
+        if (byTag.size <= 1) return singleFallback
+        val idx = orderedTags.indexOf(tag).takeIf { it >= 0 } ?: 0
+        return if (strings.isChinese) "村庄 ${idx + 1}" else "Village ${idx + 1}"
+    }
+
+    /** True when [tag] has an explicit custom nickname, API-fetched nickname, or export nickname. */
+    fun hasExplicitName(tag: String): Boolean =
+        displayNames[tag]?.trim()?.isNotEmpty() == true ||
+            byTag[tag]?.online?.player?.name?.trim()?.isNotEmpty() == true ||
+            byTag[tag]?.export?.playerName?.trim()?.isNotEmpty() == true
+
+    /**
+     * Preserves the global [playerName] on the sole existing account before a second account is added,
+     * so adding another village never wipes the first village's nickname.
+     */
+    fun promoteSinglePlayerName(playerName: String?): Accounts {
+        if (byTag.size != 1) return this
+        val soleTag = byTag.keys.firstOrNull() ?: return this
+        if (displayNames[soleTag]?.trim()?.isNotEmpty() == true) return this
+        val cleaned = AppSettings.cleanName(playerName.orEmpty())
+        if (cleaned.isEmpty()) return this
+        return copy(displayNames = displayNames + (soleTag to cleaned))
+    }
 
     /** Removes [tag] without disturbing other saved accounts, advancing [current] if needed. */
     fun remove(tag: String): Accounts {
@@ -102,9 +138,16 @@ object AccountNotices {
         val several = accounts.byTag.size > 1
         for ((tag, state) in accounts.all) {
             val r = FinishNotices.check(state, settings, names, now, strings, includeAllHelpers)
-            val fresh = r.notices.filter { it.jobKey !in state.notified }
-            next = next.update(tag) { it.copy(notified = r.notified) }
-            val th = state.export?.townHallLevel?.let { if (strings.isChinese) " · ${it}本" else " · TH$it" } ?: " · $tag"
+            val o = OnlineNotices.check(state, settings, now, strings)
+            val combinedNotices = r.notices + o.notices
+            val fresh = combinedNotices.filter { it.jobKey !in state.notified }
+            next = next.update(tag) { it.copy(notified = r.notified + o.activeKeys) }
+            val explicitName = accounts.displayNames[tag]?.trim()?.takeIf(String::isNotEmpty)
+                ?: state.online?.player?.name?.trim()?.takeIf(String::isNotEmpty)
+                ?: state.export?.playerName?.trim()?.takeIf(String::isNotEmpty)
+            val th = explicitName?.let { " · $it" }
+                ?: state.export?.townHallLevel?.let { if (strings.isChinese) " · ${it}本" else " · TH$it" }
+                ?: " · $tag"
             notices += fresh.map { n ->
                 n.copy(jobKey = "$tag/${n.jobKey}", title = if (several) n.title + th else n.title)
             }
@@ -112,13 +155,18 @@ object AccountNotices {
         return next to notices
     }
 
-    /** Earliest wake-up over all accounts (finish or helper ready, + [Finish.GRACE_SEC]). */
+    /** Earliest wake-up over all accounts (finish or helper ready + online war/raid reminders, + [Finish.GRACE_SEC]). */
     fun alarmAt(
         accounts: Accounts,
         settings: AppSettings,
         now: Long,
         includeAllHelpers: Boolean = false,
-    ): Long? = accounts.byTag.values.mapNotNull { FinishNotices.alarmAt(it, settings, now, includeAllHelpers) }.minOrNull()
+    ): Long? = accounts.byTag.values.flatMap { state ->
+        listOfNotNull(
+            FinishNotices.alarmAt(state, settings, now, includeAllHelpers),
+            OnlineNotices.nextAlarmAt(state, settings, now)?.plus(Finish.GRACE_SEC),
+        )
+    }.minOrNull()
 }
 
 /** Sync for several accounts: the export's tag picks the account it goes into. */

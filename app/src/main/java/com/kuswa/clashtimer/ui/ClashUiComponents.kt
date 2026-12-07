@@ -2,15 +2,16 @@ package com.kuswa.clashtimer.ui
 
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,21 +19,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -45,95 +47,73 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kuswa.clashtimer.R
+import com.kuswa.clashtimer.core.AlertSeverity
 import com.kuswa.clashtimer.core.BoostWaste
 import com.kuswa.clashtimer.core.Countdown
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.GameIds
+import com.kuswa.clashtimer.core.OnlineAccountSnapshot
+import com.kuswa.clashtimer.core.PriorityAlerts
 import com.kuswa.clashtimer.core.RowButton
 import com.kuswa.clashtimer.core.RowKind
 import com.kuswa.clashtimer.core.WidgetModel
 import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetRow
 import com.kuswa.clashtimer.core.WidgetThemeStyle
-import com.kuswa.clashtimer.widget.WidgetRenderer
-import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
+import com.kuswa.clashtimer.data.RemoteImageCache
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
+import com.kuswa.clashtimer.ui.theme.ClashCrimsonBright
+import com.kuswa.clashtimer.ui.theme.ClashDisplayFont
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
+import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashGold
 import com.kuswa.clashtimer.ui.theme.ClashGoldBright
 import com.kuswa.clashtimer.ui.theme.ClashOak
 import com.kuswa.clashtimer.ui.theme.ClashOakDeep
 import com.kuswa.clashtimer.ui.theme.ClashSlateBottom
 import com.kuswa.clashtimer.ui.theme.ClashSlateTop
+import com.kuswa.clashtimer.ui.theme.ClashTheme
 import com.kuswa.clashtimer.ui.theme.ClashWoodBottom
 import com.kuswa.clashtimer.ui.theme.ClashWoodTop
 import com.kuswa.clashtimer.widget.WidgetIcons
+import com.kuswa.clashtimer.widget.WidgetRenderer
 import kotlin.math.roundToInt
 
 @Composable
 fun ClashCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        tonalElevation = 1.dp,
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
-    }
+    ClashPanelCard(
+        modifier = modifier,
+        containerColor = containerColor,
+        contentPadding = contentPadding,
+        content = content,
+    )
 }
 
 @Composable
 fun SectionHeaderRow(
     title: String,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
+    accentColor: Color = ClashGold,
     badgeText: String? = null,
     badgeColor: Color = accentColor,
+    assetName: String? = null,
+    @DrawableRes fallbackIconRes: Int? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(4.dp)
-                .height(18.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(accentColor),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!badgeText.isNullOrEmpty()) {
-            MicroPill(
-                text = badgeText,
-                bgColor = badgeColor.copy(alpha = 0.14f),
-                textColor = badgeColor,
-            )
-        }
-        if (trailing != null) {
-            Spacer(Modifier.width(6.dp))
-            trailing()
-        }
-    }
+    ClashSectionRibbon(
+        title = title,
+        accentColor = accentColor,
+        assetName = assetName,
+        fallbackIconRes = fallbackIconRes,
+        badgeText = badgeText,
+        badgeColor = badgeColor,
+        trailing = trailing,
+    )
 }
 
 @Composable
@@ -142,69 +122,56 @@ fun MicroPill(
     bgColor: Color,
     textColor: Color,
     modifier: Modifier = Modifier,
+    borderColor: Color? = null,
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = textColor,
-            maxLines = 1,
-        )
-    }
+    ClashBadge(
+        text = text,
+        bgColor = bgColor,
+        textColor = textColor,
+        modifier = modifier,
+        borderColor = borderColor,
+    )
 }
 
+/**
+ * Clean borderless game artwork icon from `assets/icons/`.
+ */
 @Composable
 fun GameItemIcon(
     iconIds: List<Int>,
     fallbackIcon: FallbackIcon = FallbackIcon.BUILDING,
-    size: Dp = 42.dp,
-    slotBg: Color = MaterialTheme.colorScheme.surfaceVariant,
+    size: Dp = 40.dp,
+    slotBg: Color? = null,
+    borderColor: Color? = null,
 ) {
+    val palette = ClashTheme.colors
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.toPx().roundToInt().coerceAtLeast(32) }
     val bmp: Bitmap? = remember(iconIds, px) {
         val icons = WidgetIcons.get(context)
         iconIds.firstNotNullOfOrNull { icons.bitmap(it.toString(), px) }
     }
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(slotBg)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(12.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (bmp != null) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(size - 6.dp)
-                    .padding(1.dp),
-            )
-        } else {
-            val res = when (fallbackIcon) {
-                FallbackIcon.BUILDING -> R.drawable.ic_cat_building
-                FallbackIcon.TROOP -> R.drawable.ic_cat_troop
-                FallbackIcon.SQUAD -> R.drawable.ic_cat_squad
-                FallbackIcon.SPELL -> R.drawable.ic_cat_spell
-                FallbackIcon.PET -> R.drawable.ic_cat_pet
-            }
-            Icon(
-                painter = painterResource(res),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(size * 0.56f),
-            )
+    if (bmp != null) {
+        Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(size),
+        )
+    } else {
+        val res = when (fallbackIcon) {
+            FallbackIcon.BUILDING -> R.drawable.ic_cat_building
+            FallbackIcon.TROOP -> R.drawable.ic_cat_troop
+            FallbackIcon.SQUAD -> R.drawable.ic_cat_squad
+            FallbackIcon.SPELL -> R.drawable.ic_cat_spell
+            FallbackIcon.PET -> R.drawable.ic_cat_pet
         }
+        Icon(
+            painter = painterResource(res),
+            contentDescription = null,
+            tint = palette.textSecondary,
+            modifier = Modifier.size(size * 0.72f),
+        )
     }
 }
 
@@ -213,7 +180,7 @@ fun AssetArtworkIcon(
     assetName: String,
     @DrawableRes fallbackRes: Int,
     size: Dp = 20.dp,
-    tintFallback: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tintFallback: Color = Color.Unspecified,
 ) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.toPx().roundToInt().coerceAtLeast(24) }
@@ -237,6 +204,39 @@ fun AssetArtworkIcon(
     }
 }
 
+/**
+ * Loads and caches a remote Clan Badge or League Icon PNG asynchronously via [RemoteImageCache],
+ * falling back cleanly to a local CoC artwork asset while offline or loading.
+ */
+@Composable
+fun RemoteBadgeImage(
+    url: String?,
+    assetFallbackName: String,
+    @DrawableRes fallbackRes: Int,
+    size: Dp = 28.dp,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var remoteBmp by remember(url) { mutableStateOf(RemoteImageCache.getMemoryCached(url)) }
+    LaunchedEffect(url) {
+        if (!url.isNullOrBlank() && remoteBmp == null) {
+            remoteBmp = RemoteImageCache.getOrLoad(context, url)
+        }
+    }
+    if (remoteBmp != null) {
+        Image(
+            bitmap = remoteBmp!!.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = modifier.size(size),
+        )
+    } else {
+        Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+            AssetArtworkIcon(assetName = assetFallbackName, fallbackRes = fallbackRes, size = size)
+        }
+    }
+}
+
 @Composable
 fun <T> SegmentedPillBar(
     items: List<Pair<T, String>>,
@@ -244,143 +244,122 @@ fun <T> SegmentedPillBar(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        for ((value, label) in items) {
-            val isSelected = value == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .clickable { if (!isSelected) onSelect(value) }
-                    .padding(vertical = 8.dp, horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    ClashSegmentedBar(
+        items = items,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+    )
 }
 
+/**
+ * Hairline-structured borderless upgrade job row matching Obsidian Command clarity.
+ */
 @Composable
 fun UpgradeJobRow(
     row: WidgetRow,
     zh: Boolean,
     accentColor: Color,
 ) {
+    val palette = ClashTheme.colors
     val waste = row.wasteWarning
     val isRunning = row.kind == RowKind.RUNNING
     val barColor = when {
-        waste != null -> ClashCrimson
-        row.kind == RowKind.COMPLETED -> ClashEmerald
-        else -> accentColor
+        waste != null -> if (palette.isDark) ClashCrimsonBright else ClashCrimson
+        row.kind == RowKind.COMPLETED -> if (palette.isDark) ClashEmeraldBright else ClashEmerald
+        else -> if (palette.isDark) ClashEmeraldBright else ClashEmerald
     }
     val pctInt = (row.progress * 100f).roundToInt().coerceIn(0, 100)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-            .padding(10.dp),
+            .padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             GameItemIcon(
                 iconIds = row.iconIds,
                 fallbackIcon = row.fallbackIcon,
-                size = 44.dp,
+                size = 40.dp,
             )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = row.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (isRunning && !row.levelText.isNullOrBlank()) {
                         val lvText = if (row.showArrow) "→${row.levelText}" else row.levelText
-                        MicroPill(
+                        Text(
                             text = lvText,
-                            bgColor = accentColor.copy(alpha = 0.14f),
-                            textColor = accentColor,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = palette.textSecondary,
                         )
                     }
                     if (row.goblin) {
                         MicroPill(
                             text = row.strings.goblinTag,
-                            bgColor = ClashEmerald.copy(alpha = 0.16f),
-                            textColor = ClashEmerald,
+                            bgColor = ClashEmerald.copy(alpha = 0.14f),
+                            textColor = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
                         )
                     }
                     if (row.helperRecurrent) {
                         MicroPill(
                             text = if (zh) "循环" else "RECUR",
-                            bgColor = ClashGold.copy(alpha = 0.18f),
-                            textColor = ClashGold,
+                            bgColor = ClashGold.copy(alpha = 0.16f),
+                            textColor = if (palette.isDark) ClashGoldBright else ClashGold,
                         )
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (isRunning) {
-                        row.finishClock?.let { fc ->
-                            Text(
-                                text = fc,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+
+                if (isRunning) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ClashProgressBar(
+                            progress = row.progress,
+                            topColor = barColor,
+                            height = 5.dp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val metaText = buildString {
+                            row.finishClock?.let { append(it) }
+                            if (!row.finishClock.isNullOrBlank()) append(" · ")
+                            append("$pctInt%")
                         }
                         Text(
-                            text = "· $pctInt%",
+                            text = metaText,
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Text(
-                            text = row.staticStatus,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (row.kind == RowKind.COMPLETED) ClashEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = palette.textSecondary,
+                            maxLines = 1,
                         )
                     }
-                    if (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT) {
-                        MicroPill(
-                            text = stringResource(R.string.helper_active),
-                            bgColor = MaterialTheme.colorScheme.primaryContainer,
-                            textColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
+                } else {
+                    Text(
+                        text = row.staticStatus,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (row.kind == RowKind.COMPLETED) {
+                            if (palette.isDark) ClashEmeraldBright else ClashEmerald
+                        } else palette.textSecondary,
+                    )
                 }
             }
 
@@ -392,61 +371,57 @@ fun UpgradeJobRow(
                 }
                 Text(
                     text = timeText,
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        fontSize = 13.5.sp,
+                    ),
                     color = when {
-                        waste != null -> ClashCrimson
-                        row.kind == RowKind.COMPLETED -> ClashEmerald
-                        row.kind == RowKind.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
-                        else -> MaterialTheme.colorScheme.onSurface
+                        waste != null -> if (palette.isDark) ClashCrimsonBright else ClashCrimson
+                        row.kind == RowKind.COMPLETED -> if (palette.isDark) ClashEmeraldBright else ClashEmerald
+                        row.kind == RowKind.IDLE -> palette.textSecondary
+                        else -> palette.textPrimary
                     },
                 )
+                if (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT) {
+                    Text(
+                        text = stringResource(R.string.helper_active),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (palette.isDark) ClashGoldBright else ClashGold,
+                    )
+                }
                 if (waste != null) {
-                    Spacer(Modifier.height(2.dp))
-                    MicroPill(
+                    Text(
                         text = waste.badgeText,
-                        bgColor = ClashCrimson.copy(alpha = 0.16f),
-                        textColor = ClashCrimson,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
                     )
                 }
             }
         }
 
-        if (isRunning) {
-            LinearProgressIndicator(
-                progress = { row.progress },
+        if (isRunning && waste != null) {
+            val wallStr = BoostWaste.formatDurationShort(waste.wastedWallSec)
+            val savedStr = BoostWaste.formatDurationShort(waste.wastedSavedSec)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = barColor,
-                trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                strokeCap = StrokeCap.Round,
-            )
-            if (waste != null) {
-                val wallStr = BoostWaste.formatDurationShort(waste.wastedWallSec)
-                val savedStr = BoostWaste.formatDurationShort(waste.wastedSavedSec)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ClashAmberWarn.copy(alpha = 0.14f))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_spark),
-                        contentDescription = null,
-                        tint = ClashCrimson,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.waste_alert_detail, wallStr, savedStr),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ClashCrimson,
-                    )
-                }
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(ClashCrimson.copy(alpha = 0.12f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_spark),
+                    contentDescription = null,
+                    tint = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stringResource(R.string.waste_alert_detail, wallStr, savedStr),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                )
             }
         }
     }
@@ -459,6 +434,10 @@ fun VisualWidgetPreviewCard(
     countdownStyle: CountdownStyle,
     zh: Boolean,
     availableAccountsCount: Int = 1,
+    previewModels: List<WidgetModel> = emptyList(),
+    onSelectPreviewAccount: ((String) -> Unit)? = null,
+    online: OnlineAccountSnapshot? = null,
+    onlineByTag: Map<String, OnlineAccountSnapshot?> = emptyMap(),
 ) {
     val bgBrush = when (themeStyle) {
         WidgetThemeStyle.DARK_SLATE -> Brush.verticalGradient(listOf(ClashSlateTop, ClashSlateBottom))
@@ -466,21 +445,33 @@ fun VisualWidgetPreviewCard(
             Brush.verticalGradient(listOf(ClashWoodTop, ClashOak, ClashWoodBottom))
     }
     val borderColor = when (themeStyle) {
-        WidgetThemeStyle.DARK_SLATE -> Color(0xFF424A59)
-        WidgetThemeStyle.CLASSIC_WOOD, WidgetThemeStyle.COMPACT_TOP3 -> Color(0xFF2A1D13)
+        WidgetThemeStyle.DARK_SLATE -> Color(0xFF39414E)
+        WidgetThemeStyle.CLASSIC_WOOD, WidgetThemeStyle.COMPACT_TOP3 -> Color(0xFF2B1D13)
     }
 
-    val headerBadge = model.townHall?.let { " TH$it" } ?: model.builderHall?.let { " BH$it" } ?: ""
-    val headerSub = model.exportedAt?.let {
+    val headerBadge = model.townHall?.let { " ${model.strings.thShort(it)}" }
+        ?: model.builderHall?.let { " ${model.strings.bhShort(it)}" }
+        ?: ""
+    val updateLabel = model.exportedAt?.let {
         WidgetRenderer.formatUpdateLabel(it, multi = false, strings = model.strings)
+    }
+    val headerSub = listOfNotNull(
+        model.accountTag?.takeIf { it.isNotBlank() },
+        online?.player?.clan?.name?.takeIf { it.isNotBlank() },
+        updateLabel,
+    ).joinToString(" · ").takeIf { it.isNotEmpty() }
+
+    val nowSec = remember(model.exportedAt, online?.fetchedAt) { System.currentTimeMillis() / 1000 }
+    val priorityAlerts = remember(model, online, nowSec) {
+        PriorityAlerts.evaluate(model, online, nowSec, model.strings).take(3)
     }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(bgBrush)
-            .border(2.dp, borderColor, RoundedCornerShape(20.dp))
+            .border(1.2.dp, borderColor, RoundedCornerShape(18.dp))
             .padding(12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -493,8 +484,8 @@ fun VisualWidgetPreviewCard(
                         Text(
                             text = model.playerName,
                             color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp,
+                            fontFamily = ClashDisplayFont,
+                            fontSize = 16.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -503,16 +494,8 @@ fun VisualWidgetPreviewCard(
                             Text(
                                 text = headerBadge,
                                 color = ClashGoldBright,
-                                fontWeight = FontWeight.Bold,
+                                fontFamily = ClashDisplayFont,
                                 fontSize = 12.sp,
-                            )
-                        }
-                        if (availableAccountsCount > 1) {
-                            Text(
-                                text = " ▾",
-                                color = ClashGoldBright,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
                             )
                         }
                     }
@@ -522,10 +505,11 @@ fun VisualWidgetPreviewCard(
                             color = Color(0xFFE9DCC8),
                             fontSize = 10.sp,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                if (model.hasData && model.idleBuildersCount > 0) {
+                if (priorityAlerts.isEmpty() && model.hasData && model.idleBuildersCount > 0) {
                     MicroPill(
                         text = model.strings.freeBadge(model.idleBuildersCount),
                         bgColor = Color(0xFF2A1E14),
@@ -538,11 +522,10 @@ fun VisualWidgetPreviewCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(Brush.verticalGradient(listOf(Color(0xFF523926), Color(0xFF332216))))
-                        .border(1.dp, Color(0xFF8E6A44), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_open_app),
+                        painter = painterResource(R.drawable.ic_widget_settings),
                         contentDescription = null,
                         tint = Color(0xFFFFE8B3),
                         modifier = Modifier.size(12.dp),
@@ -561,7 +544,6 @@ fun VisualWidgetPreviewCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(Brush.verticalGradient(listOf(Color(0xFFFFD768), Color(0xFFE9A92A))))
-                        .border(1.dp, Color(0xFF8A5A10), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Icon(
@@ -580,6 +562,38 @@ fun VisualWidgetPreviewCard(
                 }
             }
 
+            if (priorityAlerts.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    priorityAlerts.forEach { alert ->
+                        val (bgTop, bgBot, txtColor) = when (alert.severity) {
+                            AlertSeverity.CRITICAL -> Triple(Color(0xFFEB5747), Color(0xFFC63226), Color.White)
+                            AlertSeverity.WARNING -> Triple(Color(0xFFFFD966), Color(0xFFE49D20), Color(0xFF3A2008))
+                            AlertSeverity.READY -> Triple(Color(0xFF7BD138), Color(0xFF489E15), Color.White)
+                            AlertSeverity.INFO -> Triple(Color(0xFF489AF7), Color(0xFF2366C9), Color.White)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = alert.shortChipText,
+                                color = txtColor,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
             if (!model.hasData) {
                 Box(
                     modifier = Modifier
@@ -595,7 +609,14 @@ fun VisualWidgetPreviewCard(
                 }
             } else {
                 val previewRows = if (themeStyle == WidgetThemeStyle.COMPACT_TOP3) {
-                    model.top3Rows
+                    buildList {
+                        addAll(model.top3Rows)
+                        if (model.hasLaboratory && model.labRow.kind == RowKind.IDLE && none { it.name == model.labRow.name }) {
+                            add(model.labRow)
+                        } else if (model.hasPetHouse && model.petRow.kind == RowKind.IDLE && none { it.name == model.petRow.name }) {
+                            add(model.petRow)
+                        }
+                    }
                 } else {
                     model.allRows.ifEmpty {
                         listOf(WidgetModelBuilder.idleRow(model.strings.buildersSummaryName, GameIds.BUILDERS_HUT, model.strings))
@@ -641,6 +662,62 @@ fun VisualWidgetPreviewCard(
                     )
                 }
             }
+
+            val tabsToShow = previewModels.takeIf { it.size > 1 }
+            if (tabsToShow != null || availableAccountsCount > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF23160D))
+                        .horizontalScroll(rememberScrollState())
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val items = tabsToShow ?: listOf(model)
+                    items.forEach { m ->
+                        val active = m.accountTag == model.accountTag
+                        val tabOnline = m.accountTag?.let { onlineByTag[it] }
+                        val urgency = PriorityAlerts.accountUrgency(m, tabOnline, nowSec)
+                        val dot = if (urgency == AlertSeverity.CRITICAL || urgency == AlertSeverity.WARNING) "● " else ""
+                        val sub = listOfNotNull(
+                            m.townHall?.let { m.strings.thShort(it) },
+                            m.accountTag,
+                        ).joinToString(" · ")
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (active) Brush.verticalGradient(listOf(Color(0xFFFFD966), Color(0xFFE49D20)))
+                                    else Brush.verticalGradient(listOf(Color(0xFF3A2618), Color(0xFF291A10))),
+                                )
+                                .then(
+                                    if (onSelectPreviewAccount != null && m.accountTag != null) {
+                                        Modifier.clickable { onSelectPreviewAccount(m.accountTag) }
+                                    } else Modifier,
+                                )
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = dot + m.playerName,
+                                color = if (active) Color(0xFF3A2008) else Color(0xFFFFF7E6),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                            if (sub.isNotEmpty()) {
+                                Text(
+                                    text = sub,
+                                    color = if (active) Color(0xFF664010) else Color(0xFFC4AF92),
+                                    fontSize = 8.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -657,8 +734,7 @@ private fun MiniWidgetRow(row: WidgetRow, style: CountdownStyle) {
             .fillMaxWidth()
             .height(28.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (row.kind == RowKind.RUNNING) Color(0xFF2B1E14) else Color(0xFF33261B))
-            .border(1.dp, Color(0xFF1A120B), RoundedCornerShape(8.dp)),
+            .background(if (row.kind == RowKind.RUNNING) Color(0xFF2B1E14) else Color(0xFF33261B)),
     ) {
         if (row.kind == RowKind.RUNNING) {
             Box(
@@ -674,14 +750,13 @@ private fun MiniWidgetRow(row: WidgetRow, style: CountdownStyle) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(28.dp)
-                .padding(horizontal = 5.dp),
+                .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             GameItemIcon(
                 iconIds = row.iconIds,
                 fallbackIcon = row.fallbackIcon,
-                size = 20.dp,
-                slotBg = Color(0xFF3E2C1E),
+                size = 18.dp,
             )
             val lv = row.levelText?.takeIf { row.kind == RowKind.RUNNING }
                 ?.let { if (row.showArrow) " → $it" else " $it" } ?: ""

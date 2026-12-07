@@ -27,6 +27,10 @@ object ExportParser {
 
         val tag = (root["tag"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.uppercase()
         if (tag == null || !tag.startsWith("#")) return ParseResult.Invalid("Missing or invalid tag")
+        val parsedName = listOf("name", "playerName", "player_name")
+            .firstNotNullOfOrNull { key ->
+                (root[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(AppSettings::cleanName)?.takeIf { it.isNotEmpty() }
+            }
         val timestamp = (root["timestamp"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
             ?: return ParseResult.Invalid("Missing or invalid timestamp")
         val buildings = root["buildings"] as? JsonArray
@@ -144,6 +148,7 @@ object ExportParser {
                 petHouseLevel = petHouseLevel,
                 helperHutLevel = helperHutLevel,
                 starLaboratoryLevel = starLaboratoryLevel,
+                playerName = parsedName,
             )
         )
     }
@@ -181,8 +186,11 @@ object ExportParser {
         )
     }
 
-    /** True only for an actual `true` value (`"helper_recurrent": false` is common). */
-    private fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
+    /** True for JSON `true` or integer `1` (`"helper_recurrent": false` is common). */
+    private fun JsonObject.flag(key: String): Boolean {
+        val p = this[key] as? JsonPrimitive ?: return false
+        return p.booleanOrNull == true || (!p.isString && p.intOrNull == 1)
+    }
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
     private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
     private fun JsonObject.array(key: String): JsonArray? = this[key] as? JsonArray

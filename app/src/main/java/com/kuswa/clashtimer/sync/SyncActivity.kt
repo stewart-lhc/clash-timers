@@ -24,8 +24,10 @@ class SyncActivity : ComponentActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var hasProcessed = false
+    private var clipboardRetries = 0
 
-    private val focusFallback = Runnable { startClipboardSync(viaFallback = true) }
+    private val retryClipboard = Runnable { attemptClipboardSync(viaFallback = false) }
+    private val focusFallback = Runnable { attemptClipboardSync(viaFallback = true) }
     private val hardTimeout = Runnable {
         if (!silentMode) log(false, "Sync screen timed out without finishing")
         finishQuietly()
@@ -71,19 +73,32 @@ class SyncActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (!hasProcessed && !isShareIntent) {
-            if (hasWindowFocus()) startClipboardSync(viaFallback = false)
-            else handler.postDelayed(focusFallback, FOCUS_FALLBACK_MS)
+            handler.removeCallbacks(focusFallback)
+            handler.postDelayed(focusFallback, FOCUS_FALLBACK_MS)
+            if (hasWindowFocus()) attemptClipboardSync(viaFallback = false)
         }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !isShareIntent) startClipboardSync(viaFallback = false)
+        if (hasFocus && !hasProcessed && !isShareIntent) attemptClipboardSync(viaFallback = false)
     }
 
-    private fun startClipboardSync(viaFallback: Boolean) {
+    private fun attemptClipboardSync(viaFallback: Boolean) {
         if (hasProcessed) return
         val text = SyncRunner.readClipboard(this)
+        if (!text.isNullOrBlank()) {
+            handler.removeCallbacks(retryClipboard)
+            handler.removeCallbacks(focusFallback)
+            runSyncWithText(text)
+            return
+        }
+        if (!viaFallback && clipboardRetries < CLIPBOARD_RETRY_DELAYS_MS.size) {
+            val delay = CLIPBOARD_RETRY_DELAYS_MS[clipboardRetries++]
+            handler.removeCallbacks(retryClipboard)
+            handler.postDelayed(retryClipboard, delay)
+            return
+        }
         if (viaFallback && !silentMode) {
             log(null, "No window focus after ${FOCUS_FALLBACK_MS} ms; read clipboard anyway")
         }
@@ -93,6 +108,7 @@ class SyncActivity : ComponentActivity() {
     private fun runSyncWithText(rawText: String?) {
         if (hasProcessed) return
         hasProcessed = true
+        handler.removeCallbacks(retryClipboard)
         handler.removeCallbacks(focusFallback)
 
         val currentSource = source
@@ -139,6 +155,7 @@ class SyncActivity : ComponentActivity() {
         const val SOURCE_TILE = "tile"
         const val SOURCE_SHARE = "share"
         const val SOURCE_AUTO = "auto"
+        private val CLIPBOARD_RETRY_DELAYS_MS = longArrayOf(120L, 250L, 450L)
         private const val FOCUS_FALLBACK_MS = 1500L
         private const val HARD_TIMEOUT_MS = 8000L
 

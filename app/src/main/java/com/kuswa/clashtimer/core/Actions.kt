@@ -7,6 +7,8 @@ object WidgetActions {
     const val HELPER = "helper"
     const val ADD_BOOST = "add"
     const val UNDO_BOOST = "undo"
+    const val SWITCH_ACCOUNT = "switch_account"
+    const val TAB_PAGE = "tab_page"
 
     /**
      * Green `+` / gold `H` on a row. `+` links the category's helper to [jobKey], moving it off any
@@ -225,7 +227,17 @@ object FinishNotices {
         val trackedJobs = export.jobs + if (settings.villageScope != VillageScope.HOME) export.bbJobs else emptyList()
         val timings = trackedJobs.map { it to engine.finishTime(it, export, state.links, state.boosts) }
         val jobs = timings.map { it.second }.filter { !Finish.isDone(it, calNow) }
-        val helpers = HelperStatuses.of(state, settings.boosts, calNow).filterIsInstance<HelperStatus.Cooldown>().map { it.readyAt }
+        val helpers = HelperStatuses.of(state, settings.boosts, calNow).mapNotNull { h ->
+            when (h) {
+                is HelperStatus.Cooldown -> h.readyAt
+                is HelperStatus.Working -> if (h.nextSession == null && h.kind.linkedKey(state.links) == null) {
+                    export.helper(h.kind.dataId)?.cooldown?.let { export.timestamp + it }?.takeIf { it > calNow }
+                } else {
+                    null
+                }
+                is HelperStatus.Ready -> null
+            }
+        }
         val utilityHelpers = if (includeAllHelpers) {
             AllHelpers.of(state, settings.boosts, calNow)
                 .filterIsInstance<AllHelperStatus.Cooldown>()

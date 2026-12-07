@@ -106,9 +106,17 @@ class MultiWidgetConfigTest {
         val (afterB1, oB1) = AccountSync.apply(afterA1, jB1)
         assertTrue(oB1 is SyncLogic.Outcome.Synced)
         assertEquals(listOf("#AAA", "#BBB"), afterB1.orderedTags)
-        // With 2 accounts, unnamed accounts fall back to their tag rather than generic playerName.
-        assertEquals("#AAA", afterB1.displayLabel("#AAA", "Main"))
-        assertEquals("#BBB", afterB1.displayLabel("#BBB", "Main"))
+        // With 2 unnamed accounts, displayLabel falls back to friendly numbered village names (never raw #TAG).
+        assertEquals("Village 1", afterB1.displayLabel("#AAA", "Main"))
+        assertEquals("Village 2", afterB1.displayLabel("#BBB", "Main"))
+        assertEquals("村庄 1", afterB1.displayLabel("#AAA", "首领", ChineseCoreStrings))
+        assertEquals("村庄 2", afterB1.displayLabel("#BBB", "首领", ChineseCoreStrings))
+        assertFalse(afterB1.hasExplicitName("#AAA"))
+
+        // promoteSinglePlayerName preserves the global playerName onto the sole account before adding a 2nd.
+        val promoted = afterA1.promoteSinglePlayerName("Kuswa")
+        assertEquals("Kuswa", promoted.displayNames["#AAA"])
+        assertTrue(promoted.hasExplicitName("#AAA"))
 
         val withName = afterB1.withDisplayName("#AAA", "大号")
         val (afterA2, oA2) = AccountSync.apply(withName, jA2)
@@ -116,6 +124,33 @@ class MultiWidgetConfigTest {
         assertEquals("大号", afterA2.displayLabel("#AAA", "Main"))
         assertEquals(3000L, afterA2.byTag.getValue("#AAA").export?.timestamp)
         assertEquals(2000L, afterA2.byTag.getValue("#BBB").export?.timestamp)
+    }
+
+    @Test
+    fun widgetBottomTabWindowHandlesDirectAndPagedAccounts() {
+        val cfg = WidgetConfig(widgetId = 50)
+        // <= 4 accounts fit directly with no paging arrows.
+        val four = listOf("#A1", "#B2", "#C3", "#D4")
+        val w4 = cfg.visibleTabWindow(four)
+        assertFalse(w4.needsPaging)
+        assertEquals(four, w4.tags)
+
+        // > 4 accounts show 3 wrapping tabs + paging arrows.
+        val six = listOf("#A1", "#B2", "#C3", "#D4", "#E5", "#F6")
+        val w6 = cfg.visibleTabWindow(six)
+        assertTrue(w6.needsPaging)
+        assertEquals(listOf("#A1", "#B2", "#C3"), w6.tags)
+
+        val shiftedRight = cfg.shiftTabWindow(six, 1)
+        assertEquals(listOf("#B2", "#C3", "#D4"), shiftedRight.visibleTabWindow(six).tags)
+
+        val shiftedLeftWrap = cfg.shiftTabWindow(six, -1)
+        assertEquals(listOf("#F6", "#A1", "#B2"), shiftedLeftWrap.visibleTabWindow(six).tags)
+
+        // Selecting an off-window account jumps the window to keep it visible.
+        val jumped = cfg.withActiveAccount("#E5", six)
+        assertEquals("#E5", jumped.activeAccountTag)
+        assertEquals(listOf("#E5", "#F6", "#A1"), jumped.visibleTabWindow(six).tags)
     }
 
     @Test
@@ -157,5 +192,56 @@ class MultiWidgetConfigTest {
         assertNotEquals(c0, c1)
         assertNotEquals(c1, c2)
         assertTrue(c1 >= 1_000 && c2 >= 1_000)
+    }
+
+    @Test
+    fun onAccountSyncedAutoExpandsSingleAccountWidgetAndSwitchesActiveTag() {
+        val a0 = Accounts(byTag = mapOf("#AAA" to AppState()), current = "#AAA")
+        val a2 = Accounts(byTag = mapOf("#AAA" to AppState(), "#BBB" to AppState()), current = "#BBB")
+        val a3 = Accounts(byTag = mapOf("#AAA" to AppState(), "#BBB" to AppState(), "#CCC" to AppState()), current = "#CCC")
+
+        // 1. All-accounts widget with sticky activeAccountTag="#AAA" switches to "#BBB" when #BBB is imported
+        val c1 = WidgetConfigs(mapOf(10 to WidgetConfig(10, activeAccountTag = "#AAA")))
+            .onAccountSynced("#BBB", beforeAccounts = a0, afterAccounts = a2, isNewAccount = true)
+        assertEquals(listOf("#AAA", "#BBB"), c1.configFor(10).resolvedTags(a2))
+        assertEquals("#BBB", c1.configFor(10).resolvedActiveTag(a2))
+
+        // 2. Single-account pinned/legacy widget when only #AAA existed auto-expands to include #BBB and switches
+        val c2 = WidgetConfigs(mapOf(20 to WidgetConfig(20, accountTags = listOf("#AAA"), activeAccountTag = "#AAA")))
+            .onAccountSynced("#BBB", beforeAccounts = a0, afterAccounts = a2, isNewAccount = true)
+        assertTrue(c2.configFor(20).isAllAccounts)
+        assertEquals(listOf("#AAA", "#BBB"), c2.configFor(20).resolvedTags(a2))
+        assertEquals("#BBB", c2.configFor(20).resolvedActiveTag(a2))
+
+        val c2Legacy = WidgetConfigs(mapOf(21 to WidgetConfig(21, accountTag = "#AAA")))
+            .onAccountSynced("#BBB", beforeAccounts = a0, afterAccounts = a2, isNewAccount = true)
+        assertTrue(c2Legacy.configFor(21).isAllAccounts)
+        assertEquals("#BBB", c2Legacy.configFor(21).resolvedActiveTag(a2))
+
+        // 3. Explicit subset widgets (Widget 1=["#AAA"], Widget 2=["#BBB"] out of {#AAA, #BBB}) stay pinned when #CCC is imported
+        val c3 = WidgetConfigs(
+            mapOf(
+                31 to WidgetConfig(31, accountTags = listOf("#AAA"), activeAccountTag = "#AAA"),
+                32 to WidgetConfig(32, accountTags = listOf("#BBB"), activeAccountTag = "#BBB"),
+            ),
+        ).onAccountSynced("#CCC", beforeAccounts = a2, afterAccounts = a3, isNewAccount = true)
+        assertEquals(listOf("#AAA"), c3.configFor(31).resolvedTags(a3))
+        assertEquals("#AAA", c3.configFor(31).resolvedActiveTag(a3))
+        assertEquals(listOf("#BBB"), c3.configFor(32).resolvedTags(a3))
+        assertEquals("#BBB", c3.configFor(32).resolvedActiveTag(a3))
+
+        // 4. Re-syncing existing #AAA on an all-accounts widget currently on #BBB switches activeAccountTag to "#AAA"
+        val c4 = c1.onAccountSynced("#AAA", beforeAccounts = a2, afterAccounts = a2, isNewAccount = false)
+        assertEquals("#AAA", c4.configFor(10).resolvedActiveTag(a2))
+
+        // 5. followAppAccount updates all-accounts widgets without touching explicitly pinned widgets
+        val c5 = WidgetConfigs(
+            mapOf(
+                41 to WidgetConfig(41, activeAccountTag = "#AAA"),
+                42 to WidgetConfig(42, accountTags = listOf("#AAA"), activeAccountTag = "#AAA"),
+            ),
+        ).followAppAccount("#BBB", a2)
+        assertEquals("#BBB", c5.configFor(41).resolvedActiveTag(a2))
+        assertEquals("#AAA", c5.configFor(42).resolvedActiveTag(a2))
     }
 }

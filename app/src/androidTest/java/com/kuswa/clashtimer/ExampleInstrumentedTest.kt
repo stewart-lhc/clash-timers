@@ -19,6 +19,6 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.kuswa.clashtimer", appContext.packageName)
+        assertEquals("com.kuswa.clashtimer.custom", appContext.packageName)
     }
 }

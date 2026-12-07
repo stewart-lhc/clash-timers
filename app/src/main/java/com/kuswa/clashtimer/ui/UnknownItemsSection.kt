@@ -9,6 +9,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +47,8 @@ import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.sync.SyncRunner
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
+import com.kuswa.clashtimer.ui.theme.ClashGold
+import com.kuswa.clashtimer.ui.theme.ClashTheme
 import com.kuswa.clashtimer.widget.WidgetIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,11 +57,11 @@ import kotlinx.coroutines.withContext
 @Composable
 fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
     val context = LocalContext.current
+    val palette = ClashTheme.colors
     val scope = rememberCoroutineScope()
     val repo = remember { StateRepository(context) }
     val icons = remember { WidgetIcons.get(context) }
     val strings = remember(context) { LocaleController.coreStrings(context) }
-    val zh = strings.isChinese
     val items = remember(exports, user, context) {
         UnknownItems.find(
             exports,
@@ -99,16 +99,8 @@ fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
             badgeText = if (exports.isEmpty()) null else if (items.isEmpty()) badgeComplete else "${items.size}",
             badgeColor = if (items.isEmpty()) ClashEmerald else ClashAmberWarn,
         )
-        if (exports.isEmpty()) {
-            Text(stringResource(R.string.unknown_items_sync_first), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            return@ClashCard
-        }
-        if (items.isEmpty()) {
-            Text(stringResource(R.string.unknown_items_all_known), style = MaterialTheme.typography.bodySmall, color = ClashEmerald)
-            return@ClashCard
-        }
-        Text(stringResource(R.string.unknown_items_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        Text(stringResource(R.string.unknown_items_desc), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ClashGold, fontWeight = FontWeight.Bold) }
         for (item in items) {
             UnknownItemRow(
                 item = item,
@@ -146,6 +138,7 @@ private fun UnknownItemRow(
     onPick: () -> Unit,
     onRemoveIcon: () -> Unit,
 ) {
+    val palette = ClashTheme.colors
     var name by remember(item.item.dataId, item.userName) { mutableStateOf(item.userName ?: "") }
     val missing = listOfNotNull(
         stringResource(R.string.unknown_item_missing_name).takeIf { item.missingName },
@@ -161,7 +154,8 @@ private fun UnknownItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .background(palette.cardInnerBg)
+            .border(1.dp, palette.slotBorder, RoundedCornerShape(14.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -171,7 +165,8 @@ private fun UnknownItemRow(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(palette.slotBg)
+                        .border(1.dp, palette.slotBorder, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(preview.asImageBitmap(), contentDescription = null, modifier = Modifier.size(34.dp))
@@ -184,27 +179,35 @@ private fun UnknownItemRow(
                 )
             }
             Column(Modifier.weight(1f)) {
-                Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                 Text(missing, style = MaterialTheme.typography.labelSmall, color = ClashAmberWarn)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ClashTextField(
                 value = name,
                 onValueChange = { name = it.take(UserItems.MAX_NAME) },
-                singleLine = true,
-                label = { Text(stringResource(if (item.missingName) R.string.unknown_item_label_name else R.string.unknown_item_label_own)) },
+                label = stringResource(if (item.missingName) R.string.unknown_item_label_name else R.string.unknown_item_label_own),
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(onClick = { onSaveName(name) }, enabled = name.trim() != (item.userName ?: "")) {
+            ClashButton(
+                onClick = { onSaveName(name) },
+                enabled = name.trim() != (item.userName ?: ""),
+                tone = ClashButtonTone.EMERALD,
+                compact = true,
+            ) {
                 Text(stringResource(R.string.btn_save))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onPick) {
+            ClashButton(onClick = onPick, tone = ClashButtonTone.OAK, compact = true) {
                 Text(stringResource(if (item.hasUserIcon) R.string.btn_change_image else R.string.btn_pick_image))
             }
-            if (item.hasUserIcon) TextButton(onClick = onRemoveIcon) { Text(stringResource(R.string.btn_remove_image)) }
+            if (item.hasUserIcon) {
+                ClashButton(onClick = onRemoveIcon, tone = ClashButtonTone.CRIMSON, compact = true) {
+                    Text(stringResource(R.string.btn_remove_image))
+                }
+            }
         }
     }
 }

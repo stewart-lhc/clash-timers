@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,11 +35,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AppSettings
@@ -51,18 +52,24 @@ import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.data.Times
+import com.kuswa.clashtimer.ui.ClashOutlinedText
 import com.kuswa.clashtimer.ui.MicroPill
 import com.kuswa.clashtimer.ui.theme.ClashBbTop
+import com.kuswa.clashtimer.ui.theme.ClashDisplayFont
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
+import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashGold
 import com.kuswa.clashtimer.ui.theme.ClashGoldBright
+import com.kuswa.clashtimer.ui.theme.ClashOak
 import com.kuswa.clashtimer.ui.theme.ClashOakDeep
+import com.kuswa.clashtimer.ui.theme.ClashTheme
 import com.kuswa.clashtimer.ui.theme.ClashTimerTheme
+import com.kuswa.clashtimer.ui.theme.ClashWoodBottom
+import com.kuswa.clashtimer.ui.theme.ClashWoodTop
 import kotlinx.coroutines.launch
 
 /**
- * Floating translucent dropdown picker launched when the user taps the top account title (`▾`)
- * on a multi-account desktop widget. Switches the widget's active account in place and finishes.
+ * Floating translucent account picker dialog (fallback launcher / deep-link helper).
  */
 class WidgetAccountPickerActivity : ComponentActivity() {
 
@@ -99,6 +106,8 @@ class WidgetAccountPickerActivity : ComponentActivity() {
             val now = remember { System.currentTimeMillis() / 1000 }
 
             ClashTimerTheme {
+                val palette = ClashTheme.colors
+                val shape = RoundedCornerShape(22.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -109,46 +118,55 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                         .padding(horizontal = 24.dp, vertical = 72.dp),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Surface(
+                    Column(
                         modifier = Modifier
                             .widthIn(max = 360.dp)
                             .fillMaxWidth()
+                            .clip(shape)
+                            .background(palette.cardBg)
+                            .border(2.dp, palette.heroBorder, shape)
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
                             ) {},
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 6.dp,
-                        shadowElevation = 12.dp,
-                        border = BorderStroke(1.5.dp, ClashGold.copy(alpha = 0.65f)),
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Brush.verticalGradient(listOf(ClashWoodTop, ClashOak, ClashWoodBottom)))
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                        ) {
+                            ClashOutlinedText(
+                                text = androidx.compose.ui.res.stringResource(R.string.picker_title),
+                                color = ClashGoldBright,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = ClashDisplayFont,
+                                    fontSize = 18.sp,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            MicroPill(
+                                text = "${pool.size}",
+                                bgColor = ClashGoldBright,
+                                textColor = ClashOakDeep,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(palette.dockRail),
+                        )
                         Column(
                             modifier = Modifier
                                 .padding(14.dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                            ) {
-                                Text(
-                                    text = androidx.compose.ui.res.stringResource(R.string.picker_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                MicroPill(
-                                    text = "${pool.size}",
-                                    bgColor = ClashGold.copy(alpha = 0.16f),
-                                    textColor = ClashGold,
-                                )
-                            }
-
                             pool.forEach { tag ->
                                 val state = accounts.byTag[tag] ?: return@forEach
-                                val label = accounts.displayLabel(tag, settings.displayName(strings))
+                                val label = accounts.displayLabel(tag, settings.displayName(strings), strings)
                                 val eff = settings.copy(playerName = label, villageScope = VillageScope.MIXED)
                                 val model = WidgetModelBuilder.build(state, eff, names, times, now, strings = strings)
                                 val selected = tag == activeTag
@@ -160,19 +178,19 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(
-                                            if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            if (selected) {
+                                                if (palette.isDark) Color(0xFF3A2918) else Color(0xFFFFF1CE)
+                                            } else palette.cardInnerBg,
                                         )
                                         .border(
-                                            width = 1.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) ClashGold else palette.slotBorder,
                                             shape = RoundedCornerShape(14.dp),
                                         )
                                         .clickable {
                                             scope.launch {
                                                 repo.updateWidgetConfigs {
-                                                    it.withConfig(cfg.copy(activeAccountTag = tag))
+                                                    it.withConfig(cfg.withActiveAccount(tag, pool))
                                                 }
                                                 WidgetUpdater.updateWidget(context, widgetId, "switch")
                                                 finish()
@@ -180,12 +198,13 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                                         }
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                 ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(
                                                 text = label,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
+                                                color = palette.textPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false),
@@ -208,7 +227,7 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                                             }
                                         }
                                         val meta = buildList {
-                                            if (label != tag) add(tag)
+                                            add(tag)
                                             if (model.idleBuildersCount > 0) {
                                                 add(strings.freeBadge(model.idleBuildersCount))
                                             }
@@ -216,15 +235,13 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                                                 add(strings.updatedAtLabel(updateClock))
                                             }
                                         }.joinToString(" · ")
-                                        if (meta.isNotEmpty()) {
-                                            Text(
-                                                text = meta,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                     if (selected) {
                                         Spacer(Modifier.width(8.dp))
@@ -232,13 +249,13 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                                             modifier = Modifier
                                                 .size(24.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(ClashEmerald.copy(alpha = 0.16f)),
+                                                .background(ClashEmerald.copy(alpha = 0.2f)),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_check),
                                                 contentDescription = null,
-                                                tint = ClashEmerald,
+                                                tint = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
                                                 modifier = Modifier.size(14.dp),
                                             )
                                         }

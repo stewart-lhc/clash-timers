@@ -202,4 +202,12 @@ class ExportParserTest {
             .forEach { (a, b) -> assertEquals(a.key, b.key); assertEquals(3600L, extra(a, b)) }
         assertEquals(0L, extra(export1.petJob!!, export2.petJob!!))
     }
+
+    @Test fun parsesOptionalPlayerNameAndLeavesNullWhenAbsent() {
+        assertNull(export1.playerName)
+        val withName = (ExportParser.parse("""{"tag":"#A","name":"  龙骑士  ","timestamp":5,"buildings":[]}""") as ParseResult.Success).export
+        assertEquals("龙骑士", withName.playerName)
+        val withCamel = (ExportParser.parse("""{"tag":"#B","playerName":"ChiefTwo","timestamp":5,"buildings":[]}""") as ParseResult.Success).export
+        assertEquals("ChiefTwo", withCamel.playerName)
+    }
 }
