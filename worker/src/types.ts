@@ -1,5 +1,8 @@
 export interface WorkerEnv {
   UPSTREAM_BASE_URL?: string;
+  CLASHKING_BASE_URL?: string;
+  STATIC_DATA_URL?: string;
+  NEWS_BLOG_URL?: string;
   WHITELIST_IP_HINT?: string;
   SUPERCELL_API_KEY?: string;
   APP_CLIENT_TOKEN?: string;
@@ -49,6 +52,16 @@ export interface RawLegendSeason {
   trophies?: number;
 }
 
+export interface RawAchievement {
+  name: string;
+  stars?: number;
+  value?: number;
+  target?: number;
+  info?: string;
+  completionInfo?: string | null;
+  village?: string;
+}
+
 export interface RawPlayer {
   tag: string;
   name: string;
@@ -80,12 +93,25 @@ export interface RawPlayer {
   legendStatistics?: {
     legendTrophies?: number;
     currentSeason?: RawLegendSeason;
+    previousSeason?: RawLegendSeason;
     bestSeason?: RawLegendSeason;
   };
   heroes?: RawHeroItem[];
   heroEquipment?: RawEquipmentItem[];
   troops?: RawUnitItem[];
   spells?: RawUnitItem[];
+  achievements?: RawAchievement[];
+}
+
+export interface RawClanMember {
+  tag: string;
+  name: string;
+  role?: string;
+  townHallLevel?: number;
+  trophies?: number;
+  donations?: number;
+  donationsReceived?: number;
+  clanRank?: number;
 }
 
 export interface RawClan {
@@ -98,8 +124,13 @@ export interface RawClan {
   warWins?: number;
   isWarLogPublic?: boolean;
   warLeague?: { id?: number; name?: string };
-  clanCapital?: { capitalHallLevel?: number };
+  capitalLeague?: { id?: number; name?: string };
+  clanCapital?: {
+    capitalHallLevel?: number;
+    districts?: Array<{ id?: number; name?: string; districtHallLevel?: number }>;
+  };
   badgeUrls?: RawIconUrls;
+  memberList?: RawClanMember[];
 }
 
 export interface RawWarAttack {
@@ -116,6 +147,8 @@ export interface RawWarMember {
   townhallLevel?: number;
   mapPosition?: number;
   attacks?: RawWarAttack[];
+  opponentAttacks?: number;
+  bestOpponentAttack?: RawWarAttack;
 }
 
 export interface RawWarClan {
@@ -157,6 +190,29 @@ export interface RawRaidMember {
   capitalResourcesLooted?: number;
 }
 
+export interface RawRaidDistrictLog {
+  id?: number;
+  name?: string;
+  districtHallLevel?: number;
+  destructionPercent?: number;
+  stars?: number;
+  attackCount?: number;
+  totalLooted?: number;
+}
+
+export interface RawRaidAttackLogEntry {
+  defender?: {
+    tag?: string;
+    name?: string;
+    level?: number;
+    badgeUrls?: RawIconUrls;
+  };
+  attackCount?: number;
+  districtCount?: number;
+  districtsDestroyed?: number;
+  districts?: RawRaidDistrictLog[];
+}
+
 export interface RawRaidSeason {
   state?: string;
   startTime?: string;
@@ -168,6 +224,32 @@ export interface RawRaidSeason {
   offensiveReward?: number;
   defensiveReward?: number;
   members?: RawRaidMember[];
+  attackLog?: RawRaidAttackLogEntry[];
+}
+
+export interface RawWarLogEntry {
+  result?: string;
+  endTime?: string;
+  teamSize?: number;
+  attacksPerMember?: number;
+  battleModifier?: string;
+  clan?: {
+    tag?: string;
+    name?: string;
+    clanLevel?: number;
+    stars?: number;
+    destructionPercentage?: number;
+    attacks?: number;
+    badgeUrls?: RawIconUrls;
+  };
+  opponent?: {
+    tag?: string;
+    name?: string;
+    clanLevel?: number;
+    stars?: number;
+    destructionPercentage?: number;
+    badgeUrls?: RawIconUrls;
+  };
 }
 
 export interface OnlineEquipment {
@@ -211,6 +293,29 @@ export interface MaxingSummary {
   builderBase: MaxingCategoryStat;
 }
 
+export interface OnlineAchievement {
+  name: string;
+  stars: number;
+  value: number;
+  target: number;
+  village: string;
+}
+
+export interface OnlineCapitalDistrict {
+  name: string;
+  level: number;
+}
+
+export interface OnlineClanMember {
+  tag: string;
+  name: string;
+  role: string;
+  townHallLevel: number;
+  trophies: number;
+  donations: number;
+  donationsReceived: number;
+}
+
 export interface OnlineClan {
   tag: string;
   name: string;
@@ -223,6 +328,9 @@ export interface OnlineClan {
   warLeague: string | null;
   isWarLogPublic: boolean | null;
   capitalHallLevel: number | null;
+  capitalLeague: string | null;
+  capitalDistricts: OnlineCapitalDistrict[];
+  memberRoster: OnlineClanMember[];
 }
 
 export interface OnlinePlayer {
@@ -248,6 +356,13 @@ export interface OnlinePlayer {
   builderBaseLeague: string | null;
   legendRank: number | null;
   legendTrophies: number | null;
+  legendPrevRank: number | null;
+  legendPrevTrophies: number | null;
+  legendBestRank: number | null;
+  legendBestTrophies: number | null;
+  activeSuperTroops: string[];
+  achievements: OnlineAchievement[];
+  gamesChampionPoints: number;
   clan: OnlineClan | null;
   heroes: OnlineHero[];
   heroEquipment: OnlineEquipment[];
@@ -272,10 +387,42 @@ export interface OnlineWarMember {
   attacksTotal: number;
 }
 
+export interface OnlineWarEnemyBase {
+  tag: string;
+  name: string;
+  townHallLevel: number;
+  mapPosition: number;
+  bestStars: number;
+  bestDestruction: number;
+  defensesCount: number;
+}
+
+export interface OnlineCwlStanding {
+  tag: string;
+  name: string;
+  badgeUrl: string | null;
+  stars: number;
+  destruction: number;
+  warsWon: number;
+  warsPlayed: number;
+  isOurClan: boolean;
+}
+
+export interface OnlineCwlMemberStat {
+  tag: string;
+  name: string;
+  townHallLevel: number;
+  stars: number;
+  destruction: number;
+  attacksUsed: number;
+  attacksPossible: number;
+}
+
 export interface OnlineWarSnapshot {
   warType: "regular" | "cwl" | "none";
   state: string;
   cwlRound: number | null;
+  battleModifier: string | null;
   teamSize: number;
   attacksPerMember: number;
   preparationStartTime: number | null;
@@ -299,6 +446,29 @@ export interface OnlineWarSnapshot {
   playerBestStars: number;
   playerAttacks: OnlineWarAttack[];
   unattackedMembers: OnlineWarMember[];
+  opponentMembers: OnlineWarEnemyBase[];
+  cwlSeason: string | null;
+  cwlStandings: OnlineCwlStanding[];
+  cwlBonusCandidates: OnlineCwlMemberStat[];
+}
+
+export interface OnlineRaidDistrict {
+  enemyClanName: string;
+  districtName: string;
+  hallLevel: number;
+  destructionPercent: number;
+  attackCount: number;
+}
+
+export interface OnlineRaidHistoryItem {
+  startTime: number | null;
+  endTime: number | null;
+  totalLoot: number;
+  raidsCompleted: number;
+  offensiveReward: number;
+  defensiveReward: number;
+  playerAttacksUsed: number;
+  playerLooted: number;
 }
 
 export interface OnlineRaidSnapshot {
@@ -317,6 +487,8 @@ export interface OnlineRaidSnapshot {
   playerBonusAttackLimit: number;
   playerLooted: number;
   participantsCount: number;
+  currentDistricts: OnlineRaidDistrict[];
+  recentSeasons: OnlineRaidHistoryItem[];
 }
 
 export interface BundleResponse {

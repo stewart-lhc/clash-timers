@@ -58,6 +58,9 @@ import com.kuswa.clashtimer.core.AppState
 import com.kuswa.clashtimer.core.ArmyCompItem
 import com.kuswa.clashtimer.core.ArmyReadinessChecker
 import com.kuswa.clashtimer.core.BaseLayoutItem
+import com.kuswa.clashtimer.core.GameCatalog
+import com.kuswa.clashtimer.core.VillageExport
+import com.kuswa.clashtimer.data.GameCatalogLoader
 import com.kuswa.clashtimer.core.LibraryFavorites
 import com.kuswa.clashtimer.core.LibraryMetaResponse
 import com.kuswa.clashtimer.core.OnlinePlayer
@@ -107,8 +110,10 @@ fun LibrarySection(
     val catalog = remember(context) { ArmyCatalog.get(context) }
 
     val onlinePlayer = state?.online?.player
-    val playerHomeTh = onlinePlayer?.townHallLevel ?: state?.export?.townHallLevel
-    val playerBuilderBh = onlinePlayer?.builderHallLevel ?: state?.export?.builderHallLevel
+    val export = state?.export
+    val gameCatalog = remember(context) { GameCatalogLoader.get(context) }
+    val playerHomeTh = onlinePlayer?.townHallLevel ?: export?.townHallLevel
+    val playerBuilderBh = onlinePlayer?.builderHallLevel ?: export?.builderHallLevel
     val defaultRegion = remember(context, langZh) { ClashDeepLinkLauncher.defaultRegion(context, langZh) }
 
     var subTab by rememberSaveable { mutableStateOf(LibrarySubTab.BASES) }
@@ -280,6 +285,8 @@ fun LibrarySection(
             base = target.base,
             army = target.army,
             onlinePlayer = onlinePlayer,
+            export = export,
+            gameCatalog = gameCatalog,
             langZh = langZh,
             isFavorited = when {
                 target.base != null -> favorites.isBaseFavorited(target.base.id)
@@ -951,7 +958,9 @@ fun LibrarySection(
                         ArmyCard(
                             item = item,
                             onlinePlayer = onlinePlayer,
+                            export = export,
                             catalog = catalog,
+                            gameCatalog = gameCatalog,
                             langZh = langZh,
                             isFavorited = favorites.isArmyFavorited(item.id),
                             onOpenDetail = { autoVideo ->
@@ -1049,7 +1058,9 @@ fun LibrarySection(
                             ArmyCard(
                                 item = item,
                                 onlinePlayer = onlinePlayer,
+                                export = export,
                                 catalog = catalog,
+                                gameCatalog = gameCatalog,
                                 langZh = langZh,
                                 isFavorited = true,
                                 onOpenDetail = { autoVideo ->
@@ -1385,7 +1396,9 @@ private fun BaseCard(
 private fun ArmyCard(
     item: ArmyCompItem,
     onlinePlayer: OnlinePlayer?,
+    export: VillageExport? = null,
     catalog: ArmyCatalog,
+    gameCatalog: GameCatalog? = null,
     langZh: Boolean,
     isFavorited: Boolean,
     onOpenDetail: (Boolean) -> Unit,
@@ -1394,8 +1407,12 @@ private fun ArmyCard(
 ) {
     val palette = ClashTheme.colors
     val parsed = item.parsedArmy
-    val readiness = remember(parsed, onlinePlayer) {
-        ArmyReadinessChecker.evaluate(parsed, onlinePlayer)
+    val readiness = remember(parsed, onlinePlayer, export, gameCatalog) {
+        if (onlinePlayer != null) {
+            ArmyReadinessChecker.evaluate(parsed, onlinePlayer, gameCatalog)
+        } else {
+            ArmyReadinessChecker.evaluateOffline(parsed, export, gameCatalog ?: GameCatalog.EMPTY)
+        }
     }
     val hasExactArmyVideo = item.primaryVideo != null && item.videoMatchType == "exact"
 
@@ -1451,6 +1468,20 @@ private fun ArmyCard(
                     textColor = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
                 )
                 ReadinessLevel.UNKNOWN -> Unit
+            }
+            if (readiness.matchedActiveSuperTroops.isNotEmpty()) {
+                ClashBadge(
+                    text = if (langZh) "超级兵已开" else "Super On",
+                    bgColor = ClashRoyalBlue.copy(alpha = 0.16f),
+                    textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                )
+            }
+            if (readiness.underleveled.isNotEmpty()) {
+                ClashBadge(
+                    text = if (langZh) "${readiness.underleveled.size}低级" else "${readiness.underleveled.size} low",
+                    bgColor = ClashGold.copy(alpha = 0.16f),
+                    textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                )
             }
             Box(
                 modifier = Modifier

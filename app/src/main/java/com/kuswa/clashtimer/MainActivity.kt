@@ -73,6 +73,7 @@ import com.kuswa.clashtimer.core.AppState
 import com.kuswa.clashtimer.core.BoostPill
 import com.kuswa.clashtimer.core.BoostType
 import com.kuswa.clashtimer.core.CoreStrings
+import com.kuswa.clashtimer.core.EventsMetaResponse
 import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.HelperStatuses
@@ -105,7 +106,10 @@ import com.kuswa.clashtimer.ui.ClashCard
 import com.kuswa.clashtimer.ui.ClashDialog
 import com.kuswa.clashtimer.ui.ClashDivider
 import com.kuswa.clashtimer.ui.ClashSegmentedBar
+import com.kuswa.clashtimer.ui.EventCycleStrip
+import com.kuswa.clashtimer.ui.EventsCalendarDialog
 import com.kuswa.clashtimer.ui.LibrarySection
+import com.kuswa.clashtimer.ui.MaintenanceBanner
 import com.kuswa.clashtimer.ui.MicroPill
 import com.kuswa.clashtimer.ui.PlayerNameDialog
 import com.kuswa.clashtimer.ui.RemoteBadgeImage
@@ -229,6 +233,14 @@ private fun MainShell(
     val names = remember(userItems, resolvedLang) { Names.get(context, resolvedLang).withUser(userItems.names) }
     val log by repo.syncLog.collectAsState(SyncLog())
     val widgetConfigs by repo.widgetConfigs.collectAsState(WidgetConfigs())
+    val eventsMeta by repo.eventsMeta.collectAsState(null)
+    var refreshingEventsMeta by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings.online.enabled) {
+        if (settings.online.enabled) {
+            runCatching { OnlineSyncManager.refreshEventsMetaIfNeeded(context, repo, settings.online) }
+        }
+    }
 
     if (storedSettings?.needsPlayerName == true) {
         val answer = { name: String ->
@@ -458,6 +470,8 @@ private fun MainShell(
                             settings = effectiveSettings,
                             onlineEnabled = settings.online.enabled,
                             onlineRefreshing = onlineRefreshing,
+                            eventsMeta = eventsMeta,
+                            refreshingMeta = refreshingEventsMeta,
                             model = model,
                             names = names,
                             strings = strings,
@@ -475,6 +489,17 @@ private fun MainShell(
                                 }
                             },
                             onRefreshOnline = triggerOnlineRefreshCurrent,
+                            onRefreshEventsMeta = {
+                                if (!refreshingEventsMeta) {
+                                    refreshingEventsMeta = true
+                                    scope.launch {
+                                        runCatching {
+                                            OnlineSyncManager.refreshEventsMetaIfNeeded(context, repo, settings.online, force = true)
+                                        }
+                                        refreshingEventsMeta = false
+                                    }
+                                }
+                            },
                             onOpenWarTab = { scope.launch { pagerState.animateScrollToPage(MainTab.WAR.ordinal) } },
                             onBoostTap = { action, type ->
                                 scope.launch {
@@ -502,6 +527,9 @@ private fun MainShell(
                         MainTab.ARMY -> ArmyProfileTab(
                             accounts = accounts,
                             state = state,
+                            settings = settings,
+                            names = names,
+                            model = model,
                             strings = strings,
                             refreshing = onlineRefreshing,
                             onRefreshOnline = triggerOnlineRefreshCurrent,
@@ -939,6 +967,8 @@ private fun DashboardTab(
     settings: AppSettings,
     onlineEnabled: Boolean,
     onlineRefreshing: Boolean,
+    eventsMeta: EventsMetaResponse? = null,
+    refreshingMeta: Boolean = false,
     model: WidgetModel,
     names: NameMap,
     strings: CoreStrings,
@@ -946,6 +976,7 @@ private fun DashboardTab(
     now: Long,
     onSync: ((SyncRunner.Result) -> Unit) -> Unit,
     onRefreshOnline: () -> Unit,
+    onRefreshEventsMeta: () -> Unit = {},
     onOpenWarTab: () -> Unit,
     onBoostTap: (String, BoostType) -> Unit,
 ) {
@@ -953,10 +984,15 @@ private fun DashboardTab(
     val zh = strings.isChinese
     var busy by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(DashboardFilter.HOME) }
+    var showEventsCalendar by remember { mutableStateOf(false) }
 
     val export = state.export
     val online = state.online
     val th = online?.player?.townHallLevel ?: export?.townHallLevel
+
+    if (eventsMeta?.maintenance == true) {
+        MaintenanceBanner(zh = zh)
+    }
 
     // 1. Compact Village Command Bar
     ClashCard(contentPadding = PaddingValues(14.dp)) {
@@ -1179,8 +1215,14 @@ private fun DashboardTab(
     if (!model.hasData) return
 
     // 4. Compact Single-Strip Priority Alert Banner (only shown when action needed)
-    val alerts = remember(model, online, now, strings) {
-        PriorityAlerts.evaluate(model, online, now, strings).take(2)
+    val alerts = remember(model, online, now, strings, eventsMeta?.goldPass?.endTime) {
+        PriorityAlerts.evaluate(
+            model = model,
+            online = online,
+            now = now,
+            strings = strings,
+            goldPassEndTime = eventsMeta?.goldPass?.endTime,
+        ).take(2)
     }
     if (alerts.isNotEmpty()) {
         CompactPriorityStrip(
@@ -1192,6 +1234,26 @@ private fun DashboardTab(
                     AlertTarget.HELPERS -> filter = DashboardFilter.HELPERS
                 }
             },
+        )
+    }
+
+    EventCycleStrip(
+        now = now,
+        eventsMeta = eventsMeta,
+        raid = online?.raid,
+        zh = zh,
+        onOpenSheet = { showEventsCalendar = true },
+    )
+
+    if (showEventsCalendar) {
+        EventsCalendarDialog(
+            now = now,
+            eventsMeta = eventsMeta,
+            raid = online?.raid,
+            zh = zh,
+            refreshing = refreshingMeta,
+            onRefreshMeta = onRefreshEventsMeta,
+            onDismiss = { showEventsCalendar = false },
         )
     }
 

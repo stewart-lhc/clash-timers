@@ -56,6 +56,8 @@ import com.kuswa.clashtimer.ui.theme.ClashTheme
 import java.text.NumberFormat
 import java.util.Locale
 
+private enum class WarSubTab { LIVE, CWL_RAID, HISTORY_CLAN }
+
 @Composable
 fun WarTab(
     accounts: Accounts,
@@ -68,6 +70,7 @@ fun WarTab(
     onOpenSettings: () -> Unit,
 ) {
     val zh = strings.isChinese
+    var subTab by remember { mutableStateOf(WarSubTab.LIVE) }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -85,22 +88,62 @@ fun WarTab(
 
         val snap = state.online
         if (snap != null) {
-            WarBattleCard(
-                war = snap.war,
-                fallbackClanName = snap.player.clan?.name,
-                fallbackClanBadge = snap.player.clan?.badgeUrl,
-                strings = strings,
-                now = now,
+            ClashSegmentedBar(
+                items = listOf(
+                    WarSubTab.LIVE to (if (zh) "实时战况" else "Live"),
+                    WarSubTab.CWL_RAID to (if (zh) "联赛·突袭" else "CWL & Raid"),
+                    WarSubTab.HISTORY_CLAN to (if (zh) "战史·部落" else "Clan & Log"),
+                ),
+                selected = subTab,
+                onSelect = { subTab = it },
             )
-            CapitalRaidCard(
-                raid = snap.raid,
-                zh = zh,
-                now = now,
-            )
-            ClanInfoCard(
-                clan = snap.player.clan,
-                zh = zh,
-            )
+
+            when (subTab) {
+                WarSubTab.LIVE -> {
+                    WarBattleCard(
+                        war = snap.war,
+                        fallbackClanName = snap.player.clan?.name,
+                        fallbackClanBadge = snap.player.clan?.badgeUrl,
+                        settings = settings,
+                        strings = strings,
+                        now = now,
+                    )
+                }
+                WarSubTab.CWL_RAID -> {
+                    CwlStandingsCard(
+                        season = snap.war.cwlSeason,
+                        warLeagueName = snap.player.clan?.warLeague,
+                        standings = snap.war.cwlStandings,
+                        bonusCandidates = snap.war.cwlBonusCandidates,
+                        zh = zh,
+                    )
+                    CapitalRaidCard(
+                        raid = snap.raid,
+                        zh = zh,
+                        now = now,
+                    )
+                }
+                WarSubTab.HISTORY_CLAN -> {
+                    ClanWarLogCard(
+                        clanTag = snap.player.clan?.tag,
+                        settings = settings.online,
+                        zh = zh,
+                    )
+                    ClanGamesTrackerCard(
+                        clanTag = snap.player.clan?.tag,
+                        settings = settings.online,
+                        strings = strings,
+                    )
+                    ClanInfoCard(
+                        clan = snap.player.clan,
+                        zh = zh,
+                    )
+                    ClanRosterAndExternalCard(
+                        clan = snap.player.clan,
+                        strings = strings,
+                    )
+                }
+            }
         }
     }
 }
@@ -188,6 +231,7 @@ private fun WarBattleCard(
     war: OnlineWarSnapshot,
     fallbackClanName: String?,
     fallbackClanBadge: String?,
+    settings: AppSettings,
     strings: CoreStrings,
     now: Long,
 ) {
@@ -241,11 +285,28 @@ private fun WarBattleCard(
                 war.teamSize > 0 -> stringResource(R.string.war_type_regular, war.teamSize)
                 else -> ""
             }
-            Text(
-                text = typeLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (palette.isDark) ClashGoldBright else ClashGold,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = typeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (palette.isDark) ClashGoldBright else ClashGold,
+                )
+                val mod = war.battleModifier?.takeIf { it.isNotBlank() && !it.equals("none", ignoreCase = true) }
+                if (mod != null) {
+                    val modText = when {
+                        mod.contains("hard", ignoreCase = true) -> if (zh) "困难模式" else "Hard Mode"
+                        else -> mod
+                    }
+                    MicroPill(
+                        text = modText,
+                        bgColor = (if (palette.isDark) ClashCrimsonBright else ClashCrimson).copy(alpha = 0.16f),
+                        textColor = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                    )
+                }
+            }
 
             val countdownText = when (war.state) {
                 "inWar" -> war.endTime?.let { end ->
@@ -449,6 +510,24 @@ private fun WarBattleCard(
                 }
             }
         }
+
+        if (war.opponentMembers.isNotEmpty()) {
+            ClashDivider()
+            EnemyCleanupBoardSection(
+                enemyBases = war.opponentMembers,
+                strings = strings,
+            )
+        }
+
+        if (!war.opponentTag.isNullOrBlank()) {
+            ClashDivider()
+            OpponentScoutSection(
+                opponentTag = war.opponentTag,
+                opponentName = war.opponentName,
+                settings = settings.online,
+                zh = zh,
+            )
+        }
     }
 }
 
@@ -591,6 +670,13 @@ private fun CapitalRaidCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
             )
+            if (raid.recentSeasons.isNotEmpty()) {
+                RaidDistrictsAndHistorySection(
+                    currentDistricts = emptyList(),
+                    recentSeasons = raid.recentSeasons,
+                    zh = zh,
+                )
+            }
             return@ClashCard
         }
 
@@ -705,6 +791,12 @@ private fun CapitalRaidCard(
                 }
             }
         }
+
+        RaidDistrictsAndHistorySection(
+            currentDistricts = raid.currentDistricts,
+            recentSeasons = raid.recentSeasons,
+            zh = zh,
+        )
     }
 }
 

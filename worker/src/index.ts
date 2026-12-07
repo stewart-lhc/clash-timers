@@ -4,8 +4,10 @@ import {
   normalizePlayer,
   normalizeRaidSeason,
   normalizeTag,
+  parseCocTime,
   resolveWarOrCwl,
 } from "./coc.ts";
+import { handlePlayerInsights, handleStaticLookup } from "./clashking.ts";
 import {
   handleAdminSync,
   handleLibraryDetail,
@@ -16,11 +18,14 @@ import {
   handleListBases,
 } from "./library.ts";
 import { runLibrarySync } from "./library-sync.ts";
+import { handleEventsMeta, syncOfficialNews } from "./news-sync.ts";
+import { handleClanGames, handlePlayerSnapshots, recordDailySnapshot } from "./snapshots.ts";
 import type {
   BundleResponse,
   RawClan,
   RawPlayer,
   RawRaidSeason,
+  RawWarLogEntry,
   UpstreamResult,
   WorkerEnv,
 } from "./types.ts";
@@ -342,7 +347,7 @@ async function handleBundle(
       fetchUpstream<RawClan>(`/clans/${encodedClan}`, CLAN_CACHE_TTL_SEC),
       resolveWarOrCwl(rawPlayer.clan.tag, playerTag, fetchUpstream),
       fetchUpstream<RawRaidSeasonsResponse | RawRaidSeason[]>(
-        `/clans/${encodedClan}/capitalraidseasons?limit=1`,
+        `/clans/${encodedClan}/capitalraidseasons?limit=6`,
         RAID_CACHE_TTL_SEC,
       ),
     ]);
@@ -367,6 +372,10 @@ async function handleBundle(
     "Cache-Control": `public, max-age=${BUNDLE_CACHE_TTL_SEC}`,
     "X-Cache": "MISS",
   });
+
+  if (env.LIBRARY_DB) {
+    ctx.waitUntil(recordDailySnapshot(env, bundle.player));
+  }
 
   if (cache) {
     const cacheCopy = jsonResponse(bundle, 200, {
@@ -496,7 +505,7 @@ async function handleClanRaid(
   const fetchUpstream = makeUpstreamFetcher(env, ctx, fetchImpl, refresh);
 
   const raidRes = await fetchUpstream<RawRaidSeasonsResponse | RawRaidSeason[]>(
-    `/clans/${encodeTag(clanTag)}/capitalraidseasons?limit=1`,
+    `/clans/${encodeTag(clanTag)}/capitalraidseasons?limit=6`,
     RAID_CACHE_TTL_SEC,
   );
 
@@ -513,6 +522,147 @@ async function handleClanRaid(
   });
 }
 
+interface RawWarLogResponse {
+  items?: RawWarLogEntry[];
+}
+
+async function handleClanWarLog(
+  rawClanTag: string,
+  url: URL,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  const clanTag = normalizeTag(rawClanTag);
+  if (!clanTag) {
+    return jsonResponse({ error: "INVALID_TAG", message: "Invalid Clash of Clans clan tag." }, 400);
+  }
+  if (!env.SUPERCELL_API_KEY?.trim()) {
+    return missingApiKeyResponse(env);
+  }
+  const refresh = url.searchParams.get("refresh") === "1";
+  const fetchUpstream = makeUpstreamFetcher(env, ctx, fetchImpl, refresh);
+  const res = await fetchUpstream<RawWarLogResponse | RawWarLogEntry[]>(
+    `/clans/${encodeTag(clanTag)}/warlog?limit=20`,
+    1800,
+  );
+  if (res.status === 403) {
+    return jsonResponse({
+      fetchedAt: Math.floor(Date.now() / 1000),
+      clanTag,
+      isPrivate: true,
+      wins: 0,
+      losses: 0,
+      ties: 0,
+      winRatePct: 0,
+      avgDestruction: 0,
+      items: [],
+    });
+  }
+  if (res.status !== 200 || !res.data) {
+    return upstreamErrorResponse(res.status, {
+      error: "CLAN_NOT_FOUND",
+      message: "Clan not found.",
+    });
+  }
+  const rawItems = Array.isArray(res.data) ? res.data : (res.data.items ?? []);
+  let wins = 0;
+  let losses = 0;
+  let ties = 0;
+  let destSum = 0;
+  let destCount = 0;
+  const items = rawItems.map((entry) => {
+    const result = entry.result ?? "unknown";
+    if (result === "win") wins += 1;
+    else if (result === "lose") losses += 1;
+    else if (result === "tie") ties += 1;
+    const dest = entry.clan?.destructionPercentage ?? 0;
+    if (typeof entry.clan?.destructionPercentage === "number") {
+      destSum += dest;
+      destCount += 1;
+    }
+    return {
+      result,
+      endTime: parseCocTime(entry.endTime),
+      teamSize: entry.teamSize ?? 0,
+      attacksPerMember: entry.attacksPerMember ?? 2,
+      battleModifier: entry.battleModifier ?? null,
+      clanStars: entry.clan?.stars ?? 0,
+      clanDestruction: Math.round(dest * 100) / 100,
+      opponentName: entry.opponent?.name ?? "-",
+      opponentTag: entry.opponent?.tag ?? null,
+      opponentBadgeUrl: entry.opponent?.badgeUrls?.medium ?? entry.opponent?.badgeUrls?.small ?? null,
+      opponentStars: entry.opponent?.stars ?? 0,
+      opponentDestruction: Math.round((entry.opponent?.destructionPercentage ?? 0) * 100) / 100,
+    };
+  });
+  const totalDecided = wins + losses + ties;
+  return jsonResponse({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    clanTag,
+    isPrivate: false,
+    wins,
+    losses,
+    ties,
+    winRatePct: totalDecided > 0 ? Math.round((wins / totalDecided) * 1000) / 10 : 0,
+    avgDestruction: destCount > 0 ? Math.round((destSum / destCount) * 10) / 10 : 0,
+    items,
+  });
+}
+
+async function handleVerifyToken(
+  rawTag: string,
+  request: Request,
+  env: WorkerEnv,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  const playerTag = normalizeTag(rawTag);
+  if (!playerTag) {
+    return jsonResponse({ error: "INVALID_TAG", message: "Invalid Clash of Clans player tag." }, 400);
+  }
+  if (!env.SUPERCELL_API_KEY?.trim()) {
+    return missingApiKeyResponse(env);
+  }
+  let body: { token?: string };
+  try {
+    body = (await request.json()) as { token?: string };
+  } catch {
+    return jsonResponse({ error: "INVALID_JSON", message: "Invalid JSON body." }, 400);
+  }
+  const token = body.token?.trim();
+  if (!token) {
+    return jsonResponse({ error: "MISSING_TOKEN", message: "Missing player API token." }, 400);
+  }
+  const targetUrl = `${getUpstreamBaseUrl(env)}/players/${encodeTag(playerTag)}/verifytoken`;
+  try {
+    const upstreamRes = await fetchImpl(targetUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.SUPERCELL_API_KEY.trim()}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ token }),
+    });
+    if (!upstreamRes.ok) {
+      await upstreamRes.body?.cancel();
+      return upstreamErrorResponse(upstreamRes.status, {
+        error: "PLAYER_NOT_FOUND",
+        cnServerHint: true,
+        message: "Player not found.",
+      });
+    }
+    const data = (await upstreamRes.json()) as { tag?: string; status?: string };
+    return jsonResponse({
+      tag: data.tag ?? playerTag,
+      status: data.status ?? "invalid",
+      valid: data.status === "ok",
+    });
+  } catch {
+    return jsonResponse({ error: "UPSTREAM_ERROR", message: "Upstream verify request failed." }, 502);
+  }
+}
+
 /**
  * Creates the Cloudflare Worker fetch handler with an injectable `fetch` implementation for testing.
  */
@@ -527,12 +677,14 @@ export function createHandler(fetchImpl: typeof fetch = fetch): ExportedHandler<
           return new Response(null, { status: 204, headers: CORS_HEADERS });
         }
 
+        const verifyMatch = /^\/v1\/player\/([^/]+)\/verify\/?$/.exec(pathname);
         const isPostAllowed =
           request.method === "POST" &&
           (pathname === "/v1/library/event" ||
             pathname === "/v1/library/event/" ||
             pathname === "/v1/library/admin/sync" ||
-            pathname === "/v1/library/admin/sync/");
+            pathname === "/v1/library/admin/sync/" ||
+            Boolean(verifyMatch));
 
         if (request.method !== "GET" && !isPostAllowed) {
           return jsonResponse(
@@ -582,18 +734,36 @@ export function createHandler(fetchImpl: typeof fetch = fetch): ExportedHandler<
         let response: Response;
         const bundleMatch = /^\/v1\/bundle\/([^/]+)\/?$/.exec(pathname);
         const playerMatch = /^\/v1\/player\/([^/]+)\/?$/.exec(pathname);
+        const snapshotsMatch = /^\/v1\/player\/([^/]+)\/snapshots\/?$/.exec(pathname);
         const warMatch = /^\/v1\/clan\/([^/]+)\/war\/?$/.exec(pathname);
+        const warlogMatch = /^\/v1\/clan\/([^/]+)\/warlog\/?$/.exec(pathname);
         const raidMatch = /^\/v1\/clan\/([^/]+)\/raid\/?$/.exec(pathname);
+        const clanGamesMatch = /^\/v1\/clan\/([^/]+)\/clangames\/?$/.exec(pathname);
+        const insightsMatch = /^\/v1\/insights\/([^/]+)\/?$/.exec(pathname);
         const libDetailMatch = /^\/v1\/library\/detail\/(base|army)\/([^/]+)\/?$/.exec(pathname);
 
-        if (bundleMatch?.[1]) {
+        if (request.method === "POST" && verifyMatch?.[1]) {
+          response = await handleVerifyToken(verifyMatch[1], request, env, fetchImpl);
+        } else if (bundleMatch?.[1]) {
           response = await handleBundle(bundleMatch[1], url, env, ctx, fetchImpl);
+        } else if (snapshotsMatch?.[1]) {
+          response = await handlePlayerSnapshots(snapshotsMatch[1], url, env);
         } else if (playerMatch?.[1]) {
           response = await handlePlayer(playerMatch[1], url, env, ctx, fetchImpl);
         } else if (warMatch?.[1]) {
           response = await handleClanWar(warMatch[1], url, env, ctx, fetchImpl);
+        } else if (warlogMatch?.[1]) {
+          response = await handleClanWarLog(warlogMatch[1], url, env, ctx, fetchImpl);
         } else if (raidMatch?.[1]) {
           response = await handleClanRaid(raidMatch[1], url, env, ctx, fetchImpl);
+        } else if (clanGamesMatch?.[1]) {
+          response = await handleClanGames(clanGamesMatch[1], env);
+        } else if (insightsMatch?.[1]) {
+          response = await handlePlayerInsights(insightsMatch[1], url, env, ctx, fetchImpl);
+        } else if (request.method === "GET" && (pathname === "/v1/events/meta" || pathname === "/v1/events/meta/")) {
+          response = await handleEventsMeta(url, env, ctx, fetchImpl, parseCocTime, getUpstreamBaseUrl);
+        } else if (request.method === "GET" && (pathname === "/v1/static/lookup" || pathname === "/v1/static/lookup/")) {
+          response = await handleStaticLookup(url, env, ctx, fetchImpl);
         } else if (request.method === "GET" && (pathname === "/v1/library/meta" || pathname === "/v1/library/meta/")) {
           response = await handleLibraryMeta(env);
         } else if (request.method === "GET" && (pathname === "/v1/library/bases" || pathname === "/v1/library/bases/")) {
@@ -635,9 +805,14 @@ export function createHandler(fetchImpl: typeof fetch = fetch): ExportedHandler<
     },
     async scheduled(_controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
       ctx.waitUntil(
-        runLibrarySync(env, fetchImpl, { mode: "cron" }).then((summary) => {
-          console.log(JSON.stringify({ level: "info", message: "scheduled library sync", summary }));
-        }),
+        Promise.all([
+          runLibrarySync(env, fetchImpl, { mode: "cron" }).then((summary) => {
+            console.log(JSON.stringify({ level: "info", message: "scheduled library sync", summary }));
+          }),
+          syncOfficialNews(env, fetchImpl).then((news) => {
+            console.log(JSON.stringify({ level: "info", message: "scheduled news sync", count: news.length }));
+          }),
+        ]),
       );
     },
   };

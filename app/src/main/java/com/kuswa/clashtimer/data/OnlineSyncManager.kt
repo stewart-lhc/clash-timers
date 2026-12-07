@@ -42,6 +42,7 @@ object OnlineSyncManager {
                     } to Unit
                 }
                 precacheBadges(app, snap)
+                refreshEventsMetaIfNeeded(app, repo, settings.online, force)
                 if (refreshWidget) {
                     runCatching { WidgetUpdater.updateForAccount(app, tag, "online") }
                 }
@@ -107,6 +108,21 @@ object OnlineSyncManager {
             runCatching { WidgetUpdater.updateAll(app, "online_batch") }
         }
         return succeeded
+    }
+
+    suspend fun refreshEventsMetaIfNeeded(
+        context: Context,
+        repo: StateRepository = StateRepository(context.applicationContext),
+        onlineSettings: com.kuswa.clashtimer.core.OnlineSettings? = null,
+        force: Boolean = false,
+    ) {
+        val settings = onlineSettings ?: repo.currentSettings().online
+        if (!settings.enabled) return
+        val existing = repo.currentEventsMeta()
+        val now = System.currentTimeMillis() / 1000
+        if (!force && existing != null && (now - existing.fetchedAt) < 6 * 3600L) return
+        OnlineApiClient.fetchEventsMeta(context.applicationContext, settings, forceRefresh = force)
+            .onSuccess { meta -> repo.saveEventsMeta(meta) }
     }
 
     private suspend fun precacheBadges(context: Context, snap: OnlineAccountSnapshot) {

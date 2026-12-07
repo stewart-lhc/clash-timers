@@ -9,6 +9,7 @@ enum class NoticeChannel(val id: String) {
     HELPER_READY("channel_helper_ready"),
     WAR_REMINDER("channel_war_reminder"),
     RAID_REMINDER("channel_raid_reminder"),
+    EVENT_REMINDER("channel_event_reminder"),
 }
 
 @Serializable
@@ -29,6 +30,10 @@ data class NotificationPrefs(
     val raidReminderEnabled: Boolean = true,
     /** Lead hours before raid weekend end to notify remaining attacks. */
     val raidReminderLeadHours: Int = 6,
+    /** Remind within 24h before Gold Pass season ends. */
+    val goldPassReminderEnabled: Boolean = true,
+    /** Remind within 6h before Trader weekly reset (Tuesday 08:00 UTC). */
+    val traderReminderEnabled: Boolean = false,
 ) {
     fun leadSecondsFor(category: JobCategory): Long =
         (advanceReminderByCategory[category] ?: advanceReminderMin).coerceAtLeast(0) * 60L

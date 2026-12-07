@@ -10,6 +10,7 @@ import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.AppState
+import com.kuswa.clashtimer.core.EventsMetaResponse
 import com.kuswa.clashtimer.core.NameMap
 import com.kuswa.clashtimer.core.SyncLog
 import com.kuswa.clashtimer.core.SyncLogEntry
@@ -113,6 +114,15 @@ class StateRepository(context: Context) {
         store.edit { prefs -> prefs[WIDGET_CONFIGS] = transform(WidgetConfigs.decode(prefs[WIDGET_CONFIGS])).encode() }
     }
 
+    val eventsMeta: Flow<EventsMetaResponse?> =
+        store.data.map { EventsMetaResponse.decode(it[EVENTS_META]) }.distinctUntilChanged()
+
+    suspend fun currentEventsMeta(): EventsMetaResponse? = eventsMeta.first()
+
+    suspend fun saveEventsMeta(meta: EventsMetaResponse) {
+        store.edit { prefs -> prefs[EVENTS_META] = meta.encode() }
+    }
+
     private companion object {
         /** 1.0.x single state; read once for the migration, then removed. */
         val STATE = stringPreferencesKey("state_json")
@@ -122,6 +132,7 @@ class StateRepository(context: Context) {
         val USER_ITEMS = stringPreferencesKey("user_items_json")
         val WIDGET_CONFIGS = stringPreferencesKey("widget_configs_json")
         val LIBRARY_FAVORITES = stringPreferencesKey("library_favorites_json")
+        val EVENTS_META = stringPreferencesKey("events_meta_json")
     }
 }
 

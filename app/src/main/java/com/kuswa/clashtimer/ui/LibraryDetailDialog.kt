@@ -79,13 +79,16 @@ import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.ArmyCompItem
 import com.kuswa.clashtimer.core.ArmyReadinessChecker
 import com.kuswa.clashtimer.core.BaseLayoutItem
+import com.kuswa.clashtimer.core.GameCatalog
 import com.kuswa.clashtimer.core.OnlinePlayer
 import com.kuswa.clashtimer.core.OnlineSettings
 import com.kuswa.clashtimer.core.ParsedUnit
 import com.kuswa.clashtimer.core.ReadinessLevel
 import com.kuswa.clashtimer.core.VideoDto
+import com.kuswa.clashtimer.core.VillageExport
 import com.kuswa.clashtimer.data.ArmyCatalog
 import com.kuswa.clashtimer.data.ClashDeepLinkLauncher
+import com.kuswa.clashtimer.data.GameCatalogLoader
 import com.kuswa.clashtimer.data.LibraryApiClient
 import com.kuswa.clashtimer.data.RemoteImageCache
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
@@ -105,6 +108,8 @@ fun LibraryDetailDialog(
     base: BaseLayoutItem? = null,
     army: ArmyCompItem? = null,
     onlinePlayer: OnlinePlayer? = null,
+    export: VillageExport? = null,
+    gameCatalog: GameCatalog? = null,
     langZh: Boolean,
     isFavorited: Boolean,
     preferCnClient: Boolean,
@@ -119,6 +124,7 @@ fun LibraryDetailDialog(
     val palette = ClashTheme.colors
     val scope = rememberCoroutineScope()
     val catalog = remember(context) { ArmyCatalog.get(context) }
+    val effectiveCatalog = gameCatalog ?: remember(context) { GameCatalogLoader.get(context) }
 
     val itemType = if (base != null) "base" else "army"
     val itemId = base?.id ?: army?.id.orEmpty()
@@ -307,8 +313,12 @@ fun LibraryDetailDialog(
                 // ── Army Breakdown & Account Readiness ──────────────────────────────────────────
                 if (army != null) {
                     val parsed = army.parsedArmy
-                    val readiness = remember(parsed, onlinePlayer) {
-                        ArmyReadinessChecker.evaluate(parsed, onlinePlayer)
+                    val readiness = remember(parsed, onlinePlayer, export, effectiveCatalog) {
+                        if (onlinePlayer != null) {
+                            ArmyReadinessChecker.evaluate(parsed, onlinePlayer, effectiveCatalog)
+                        } else {
+                            ArmyReadinessChecker.evaluateOffline(parsed, export, effectiveCatalog)
+                        }
                     }
 
                     ClashCard(contentPadding = PaddingValues(14.dp)) {
@@ -374,12 +384,43 @@ fun LibraryDetailDialog(
                             }
                         }
 
+                        if (readiness.matchedActiveSuperTroops.isNotEmpty() || readiness.underleveled.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (readiness.matchedActiveSuperTroops.isNotEmpty()) {
+                                    ClashBadge(
+                                        text = if (langZh) "超级兵已激活" else "Super Troop Active",
+                                        bgColor = ClashRoyalBlue.copy(alpha = 0.16f),
+                                        textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                                    )
+                                }
+                                if (readiness.underleveled.isNotEmpty()) {
+                                    ClashBadge(
+                                        text = if (langZh) "${readiness.underleveled.size}项等级偏低" else "${readiness.underleveled.size} underleveled",
+                                        bgColor = ClashGold.copy(alpha = 0.18f),
+                                        textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                                    )
+                                }
+                            }
+                        }
+
                         if (readiness.missing.isNotEmpty()) {
                             Text(
                                 text = (if (langZh) "待解锁：" else "Missing: ") +
                                     readiness.missing.joinToString(" · ") { catalog.displayName(it.name, langZh) },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                            )
+                        }
+
+                        if (readiness.underleveled.isNotEmpty()) {
+                            Text(
+                                text = (if (langZh) "等级偏低：" else "Underleveled: ") +
+                                    readiness.underleveled.joinToString(" · ") { "${catalog.displayName(it.name, langZh)} (${it.reason})" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (palette.isDark) ClashGoldBright else ClashGold,
                             )
                         }
 

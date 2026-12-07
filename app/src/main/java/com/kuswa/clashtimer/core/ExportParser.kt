@@ -39,10 +39,25 @@ object ExportParser {
         val jobs = mutableListOf<Job>()
         val helperOnFinished = mutableSetOf<JobCategory>()
         val items = LinkedHashSet<ExportItem>()
+        val inventory = mutableListOf<InventoryEntry>()
 
         /** Adds a job if [obj] has a `timer`; a helper link on an item without one means the helper is idle. */
         fun visit(obj: JsonObject, category: JobCategory, source: JobSource, parentId: Int? = null, typeId: Int? = null) {
-            obj.int("data")?.let { items += ExportItem(source.itemKind, it, typeId ?: parentId) }
+            val dataId = obj.int("data")
+            dataId?.let {
+                items += ExportItem(source.itemKind, it, typeId ?: parentId)
+                val lvl = obj.int("lvl")
+                if (lvl != null && source != JobSource.MODULE) {
+                    inventory += InventoryEntry(
+                        kind = source.itemKind,
+                        dataId = it,
+                        level = lvl.coerceAtLeast(0),
+                        count = (obj.int("cnt") ?: 1).coerceAtLeast(1),
+                        village = "home",
+                        isUpgrading = obj.long("timer") != null,
+                    )
+                }
+            }
             val job = obj.toJob(category, source, parentId, typeId)
             if (job != null) jobs += job
             else if (obj.flag("helper_recurrent")) helperOnFinished += category
@@ -78,7 +93,21 @@ object ExportParser {
         val bbItems = LinkedHashSet<ExportItem>()
         fun visitBb(section: String, category: JobCategory, source: JobSource) {
             root.array(section).objects().forEach { obj ->
-                obj.int("data")?.let { bbItems += ExportItem(source.itemKind, it) }
+                val dataId = obj.int("data")
+                dataId?.let {
+                    bbItems += ExportItem(source.itemKind, it)
+                    val lvl = obj.int("lvl")
+                    if (lvl != null) {
+                        inventory += InventoryEntry(
+                            kind = source.itemKind,
+                            dataId = it,
+                            level = lvl.coerceAtLeast(0),
+                            count = (obj.int("cnt") ?: 1).coerceAtLeast(1),
+                            village = "builder",
+                            isUpgrading = obj.long("timer") != null,
+                        )
+                    }
+                }
                 obj.toJob(category, source)?.let { bbJobs += it }
             }
         }
@@ -92,6 +121,24 @@ object ExportParser {
         val laboratoryLevel = homeBuildings.firstOrNull { it.int("data") == GameIds.LABORATORY }?.int("lvl")
         val petHouseLevel = homeBuildings.firstOrNull { it.int("data") == GameIds.PET_HOUSE }?.int("lvl")
         val helperHutLevel = homeBuildings.firstOrNull { it.int("data") == GameIds.HELPER_HUT }?.int("lvl")
+        val blacksmithLevel = homeBuildings.firstOrNull { it.int("data") == GameIds.BLACKSMITH }?.int("lvl")
+        val heroHallLevel = homeBuildings.firstOrNull { it.int("data") == GameIds.HERO_HALL }?.int("lvl")
+
+        val equipmentEntries = root.array("equipment").objects().mapNotNull { eq ->
+            val id = eq.int("data") ?: return@mapNotNull null
+            val lvl = eq.int("lvl") ?: 1
+            EquipmentEntry(dataId = id, level = lvl.coerceAtLeast(0))
+        }
+        val cosmetics = CosmeticsSummary(
+            skins = (root.array("skins")?.size ?: 0) + (root.array("skins2")?.size ?: 0),
+            sceneries = (root.array("sceneries")?.size ?: 0) + (root.array("sceneries2")?.size ?: 0),
+            decos = root.array("decos").objects().sumOf { (it.int("cnt") ?: 1).coerceAtLeast(1) } +
+                root.array("decos2").objects().sumOf { (it.int("cnt") ?: 1).coerceAtLeast(1) },
+            obstacles = root.array("obstacles").objects().sumOf { (it.int("cnt") ?: 1).coerceAtLeast(1) } +
+                root.array("obstacles2").objects().sumOf { (it.int("cnt") ?: 1).coerceAtLeast(1) },
+            houseParts = root.array("house_parts")?.size ?: 0,
+            emotes = root.array("emotes")?.size ?: 0,
+        )
 
         val buildings2 = root.array("buildings2").objects()
         val bbUnlockedByTh = townHall == null || townHall >= VillageUnlocks.MIN_TH_BUILDER_BASE || bbJobs.isNotEmpty()
@@ -149,6 +196,11 @@ object ExportParser {
                 helperHutLevel = helperHutLevel,
                 starLaboratoryLevel = starLaboratoryLevel,
                 playerName = parsedName,
+                inventory = inventory,
+                equipment = equipmentEntries,
+                blacksmithLevel = blacksmithLevel,
+                heroHallLevel = heroHallLevel,
+                cosmetics = cosmetics,
             )
         )
     }

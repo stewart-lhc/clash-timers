@@ -37,12 +37,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.Accounts
+import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.AppState
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.GameIds
+import com.kuswa.clashtimer.core.NameMap
 import com.kuswa.clashtimer.core.OnlineHero
 import com.kuswa.clashtimer.core.OnlinePlayer
+import com.kuswa.clashtimer.core.VillageProgressEngine
+import com.kuswa.clashtimer.core.WidgetModel
 import com.kuswa.clashtimer.data.ArmyCatalog
+import com.kuswa.clashtimer.data.GameCatalogLoader
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
 import com.kuswa.clashtimer.ui.theme.ClashCrimsonBright
 import com.kuswa.clashtimer.ui.theme.ClashElixir
@@ -64,6 +69,13 @@ private enum class ArmySectionTab {
     BUILDER,
 }
 
+private enum class ArmyTopTab {
+    OVERVIEW,
+    PLANNER,
+    INSIGHTS,
+    TOOLS,
+}
+
 private data class RosterItem(
     val rawName: String,
     val displayName: String,
@@ -79,10 +91,14 @@ private data class RosterItem(
         get() = if (maxLevel > 0) (level.toFloat() / maxLevel).coerceIn(0f, 1f) else 0f
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ArmyProfileTab(
     accounts: Accounts,
     state: AppState,
+    settings: AppSettings = AppSettings(),
+    names: NameMap = NameMap(emptyMap()),
+    model: WidgetModel? = null,
     strings: CoreStrings,
     refreshing: Boolean,
     onRefreshOnline: () -> Unit,
@@ -90,7 +106,9 @@ fun ArmyProfileTab(
 ) {
     val context = LocalContext.current
     val catalog = remember(context) { ArmyCatalog.get(context) }
+    val gameCatalog = remember(context) { GameCatalogLoader.get(context) }
     val zh = strings.isChinese
+    var topTab by remember { mutableStateOf(ArmyTopTab.OVERVIEW) }
     var selectedTab by remember { mutableStateOf(ArmySectionTab.HEROES) }
     var onlyUnmaxed by remember { mutableStateOf(false) }
 
@@ -109,57 +127,170 @@ fun ArmyProfileTab(
             )
         }
 
-        val snap = state.online ?: return
-        val player = snap.player
-        val customAlias = accounts.displayNames[player.tag]?.trim()?.takeIf { it.isNotEmpty() && it != player.name }
-
-        // 1. Compact Chief Profile + Overall Maxing Card
-        ChiefSummaryCard(
-            player = player,
-            customAlias = customAlias,
-            strings = strings,
-        )
-
-        // 2. Clean 1-line scrollable Category Tabs with live % completion
-        val maxing = player.maxing
-        val siegePetsPct = remember(maxing) {
-            val maxSum = maxing.siegeMachines.maxedCount + maxing.pets.maxedCount
-            val totSum = maxing.siegeMachines.totalCount + maxing.pets.totalCount
-            if (totSum > 0) (maxSum * 100) / totSum else 0
+        val export = state.export
+        val onlinePlayer = state.online?.player
+        val customAlias = remember(accounts, onlinePlayer, export) {
+            val tag = onlinePlayer?.tag ?: export?.tag
+            if (tag == null) null
+            else accounts.displayNames[tag]?.trim()?.takeIf { it.isNotEmpty() && it != onlinePlayer?.name }
         }
-        val tabItems = listOf(
-            Triple(ArmySectionTab.HEROES, stringResource(R.string.army_cat_heroes), maxing.heroes.pct),
-            Triple(ArmySectionTab.EQUIPMENT, stringResource(R.string.army_cat_equipment), maxing.equipment.pct),
-            Triple(ArmySectionTab.TROOP, stringResource(R.string.army_cat_troops), maxing.homeTroops.pct),
-            Triple(ArmySectionTab.SPELL, stringResource(R.string.army_cat_spells), maxing.spells.pct),
-            Triple(ArmySectionTab.SIEGE_PET, if (zh) "攻城宠" else "Siege+", siegePetsPct),
-            Triple(ArmySectionTab.BUILDER, stringResource(R.string.army_cat_bb), maxing.builderBase.pct),
-        )
-        ArmyCategoryStrip(
-            items = tabItems,
-            selected = selectedTab,
-            onSelect = { selectedTab = it },
+        val player = remember(onlinePlayer, export, customAlias, gameCatalog) {
+            onlinePlayer ?: export?.let { buildOfflinePlayerFromExport(it, customAlias, gameCatalog) }
+        } ?: return
+
+        val progressReport = remember(export, gameCatalog, settings.goldPassBoostPct, model, names) {
+            export?.let {
+                VillageProgressEngine.evaluate(
+                    export = it,
+                    catalog = gameCatalog,
+                    builderCount = (model?.buildersTotal ?: 5).coerceAtLeast(1),
+                    goldPassBoostPct = settings.goldPassBoostPct,
+                    names = names,
+                    model = model,
+                )
+            }
+        }
+        val cosmeticsText = remember(export, zh) {
+            val c = export?.cosmetics ?: return@remember null
+            if (c.skins == 0 && c.sceneries == 0 && c.decos == 0 && c.obstacles == 0 && c.emotes == 0) {
+                null
+            } else if (zh) {
+                "皮肤 ${c.skins} · 场景 ${c.sceneries} · 装饰 ${c.decos} · 障碍物 ${c.obstacles}"
+            } else {
+                "${c.skins} skins · ${c.sceneries} sceneries · ${c.decos} decos · ${c.obstacles} obstacles"
+            }
+        }
+
+        ClashSegmentedBar(
+            items = listOf(
+                ArmyTopTab.OVERVIEW to (if (zh) "总览" else "Overview"),
+                ArmyTopTab.PLANNER to (if (zh) "规划" else "Planner"),
+                ArmyTopTab.INSIGHTS to (if (zh) "趋势" else "Insights"),
+                ArmyTopTab.TOOLS to (if (zh) "工具" else "Tools"),
+            ),
+            selected = topTab,
+            onSelect = { topTab = it },
         )
 
-        // 3. Single focused Roster Card with real CoC artwork
-        if (selectedTab == ArmySectionTab.HEROES) {
-            val homeHeroes = remember(player.heroes) {
-                player.heroes.filter { it.village != "builderBase" }
+        when (topTab) {
+            ArmyTopTab.OVERVIEW -> {
+                // 1. Compact Chief Profile + Overall Maxing Card
+                ChiefSummaryCard(
+                    player = player,
+                    customAlias = customAlias,
+                    strings = strings,
+                )
+
+                if (player.activeSuperTroops.isNotEmpty()) {
+                    ClashCard(contentPadding = PaddingValues(12.dp)) {
+                        Text(
+                            text = if (zh) "当前激活超级部队" else "Active Super Troops",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (ClashTheme.colors.isDark) ClashGoldBright else ClashGold,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            player.activeSuperTroops.forEach { superName ->
+                                val localized = catalog.displayName(superName, zh)
+                                MicroPill(
+                                    text = "⚡ $localized",
+                                    bgColor = (if (ClashTheme.colors.isDark) ClashElixirBright else ClashElixir).copy(alpha = 0.16f),
+                                    textColor = if (ClashTheme.colors.isDark) ClashElixirBright else ClashElixir,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (progressReport != null) {
+                    FullVillageProgressCard(
+                        report = progressReport,
+                        cosmeticsText = cosmeticsText,
+                        zh = zh,
+                    )
+                }
+
+                // 2. Clean 1-line scrollable Category Tabs with live % completion
+                val maxing = player.maxing
+                val siegePetsPct = remember(maxing) {
+                    val maxSum = maxing.siegeMachines.maxedCount + maxing.pets.maxedCount
+                    val totSum = maxing.siegeMachines.totalCount + maxing.pets.totalCount
+                    if (totSum > 0) (maxSum * 100) / totSum else 0
+                }
+                val tabItems = listOf(
+                    Triple(ArmySectionTab.HEROES, stringResource(R.string.army_cat_heroes), maxing.heroes.pct),
+                    Triple(ArmySectionTab.EQUIPMENT, stringResource(R.string.army_cat_equipment), maxing.equipment.pct),
+                    Triple(ArmySectionTab.TROOP, stringResource(R.string.army_cat_troops), maxing.homeTroops.pct),
+                    Triple(ArmySectionTab.SPELL, stringResource(R.string.army_cat_spells), maxing.spells.pct),
+                    Triple(ArmySectionTab.SIEGE_PET, if (zh) "攻城宠" else "Siege+", siegePetsPct),
+                    Triple(ArmySectionTab.BUILDER, stringResource(R.string.army_cat_bb), maxing.builderBase.pct),
+                )
+                ArmyCategoryStrip(
+                    items = tabItems,
+                    selected = selectedTab,
+                    onSelect = { selectedTab = it },
+                )
+
+                // 3. Single focused Roster Card with real CoC artwork
+                if (selectedTab == ArmySectionTab.HEROES) {
+                    val homeHeroes = remember(player.heroes) {
+                        player.heroes.filter { it.village != "builderBase" }
+                    }
+                    HeroesFocusedCard(
+                        heroes = homeHeroes,
+                        catalog = catalog,
+                        zh = zh,
+                    )
+                } else {
+                    RosterGridCard(
+                        player = player,
+                        tab = selectedTab,
+                        catalog = catalog,
+                        onlyUnmaxed = onlyUnmaxed,
+                        onToggleUnmaxed = { onlyUnmaxed = !onlyUnmaxed },
+                        zh = zh,
+                    )
+                }
             }
-            HeroesFocusedCard(
-                heroes = homeHeroes,
-                catalog = catalog,
-                zh = zh,
-            )
-        } else {
-            RosterGridCard(
-                player = player,
-                tab = selectedTab,
-                catalog = catalog,
-                onlyUnmaxed = onlyUnmaxed,
-                onToggleUnmaxed = { onlyUnmaxed = !onlyUnmaxed },
-                zh = zh,
-            )
+
+            ArmyTopTab.PLANNER -> {
+                OrePlannerCard(
+                    export = export,
+                    onlinePlayer = onlinePlayer,
+                    catalog = gameCatalog,
+                    zh = zh,
+                )
+                if (progressReport != null) {
+                    MagicItemRoiCard(
+                        report = progressReport,
+                        zh = zh,
+                    )
+                }
+                AchievementGemCard(
+                    onlinePlayer = onlinePlayer,
+                    catalog = gameCatalog,
+                    zh = zh,
+                )
+            }
+
+            ArmyTopTab.INSIGHTS -> {
+                PlayerInsightsTabContent(
+                    playerTag = player.tag,
+                    settings = settings.online,
+                    zh = zh,
+                )
+            }
+
+            ArmyTopTab.TOOLS -> {
+                ZapQuakeCard(
+                    export = export,
+                    onlinePlayer = onlinePlayer,
+                    catalog = gameCatalog,
+                    zh = zh,
+                )
+            }
         }
     }
 }

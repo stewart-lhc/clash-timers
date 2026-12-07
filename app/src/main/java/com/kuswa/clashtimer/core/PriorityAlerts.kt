@@ -24,6 +24,8 @@ object PriorityAlerts {
         online: OnlineAccountSnapshot?,
         now: Long,
         strings: CoreStrings = EnglishCoreStrings,
+        goldPassEndTime: Long? = null,
+        showCalendarAlerts: Boolean = true,
     ): List<PriorityAlert> {
         val zh = strings.isChinese
         val alerts = mutableListOf<PriorityAlert>()
@@ -163,6 +165,50 @@ object PriorityAlerts {
                 headline = if (zh) "${readyHelpers.size} 个村庄帮手已就绪" else "${readyHelpers.size} helper(s) ready",
                 detail = namesStr,
             )
+        }
+
+        // 8. Builder Finish Collision (2+ builders finishing within 2 hours)
+        val collisions = VillageProgressEngine.detectBuilderCollisions(model, now)
+        if (collisions.isNotEmpty()) {
+            val c = collisions.first()
+            val gapStr = OnlineFormat.formatShortTimeLeft(c.gapSec.coerceAtLeast(60L), zh)
+            alerts += PriorityAlert(
+                id = "builder_collision",
+                severity = AlertSeverity.INFO,
+                target = AlertTarget.BUILDERS,
+                shortChipText = if (zh) "工人撞车·差$gapStr" else "Builders close·$gapStr",
+                headline = if (zh) "工人完工时间相近" else "Builder finish collision",
+                detail = if (zh) "${c.firstName} 与 ${c.secondName} 间隔仅 $gapStr，注意预留资源"
+                else "${c.firstName} & ${c.secondName} finish within $gapStr",
+            )
+        }
+
+        // 9. Gold Pass (<48h) & Trader Reset (<12h) calendar reminders
+        if (showCalendarAlerts && now >= 1_700_000_000L) {
+            val gp = GameCalendar.goldPass(now, goldPassEndTime)
+            if (gp.secondsLeft in 1L..(48 * 3600L)) {
+                val leftStr = OnlineFormat.formatShortTimeLeft(gp.secondsLeft, zh)
+                alerts += PriorityAlert(
+                    id = "gold_pass_ending",
+                    severity = AlertSeverity.INFO,
+                    target = AlertTarget.BUILDERS,
+                    shortChipText = if (zh) "月卡余$leftStr" else "Gold Pass·$leftStr",
+                    headline = if (zh) "黄金令牌赛季即将结束" else "Gold Pass season ending",
+                    detail = if (zh) "还剩 $leftStr，记得领取奖励并消耗资源库" else "Ends in $leftStr — claim rewards & spend bank",
+                )
+            }
+            val trader = GameCalendar.traderReset(now)
+            if (trader.secondsLeft in 1L..(12 * 3600L)) {
+                val leftStr = OnlineFormat.formatShortTimeLeft(trader.secondsLeft, zh)
+                alerts += PriorityAlert(
+                    id = "trader_reset",
+                    severity = AlertSeverity.INFO,
+                    target = AlertTarget.RAID,
+                    shortChipText = if (zh) "商人刷新·$leftStr" else "Trader·$leftStr",
+                    headline = if (zh) "商人每周商店即将刷新" else "Trader weekly reset soon",
+                    detail = if (zh) "还剩 $leftStr 刷新，可用突袭奖章兑换矿石/药水" else "Resets in $leftStr — spend Raid Medals",
+                )
+            }
         }
 
         return alerts.sortedBy { severityRank(it.severity) }

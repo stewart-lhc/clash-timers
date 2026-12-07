@@ -1,16 +1,28 @@
 package com.kuswa.clashtimer.data
 
+import android.content.Context
+import com.kuswa.clashtimer.core.ClanGamesResponse
+import com.kuswa.clashtimer.core.EventsMetaResponse
 import com.kuswa.clashtimer.core.HealthStatus
 import com.kuswa.clashtimer.core.OnlineAccountSnapshot
 import com.kuswa.clashtimer.core.OnlineSettings
+import com.kuswa.clashtimer.core.PlayerInsightsResponse
+import com.kuswa.clashtimer.core.PlayerSnapshotsResponse
+import com.kuswa.clashtimer.core.StaticLookupResponse
+import com.kuswa.clashtimer.core.WarLogResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Request
 import java.io.BufferedReader
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 sealed interface OnlineFetchResult {
     data class Success(val snapshot: OnlineAccountSnapshot) : OnlineFetchResult
@@ -100,6 +112,129 @@ object OnlineApiClient {
         } catch (t: Throwable) {
             OnlineFetchResult.NetworkError("${t.javaClass.simpleName}: ${t.message ?: "Request failed"}")
         }
+    }
+
+    suspend fun fetchEventsMeta(
+        context: Context,
+        settings: OnlineSettings,
+        forceRefresh: Boolean = false,
+    ): Result<EventsMetaResponse> {
+        val suffix = if (forceRefresh) "?refresh=1" else ""
+        return getCachedEndpoint(context, settings, "${settings.cleanBaseUrl}/v1/events/meta$suffix", 30L * 60L * 1000L, forceRefresh)
+    }
+
+    suspend fun fetchWarLog(
+        context: Context,
+        clanTag: String,
+        settings: OnlineSettings,
+        forceRefresh: Boolean = false,
+    ): Result<WarLogResponse> {
+        val normalized = clanTag.trim().removePrefix("#").uppercase().replace('O', '0')
+        if (normalized.isEmpty()) return Result.failure(IllegalArgumentException("Empty clan tag"))
+        val enc = URLEncoder.encode(normalized, "UTF-8")
+        val suffix = if (forceRefresh) "?refresh=1" else ""
+        return getCachedEndpoint(context, settings, "${settings.cleanBaseUrl}/v1/clan/$enc/warlog$suffix", 30L * 60L * 1000L, forceRefresh)
+    }
+
+    suspend fun fetchPlayerInsights(
+        context: Context,
+        playerTag: String,
+        settings: OnlineSettings,
+        forceRefresh: Boolean = false,
+    ): Result<PlayerInsightsResponse> {
+        val normalized = playerTag.trim().removePrefix("#").uppercase().replace('O', '0')
+        if (normalized.isEmpty()) return Result.failure(IllegalArgumentException("Empty player tag"))
+        val enc = URLEncoder.encode(normalized, "UTF-8")
+        val suffix = if (forceRefresh) "?refresh=1" else ""
+        return getCachedEndpoint(context, settings, "${settings.cleanBaseUrl}/v1/insights/$enc$suffix", 15L * 60L * 1000L, forceRefresh)
+    }
+
+    suspend fun fetchClanGames(
+        context: Context,
+        clanTag: String,
+        settings: OnlineSettings,
+        forceRefresh: Boolean = false,
+    ): Result<ClanGamesResponse> {
+        val normalized = clanTag.trim().removePrefix("#").uppercase().replace('O', '0')
+        if (normalized.isEmpty()) return Result.failure(IllegalArgumentException("Empty clan tag"))
+        val enc = URLEncoder.encode(normalized, "UTF-8")
+        return getCachedEndpoint(context, settings, "${settings.cleanBaseUrl}/v1/clan/$enc/clangames", 10L * 60L * 1000L, forceRefresh)
+    }
+
+    suspend fun fetchPlayerSnapshots(
+        context: Context,
+        playerTag: String,
+        settings: OnlineSettings,
+        forceRefresh: Boolean = false,
+    ): Result<PlayerSnapshotsResponse> {
+        val normalized = playerTag.trim().removePrefix("#").uppercase().replace('O', '0')
+        if (normalized.isEmpty()) return Result.failure(IllegalArgumentException("Empty player tag"))
+        val enc = URLEncoder.encode(normalized, "UTF-8")
+        return getCachedEndpoint(context, settings, "${settings.cleanBaseUrl}/v1/player/$enc/snapshots", 10L * 60L * 1000L, forceRefresh)
+    }
+
+    suspend fun lookupStaticIds(
+        ids: List<Int>,
+        settings: OnlineSettings,
+    ): Result<StaticLookupResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = ids.distinct().take(50)
+            if (clean.isEmpty()) return@runCatching StaticLookupResponse()
+            val url = "${settings.cleanBaseUrl}/v1/static/lookup?ids=${clean.joinToString(",")}"
+            val (code, body) = getRequest(url, settings.clientToken)
+            if (code !in 200..299) error("HTTP $code: ${body.take(180)}")
+            json.decodeFromString(StaticLookupResponse.serializer(), body)
+        }
+    }
+
+    private fun cacheFile(context: Context, fullUrl: String): File {
+        val cleanUrl = fullUrl.removeSuffix("?refresh=1")
+        val dir = File(context.cacheDir, "online_api_cache_v1").apply { mkdirs() }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(cleanUrl.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(dir, "$digest.json")
+    }
+
+    private suspend inline fun <reified T> getCachedEndpoint(
+        context: Context,
+        settings: OnlineSettings,
+        fullUrl: String,
+        ttlMs: Long,
+        forceRefresh: Boolean,
+    ): Result<T> = withContext(Dispatchers.IO) {
+        val cached = cacheFile(context, fullUrl)
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && cached.exists() && (now - cached.lastModified()) < ttlMs) {
+            runCatching {
+                json.decodeFromString<T>(cached.readText(StandardCharsets.UTF_8))
+            }.onSuccess { return@withContext Result.success(it) }
+        }
+        val attempt = runCatching {
+            val reqBuilder = Request.Builder()
+                .url(fullUrl)
+                .get()
+                .header("Accept", "application/json")
+                .header("User-Agent", "CCBuddy-Android/1.4")
+            val tok = settings.clientToken.trim()
+            if (tok.isNotEmpty()) reqBuilder.header("X-CCBuddy-Token", tok)
+            RemoteImageCache.httpClient.newCall(reqBuilder.build()).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("HTTP ${res.code}: ${body.take(180)}")
+                val parsed = json.decodeFromString<T>(body)
+                runCatching { cached.writeText(body, StandardCharsets.UTF_8) }
+                parsed
+            }
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+        }
+        if (attempt.isSuccess) return@withContext attempt
+        if (cached.exists()) {
+            runCatching {
+                json.decodeFromString<T>(cached.readText(StandardCharsets.UTF_8))
+            }.onSuccess { return@withContext Result.success(it) }
+        }
+        attempt
     }
 
     private fun getRequest(urlString: String, clientToken: String): Pair<Int, String> {

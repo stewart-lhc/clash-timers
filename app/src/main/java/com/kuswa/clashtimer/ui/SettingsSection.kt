@@ -87,6 +87,7 @@ fun SettingsSection(
     val palette = ClashTheme.colors
     val scope = rememberCoroutineScope()
     val strings = remember(context) { LocaleController.coreStrings(context) }
+    val zh = strings.isChinese
 
     var permissionTick by remember { mutableIntStateOf(0) }
     var showGuide by remember { mutableStateOf(false) }
@@ -254,6 +255,31 @@ fun SettingsSection(
                     selected = settings.countdownStyle,
                     onSelect = { style -> onChange { it.copy(countdownStyle = style) } },
                 )
+            }
+
+            ClashDivider()
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = if (zh) "月卡减免加成" else "Gold Pass Boost",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textPrimary,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(0, 10, 15, 20).forEach { pct ->
+                        ClashChoiceChip(
+                            selected = settings.goldPassBoostPct == pct,
+                            onClick = { onChange { it.copy(goldPassBoostPct = pct) } },
+                            label = if (pct == 0) (if (zh) "无" else "None") else "$pct%",
+                            activeTone = ClashButtonTone.GOLD,
+                        )
+                    }
+                }
             }
         }
 
@@ -495,6 +521,18 @@ fun SettingsSection(
                 }
             }
 
+            ClashDivider()
+            SwitchRow(
+                label = if (zh) "月卡季末 24 小时提醒" else "Gold Pass 24h end reminder",
+                checked = np.goldPassReminderEnabled,
+                onChange = { checked -> notifPrefs { it.copy(goldPassReminderEnabled = checked) } },
+            )
+            SwitchRow(
+                label = if (zh) "商人每周刷新 6 小时提醒" else "Trader weekly reset reminder (6h)",
+                checked = np.traderReminderEnabled,
+                onChange = { checked -> notifPrefs { it.copy(traderReminderEnabled = checked) } },
+            )
+
             if (settings.notificationsEnabled && !notificationsAllowed) {
                 Column(
                     modifier = Modifier
@@ -565,6 +603,14 @@ fun SettingsSection(
                 SettingsGuideRow(R.drawable.ic_widget_settings, stringResource(R.string.channel_app_title), stringResource(R.string.channel_app_desc))
             }
         }
+
+        UnknownItemsSection(
+            exports = remember(accounts, export) {
+                (accounts.byTag.values.mapNotNull { it.export } + listOfNotNull(export)).distinctBy { it.tag }
+            },
+            user = userItems,
+            onlineSettings = settings.online,
+        )
 
         AboutSection()
     }

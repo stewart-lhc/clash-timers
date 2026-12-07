@@ -37,12 +37,14 @@ import androidx.compose.ui.unit.dp
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.Fallbacks
+import com.kuswa.clashtimer.core.OnlineSettings
 import com.kuswa.clashtimer.core.UnknownItem
 import com.kuswa.clashtimer.core.UnknownItems
 import com.kuswa.clashtimer.core.UserItems
 import com.kuswa.clashtimer.core.VillageExport
 import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
+import com.kuswa.clashtimer.data.OnlineApiClient
 import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.sync.SyncRunner
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
@@ -55,7 +57,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
+fun UnknownItemsSection(
+    exports: List<VillageExport>,
+    user: UserItems,
+    onlineSettings: OnlineSettings = OnlineSettings(),
+) {
     val context = LocalContext.current
     val palette = ClashTheme.colors
     val scope = rememberCoroutineScope()
@@ -76,6 +82,7 @@ fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
 
     var pickingFor by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var lookingUp by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val id = pickingFor ?: return@rememberLauncherForActivityResult
@@ -101,6 +108,60 @@ fun UnknownItemsSection(exports: List<VillageExport>, user: UserItems) {
         )
         Text(stringResource(R.string.unknown_items_desc), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ClashGold, fontWeight = FontWeight.Bold) }
+        val missingIds = remember(items) { items.filter { it.missingName }.map { it.item.dataId }.distinct() }
+        if (onlineSettings.enabled && missingIds.isNotEmpty()) {
+            ClashButton(
+                onClick = {
+                    if (!lookingUp) {
+                        lookingUp = true
+                        scope.launch {
+                            OnlineApiClient.lookupStaticIds(missingIds, onlineSettings)
+                                .onSuccess { resp ->
+                                    if (resp.items.isNotEmpty()) {
+                                        repo.updateUserItems { before ->
+                                            var cur = before
+                                            resp.items.values.forEach { entry ->
+                                                cur = cur.withName(entry.id, entry.name)
+                                            }
+                                            cur
+                                        }
+                                        repo.log("app", null, "Cloud static lookup identified ${resp.items.size} items")
+                                        SyncRunner.refreshWidgets(context, "app")
+                                        message = if (strings.isChinese) {
+                                            "已从云端自动识别 ${resp.items.size} 项名称"
+                                        } else {
+                                            "Identified ${resp.items.size} item(s) from cloud"
+                                        }
+                                    } else {
+                                        message = if (strings.isChinese) {
+                                            "云端暂未收录这些新 ID"
+                                        } else {
+                                            "No cloud matches found for these IDs"
+                                        }
+                                    }
+                                }
+                                .onFailure { err ->
+                                    message = err.message ?: "Lookup failed"
+                                }
+                            lookingUp = false
+                        }
+                    }
+                },
+                tone = ClashButtonTone.ROYAL_BLUE,
+                compact = true,
+                enabled = !lookingUp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    when {
+                        lookingUp && strings.isChinese -> "正在查询云端目录…"
+                        lookingUp -> "Checking cloud catalog…"
+                        strings.isChinese -> "云端自动识别 (${missingIds.size})"
+                        else -> "Cloud Auto-identify (${missingIds.size})"
+                    },
+                )
+            }
+        }
         for (item in items) {
             UnknownItemRow(
                 item = item,

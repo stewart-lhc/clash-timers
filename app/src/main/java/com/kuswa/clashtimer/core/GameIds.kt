@@ -15,6 +15,13 @@ object GameIds {
     const val STAR_LABORATORY = 1000046
     const val OTTO_OUTPOST = 1000078
 
+    // Additional Home IDs used for full inventory & tools
+    const val WALL = 1000010
+    const val BLACKSMITH = 1000070
+    const val HERO_HALL = 1000071
+    const val LIGHTNING_SPELL = 26000000
+    const val EARTHQUAKE_SPELL = 26000010
+
     // Helper IDs, confirmed against clash-of-clans-data@0.19.1 + village export.
     const val HELPER_BUILDERS_APPRENTICE = 93000000
     const val HELPER_LAB_ASSISTANT = 93000001

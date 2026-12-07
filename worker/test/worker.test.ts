@@ -349,7 +349,7 @@ describe("ccbuddy-api Worker endpoints", () => {
       if (url.endsWith("/clans/%232PP/currentwar")) {
         return makeJsonResponse(sampleRegularWar());
       }
-      if (url.endsWith("/clans/%232PP/capitalraidseasons?limit=1")) {
+      if (url.includes("/clans/%232PP/capitalraidseasons")) {
         return makeJsonResponse(sampleRaidSeason());
       }
       return makeJsonResponse({ error: "unexpected" }, 500);
@@ -462,7 +462,7 @@ describe("ccbuddy-api Worker endpoints", () => {
       if (url.endsWith("/clanwarleagues/wars/%23CWL2B")) {
         return makeJsonResponse(cwlRound2Match);
       }
-      if (url.endsWith("/clans/%232PP/capitalraidseasons?limit=1")) {
+      if (url.includes("/clans/%232PP/capitalraidseasons")) {
         return makeJsonResponse({ items: [] });
       }
       return makeJsonResponse({ error: "unexpected" }, 500);
@@ -501,7 +501,7 @@ describe("ccbuddy-api Worker endpoints", () => {
       if (url.endsWith("/clans/%232PP/currentwar")) {
         return makeJsonResponse({ reason: "accessDenied" }, 403);
       }
-      if (url.endsWith("/clans/%232PP/capitalraidseasons?limit=1")) {
+      if (url.includes("/clans/%232PP/capitalraidseasons")) {
         return makeJsonResponse(sampleRaidSeason());
       }
       return makeJsonResponse({ error: "unexpected" }, 500);
@@ -537,7 +537,7 @@ describe("ccbuddy-api Worker endpoints", () => {
       if (url.endsWith("/clans/%232PP/currentwar/leaguegroup")) {
         return makeJsonResponse({ state: "notInWar" }, 404);
       }
-      if (url.endsWith("/clans/%232PP/capitalraidseasons?limit=1")) {
+      if (url.includes("/clans/%232PP/capitalraidseasons")) {
         return makeJsonResponse({ items: [] });
       }
       return makeJsonResponse({ error: "unexpected" }, 500);
@@ -619,7 +619,7 @@ describe("ccbuddy-api Worker endpoints", () => {
         if (url.endsWith("/clans/%232PP/currentwar")) {
           return makeJsonResponse(sampleRegularWar());
         }
-        if (url.endsWith("/clans/%232PP/capitalraidseasons?limit=1")) {
+        if (url.includes("/clans/%232PP/capitalraidseasons")) {
           return makeJsonResponse(sampleRaidSeason());
         }
         return makeJsonResponse({ error: "unexpected" }, 500);

@@ -88,6 +88,13 @@ data class VillageExport(
     val starLaboratoryLevel: Int? = null,
     /** Optional player nickname if present in an enriched export JSON (`name` / `playerName` / `player_name`). */
     val playerName: String? = null,
+    /** Full village asset snapshot parsed from the export JSON (buildings, traps, walls, troops, spells, heroes, pets, BB). */
+    val inventory: List<InventoryEntry> = emptyList(),
+    /** Hero equipment levels parsed from the export's `equipment` array. */
+    val equipment: List<EquipmentEntry> = emptyList(),
+    val blacksmithLevel: Int? = null,
+    val heroHallLevel: Int? = null,
+    val cosmetics: CosmeticsSummary = CosmeticsSummary(),
 ) {
     /** Builders derived from the export: huts + B.O.B. Null if no huts were found. */
     val derivedTotalBuilders: Int?
@@ -128,6 +135,32 @@ enum class ItemKind { BUILDING, MODULE, TRAP, HERO, GUARDIAN, TROOP, SPELL, SIEG
 
 /** An item listed in the export, upgrading or not. [parentDataId] is the crafted defense of a module. */
 data class ExportItem(val kind: ItemKind, val dataId: Int, val parentDataId: Int? = null)
+
+/** Full inventory entry from the export (buildings, walls, traps, heroes, troops, spells, pets, BB). */
+data class InventoryEntry(
+    val kind: ItemKind,
+    val dataId: Int,
+    val level: Int,
+    val count: Int = 1,
+    val village: String = "home",
+    val isUpgrading: Boolean = false,
+)
+
+/** Hero equipment entry from the export's `equipment` array. */
+data class EquipmentEntry(
+    val dataId: Int,
+    val level: Int,
+)
+
+/** Collection counts from the export (`skins`, `sceneries`, `decos`, `obstacles`, `house_parts`, `emotes`). */
+data class CosmeticsSummary(
+    val skins: Int = 0,
+    val sceneries: Int = 0,
+    val decos: Int = 0,
+    val obstacles: Int = 0,
+    val houseParts: Int = 0,
+    val emotes: Int = 0,
+)
 
 val JobSource.itemKind: ItemKind
     get() = when (this) {

@@ -70,6 +70,8 @@ data class AppSettings(
     val villageScope: VillageScope = VillageScope.MIXED,
     /** Supercell public API Cloudflare Worker enrichment settings. */
     val online: OnlineSettings = OnlineSettings(),
+    /** Gold Pass builder/research/cost boost percentage (0, 10, 15, or 20). */
+    val goldPassBoostPct: Int = 0,
 ) {
     /** The name the widget shows: [playerName], or [DEFAULT_PLAYER_NAME] if it is missing or blank. */
     val displayName: String get() = displayName(EnglishCoreStrings)
