@@ -64,7 +64,7 @@ internal object ShareCardTheme {
     const val POSTER_WIDTH = 1080
     const val OUTER_PAD = 44f
     const val CONTENT_WIDTH = POSTER_WIDTH - OUTER_PAD * 2
-    const val FOOTER_HEIGHT = 278f
+    const val FOOTER_HEIGHT = 386f
 
     const val GITHUB_REPO_URL = ShareImageExporter.CCBUDDY_GITHUB_URL
     const val GITHUB_REPO_DISPLAY = ShareImageExporter.CCBUDDY_GITHUB_DISPLAY

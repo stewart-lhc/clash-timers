@@ -1031,7 +1031,7 @@ internal object ShareCardPrimitives {
     ) {
         val pad = ShareCardTheme.OUTER_PAD
         val w = ShareCardTheme.POSTER_WIDTH.toFloat()
-        val divY = totalH - 256f
+        val divY = totalH - 364f
 
         // Engraved gold gradient divider with center diamond ornament
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1055,9 +1055,9 @@ internal object ShareCardPrimitives {
         }
         c.drawPath(dPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ShareCardTheme.FRAME_GOLD_BRIGHT })
 
-        // Sculpted dark walnut GitHub Referral Card
-        val panelTop = totalH - 238f
-        val panelBottom = totalH - 66f
+        // Sculpted dark walnut GitHub Referral Card (height = 282f)
+        val panelTop = totalH - 346f
+        val panelBottom = totalH - 64f
         drawDarkSculptedPanel(
             c = c,
             left = pad,
@@ -1071,38 +1071,50 @@ internal object ShareCardPrimitives {
             strokeWidth = 2.6f,
         )
 
-        // Right-side crisp QR Code Plate
-        val qrPlateSize = 148f
-        val qrLeft = w - pad - 16f - qrPlateSize
-        val qrTop = panelTop + 12f
-        val qrPlateRect = RectF(qrLeft, qrTop, qrLeft + qrPlateSize, qrTop + qrPlateSize)
+        // Right-side Exact 1:1 259x259 QR Code Plate (preserves full 4-module quiet zone)
+        val qrTargetSize = 259
+        val qrLeftInt = (w - pad - 14f - qrTargetSize).roundToInt()
+        val qrTopInt = (panelTop + 11.5f).roundToInt()
+        val qrPlateRect = RectF(
+            qrLeftInt - 2f,
+            qrTopInt - 2f,
+            (qrLeftInt + qrTargetSize) + 2f,
+            (qrTopInt + qrTargetSize) + 2f,
+        )
         c.drawRoundRect(
-            RectF(qrLeft, qrTop + 3f, qrLeft + qrPlateSize, qrTop + qrPlateSize + 3f),
+            RectF(qrPlateRect.left, qrPlateRect.top + 3f, qrPlateRect.right, qrPlateRect.bottom + 3f),
             14f, 14f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x88080402.toInt() },
         )
         c.drawRoundRect(qrPlateRect, 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+        if (qrBmp != null) {
+            val saveQr = c.save()
+            c.clipPath(Path().apply { addRoundRect(qrPlateRect, 14f, 14f, Path.Direction.CW) })
+            val dst = Rect(qrLeftInt, qrTopInt, qrLeftInt + qrTargetSize, qrTopInt + qrTargetSize)
+            val paint = if (qrBmp.width == qrTargetSize && qrBmp.height == qrTargetSize) {
+                Paint()
+            } else {
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            }
+            c.drawBitmap(qrBmp, Rect(0, 0, qrBmp.width, qrBmp.height), dst, paint)
+            c.restoreToCount(saveQr)
+        }
         c.drawRoundRect(
             qrPlateRect, 14f, 14f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 2.5f
+                strokeWidth = 2.6f
                 color = ShareCardTheme.FRAME_GOLD_BRIGHT
             },
         )
-        if (qrBmp != null) {
-            val qrDst = RectF(qrLeft + 6f, qrTop + 6f, qrLeft + qrPlateSize - 6f, qrTop + qrPlateSize - 6f)
-            // Keep filterBitmap = false so QR modules stay razor-sharp for camera/WeChat scanning
-            c.drawBitmap(qrBmp, Rect(0, 0, qrBmp.width, qrBmp.height), qrDst, Paint())
-        }
 
         // Left-side Brand + GitHub Star & APK Download Callout
-        val leftX = pad + 22f
-        val maxTextW = qrLeft - leftX - 18f
-        val brandCy = panelTop + 44f
+        val leftX = pad + 24f
+        val maxTextW = qrLeftInt - leftX - 20f
+        val brandCy = panelTop + 54f
         var titleX = leftX
         if (villagerBmp != null) {
-            val badgeR = 24f
+            val badgeR = 28f
             val bx = leftX + badgeR
             c.drawCircle(bx, brandCy, badgeR + 2.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ShareCardTheme.FRAME_GOLD_MID })
             val save = c.save()
@@ -1110,51 +1122,62 @@ internal object ShareCardPrimitives {
             c.drawCircle(bx, brandCy, badgeR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF116D82.toInt() })
             drawBitmapInRect(c, villagerBmp, RectF(bx - badgeR, brandCy - badgeR, bx + badgeR, brandCy + badgeR))
             c.restoreToCount(save)
-            titleX = bx + badgeR + 14f
+            titleX = bx + badgeR + 16f
         }
 
         val brandTitle = if (zh) "CCBuddy · 部落冲突战备伴侣" else "CCBuddy · Clash Companion"
         drawInkText(
             c,
-            ellipsize(brandTitle, qrLeft - titleX - 16f, 31f, bold = true),
+            ellipsize(brandTitle, qrLeftInt - titleX - 18f, 32f, bold = true),
             titleX,
             brandCy + 11f,
-            31f,
+            32f,
             0xFFFFF3D4.toInt(),
             bold = true,
         )
 
-        val ctaLine = if (zh) {
-            "扫码直达 GitHub 主页 · 点 Star 支持并免费下载最新 APK"
-        } else {
-            "Scan to visit GitHub · Star the repo & download latest APK"
-        }
+        val headline = if (zh) "扫码访问 GitHub 主页" else "Scan to Visit GitHub"
         drawInkText(
             c,
-            ellipsize(ctaLine, maxTextW, 23f, bold = true),
+            ellipsize(headline, maxTextW, 28f, bold = true),
             leftX,
-            panelTop + 98f,
-            23f,
+            panelTop + 122f,
+            28f,
             ShareCardTheme.FRAME_GOLD_BRIGHT,
             bold = true,
         )
 
-        val pillTop = panelTop + 114f
-        val pillH = 38f
-        val starPill = if (zh) "★ 点亮 Star" else "★ Star on GitHub"
-        val apkPill = if (zh) "↓ 免费下载 APK" else "↓ Download APK"
+        val subline = if (zh) {
+            "点个 Star 支持开源 · 免费下载最新 APK"
+        } else {
+            "Star the repo & download the latest APK"
+        }
+        drawInkText(
+            c,
+            ellipsize(subline, maxTextW, 23f, bold = true),
+            leftX,
+            panelTop + 164f,
+            23f,
+            0xFFE8D8BC.toInt(),
+            bold = true,
+        )
+
+        val pillTop = panelTop + 198f
+        val pillH = 46f
+        val starPill = if (zh) "★ 点亮 Star" else "★ Star Repo"
+        val apkPill = if (zh) "↓ 免费下载 APK" else "↓ Get APK"
         var pillX = leftX
-        pillX += drawClashGemPill(c, starPill, pillX, pillTop, RibbonTone.GOLD, displayTf, textSize = 20f, height = pillH) + 12f
-        pillX += drawClashGemPill(c, apkPill, pillX, pillTop, RibbonTone.EMERALD, displayTf, textSize = 20f, height = pillH) + 14f
+        pillX += drawClashGemPill(c, starPill, pillX, pillTop, RibbonTone.GOLD, displayTf, textSize = 22f, height = pillH) + 12f
+        pillX += drawClashGemPill(c, apkPill, pillX, pillTop, RibbonTone.EMERALD, displayTf, textSize = 22f, height = pillH) + 14f
 
         val freeTag = if (zh) "开源无广告" else "Free · No Ads"
-        val freeW = makePaint(21f, 0xFFB8A07E.toInt(), bold = true).measureText(freeTag)
-        if (pillX + freeW <= qrLeft - 14f) {
-            drawInkText(c, freeTag, pillX, panelTop + 141f, 21f, 0xFFB8A07E.toInt(), bold = true)
+        val freeW = makePaint(22f, 0xFFB8A07E.toInt(), bold = true).measureText(freeTag)
+        if (pillX + freeW <= qrLeftInt - 16f) {
+            drawInkText(c, freeTag, pillX, panelTop + 229f, 22f, 0xFFB8A07E.toInt(), bold = true)
         }
 
         // Bottom Metadata Strip (inset 104f from outer edges, clear of 86x86 corner ornaments)
-        val metaY = totalH - 30f
+        val metaY = totalH - 28f
         drawInkText(c, ShareCardTheme.GITHUB_REPO_DISPLAY, 104f, metaY, 22f, 0xFFB8A07E.toInt(), bold = true)
         drawInkTextRight(c, dateText, w - 104f, metaY, 22f, 0xFFA6906F.toInt(), bold = true)
     }

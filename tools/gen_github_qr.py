@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Generate a lossless ISO/IEC 18004 QR Code (Version 4, Level Q, Byte Mode)
-for https://github.com/stewart-lhc/clash-timers and verify it by decoding
-the rendered pixel image back to the exact URL string.
+Generate a lossless ISO/IEC 18004 QR Code (Version 3, Level L, Byte Mode)
+for https://github.com/stewart-lhc/clash-timers at exact 1:1 poster resolution
+(29x29 modules + 4-module quiet zone @ 7 px/module = 259x259 px) and verify it
+by decoding the rendered pixel image back to the exact URL string.
 """
 from __future__ import annotations
 
@@ -15,16 +16,17 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT_WEBP = os.path.join(ROOT, "app", "src", "main", "assets", "share_art", "qr_github_repo.webp")
 OUT_CHECK_PNG = r"C:\Users\mi\.gemini\antigravity\brain\de29f39c-1a1a-4fd8-9d33-bc83666d8e8c\scratch\qr_github_repo_check.png"
 
-# Version 4-Q parameters (ISO/IEC 18004)
-VERSION = 4
-SIZE = 4 * VERSION + 17  # 33x33 modules
+# Version 3-L parameters (ISO/IEC 18004)
+VERSION = 3
+SIZE = 4 * VERSION + 17  # 29x29 modules
 QUIET_MODULES = 4
-SCALE = 8  # (33 + 8) * 8 = 328x328 px
-EC_LEVEL_Q = 0b11  # L=01, M=00, Q=11, H=10
-DATA_CODEWORDS_PER_BLOCK = 24
-EC_CODEWORDS_PER_BLOCK = 26
-NUM_BLOCKS = 2
-TOTAL_DATA_CODEWORDS = DATA_CODEWORDS_PER_BLOCK * NUM_BLOCKS  # 48
+SCALE = 7  # (29 + 8) * 7 = 259x259 px
+EC_LEVEL_L = 0b01  # L=01, M=00, Q=11, H=10
+DATA_CODEWORDS = 55
+EC_CODEWORDS = 15
+TOTAL_CODEWORDS = DATA_CODEWORDS + EC_CODEWORDS  # 70
+REMAINDER_BITS = 7
+ALIGNMENT_CENTER = 22  # ISO/IEC 18004 Table E.1: Version 3 -> [6, 22]
 
 # GF(256) with primitive polynomial 0x11D (x^8 + x^4 + x^3 + x^2 + 1)
 GF_EXP = [0] * 512
@@ -49,7 +51,6 @@ def gf_mul(a: int, b: int) -> int:
 def rs_generator_poly(degree: int) -> list[int]:
     poly = [1]
     for i in range(degree):
-        # Multiply poly by (x - alpha^i) = (x + alpha^i) in GF(256)
         factor = [1, GF_EXP[i]]
         nxt = [0] * (len(poly) + 1)
         for p_idx, p_val in enumerate(poly):
@@ -94,7 +95,7 @@ def encode_data_codewords(payload: str) -> list[int]:
     for b in raw:
         push_bits(b, 8)
 
-    cap_bits = TOTAL_DATA_CODEWORDS * 8
+    cap_bits = DATA_CODEWORDS * 8
     term = min(4, cap_bits - len(bits))
     push_bits(0, term)
     while len(bits) % 8 != 0:
@@ -109,7 +110,7 @@ def encode_data_codewords(payload: str) -> list[int]:
 
     pad_bytes = [0xEC, 0x11]
     idx = 0
-    while len(out) < TOTAL_DATA_CODEWORDS:
+    while len(out) < DATA_CODEWORDS:
         out.append(pad_bytes[idx % 2])
         idx += 1
     return out
@@ -117,19 +118,8 @@ def encode_data_codewords(payload: str) -> list[int]:
 
 def build_codewords(payload: str) -> list[int]:
     data = encode_data_codewords(payload)
-    b0 = data[:DATA_CODEWORDS_PER_BLOCK]
-    b1 = data[DATA_CODEWORDS_PER_BLOCK:]
-    ec0 = rs_encode(b0, EC_CODEWORDS_PER_BLOCK)
-    ec1 = rs_encode(b1, EC_CODEWORDS_PER_BLOCK)
-
-    interleaved: list[int] = []
-    for i in range(DATA_CODEWORDS_PER_BLOCK):
-        interleaved.append(b0[i])
-        interleaved.append(b1[i])
-    for i in range(EC_CODEWORDS_PER_BLOCK):
-        interleaved.append(ec0[i])
-        interleaved.append(ec1[i])
-    return interleaved
+    ec = rs_encode(data, EC_CODEWORDS)
+    return data + ec  # Version 3-L has 1 block, so no interleaving needed
 
 
 def init_function_matrix() -> tuple[np.ndarray, np.ndarray]:
@@ -158,8 +148,8 @@ def init_function_matrix() -> tuple[np.ndarray, np.ndarray]:
     draw_finder(0, SIZE - 7)
     draw_finder(SIZE - 7, 0)
 
-    # Alignment pattern for Version 4 at (26, 26)
-    ar, ac = 26, 26
+    # Alignment pattern for Version 3 at (22, 22)
+    ar, ac = ALIGNMENT_CENTER, ALIGNMENT_CENTER
     for dr in range(-2, 3):
         for dc in range(-2, 3):
             val = 1 if (abs(dr) == 2 or abs(dc) == 2 or (dr == 0 and dc == 0)) else 0
@@ -171,7 +161,7 @@ def init_function_matrix() -> tuple[np.ndarray, np.ndarray]:
         set_func(6, i, v)
         set_func(i, 6, v)
 
-    # Dark module (4*V + 9, 8) = (25, 8)
+    # Dark module (4*V + 9, 8) = (21, 8)
     set_func(4 * VERSION + 9, 8, 1)
 
     # Reserve format information areas
@@ -194,7 +184,7 @@ def place_data_bits(mat: np.ndarray, is_func: np.ndarray, codewords: list[int]) 
     for cw in codewords:
         for s in range(7, -1, -1):
             bits.append((cw >> s) & 1)
-    bits.extend([0] * 7)  # Version 4 remainder bits
+    bits.extend([0] * REMAINDER_BITS)
 
     bit_idx = 0
     col = SIZE - 1
@@ -211,7 +201,8 @@ def place_data_bits(mat: np.ndarray, is_func: np.ndarray, codewords: list[int]) 
                     bit_idx += 1
         upward = not upward
         col -= 2
-    assert bit_idx == 807, f"Expected 807 data modules, placed {bit_idx}"
+    expected_mods = TOTAL_CODEWORDS * 8 + REMAINDER_BITS
+    assert bit_idx == expected_mods, f"Expected {expected_mods} data modules, placed {bit_idx}"
 
 
 def mask_condition(mask_id: int, r: int, c: int) -> bool:
@@ -241,8 +232,7 @@ def compute_format_bits(ec_bits: int, mask_id: int) -> int:
     for shift in range(14, 9, -1):
         if rem & (1 << shift):
             rem ^= gen << (shift - 10)
-    fmt = ((data << 10) | rem) ^ 0b101010000010010
-    return fmt
+    return ((data << 10) | rem) ^ 0b101010000010010
 
 
 def write_format_bits(mat: np.ndarray, fmt: int) -> None:
@@ -265,7 +255,6 @@ def write_format_bits(mat: np.ndarray, fmt: int) -> None:
 
 def penalty_score(mat: np.ndarray) -> int:
     score = 0
-    # Rule 1: 5+ consecutive same-color modules in row/col
     for line in list(mat) + list(mat.T):
         run = 1
         for i in range(1, SIZE):
@@ -278,14 +267,12 @@ def penalty_score(mat: np.ndarray) -> int:
         if run >= 5:
             score += 3 + (run - 5)
 
-    # Rule 2: 2x2 same-color blocks
     for r in range(SIZE - 1):
         for c in range(SIZE - 1):
             s = mat[r, c] + mat[r, c + 1] + mat[r + 1, c] + mat[r + 1, c + 1]
             if s in (0, 4):
                 score += 3
 
-    # Rule 3: finder-like 1:1:3:1:1 patterns
     p1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0]
     p2 = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1]
     for line in list(mat) + list(mat.T):
@@ -295,7 +282,6 @@ def penalty_score(mat: np.ndarray) -> int:
             if seg == p1 or seg == p2:
                 score += 40
 
-    # Rule 4: dark ratio balance
     dark = int(np.sum(mat))
     pct = (dark * 100) / (SIZE * SIZE)
     k = abs(pct - 50) / 5
@@ -317,7 +303,7 @@ def generate_qr_matrix(payload: str) -> tuple[np.ndarray, int]:
             for c in range(SIZE):
                 if not is_func[r, c] and mask_condition(mask_id, r, c):
                     cand[r, c] ^= 1
-        write_format_bits(cand, compute_format_bits(EC_LEVEL_Q, mask_id))
+        write_format_bits(cand, compute_format_bits(EC_LEVEL_L, mask_id))
         sc = penalty_score(cand)
         if sc < best_score:
             best_score = sc
@@ -333,11 +319,11 @@ def render_qr_image(mat: np.ndarray) -> Image.Image:
     padded[QUIET_MODULES : QUIET_MODULES + SIZE, QUIET_MODULES : QUIET_MODULES + SIZE] = mat.astype(np.uint8)
     px = np.kron(padded, np.ones((SCALE, SCALE), dtype=np.uint8))
     h, w = px.shape
-    rgb = np.empty((h, w, 3), dtype=np.uint8)
-    # Pure white background, deep espresso-black modules for ultra-high scan contrast
-    rgb[px == 0] = (255, 255, 255)
-    rgb[px == 1] = (26, 17, 10)
-    return Image.fromarray(rgb, mode="RGB")
+    rgba = np.empty((h, w, 4), dtype=np.uint8)
+    # Pure #000000 black on #FFFFFF white for maximum scanner contrast
+    rgba[px == 0] = (255, 255, 255, 255)
+    rgba[px == 1] = (0, 0, 0, 255)
+    return Image.fromarray(rgba, mode="RGBA")
 
 
 def verify_rendered_qr_image(path: str, expected_payload: str) -> None:
@@ -346,7 +332,6 @@ def verify_rendered_qr_image(path: str, expected_payload: str) -> None:
     total_mods = SIZE + 2 * QUIET_MODULES
     assert arr.shape == (total_mods * SCALE, total_mods * SCALE, 3), f"Unexpected shape {arr.shape}"
 
-    # Sample center pixel of every module from the saved image file
     sampled = np.zeros((SIZE, SIZE), dtype=np.int8)
     for r in range(SIZE):
         for c in range(SIZE):
@@ -355,7 +340,6 @@ def verify_rendered_qr_image(path: str, expected_payload: str) -> None:
             lum = int(arr[py, px, 0]) + int(arr[py, px, 1]) + int(arr[py, px, 2])
             sampled[r, c] = 1 if lum < 384 else 0
 
-    # 1. Verify format bits from both copies
     copy1 = [
         (8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5), (8, 7), (8, 8),
         (7, 8), (5, 8), (4, 8), (3, 8), (2, 8), (1, 8), (0, 8),
@@ -378,9 +362,8 @@ def verify_rendered_qr_image(path: str, expected_payload: str) -> None:
     ec_bits = (raw_fmt >> 13) & 0b11
     mask_id = (raw_fmt >> 10) & 0b111
     assert fmt1 == compute_format_bits(ec_bits, mask_id), "Format BCH check failed"
-    assert ec_bits == EC_LEVEL_Q, f"Unexpected EC level {ec_bits}"
+    assert ec_bits == EC_LEVEL_L, f"Unexpected EC level {ec_bits}"
 
-    # 2. Extract and unmask data bits
     _, is_func = init_function_matrix()
     bits: list[int] = []
     col = SIZE - 1
@@ -399,25 +382,17 @@ def verify_rendered_qr_image(path: str, expected_payload: str) -> None:
         col -= 2
 
     codewords = []
-    for i in range(0, 800, 8):
+    for i in range(0, TOTAL_CODEWORDS * 8, 8):
         v = 0
         for b in bits[i : i + 8]:
             v = (v << 1) | b
         codewords.append(v)
 
-    # 3. De-interleave blocks & check Reed-Solomon syndromes == 0
-    b0 = [codewords[2 * i] for i in range(DATA_CODEWORDS_PER_BLOCK)]
-    b1 = [codewords[2 * i + 1] for i in range(DATA_CODEWORDS_PER_BLOCK)]
-    ec_off = 2 * DATA_CODEWORDS_PER_BLOCK
-    ec0 = [codewords[ec_off + 2 * i] for i in range(EC_CODEWORDS_PER_BLOCK)]
-    ec1 = [codewords[ec_off + 2 * i + 1] for i in range(EC_CODEWORDS_PER_BLOCK)]
+    assert all(s == 0 for s in rs_syndromes(codewords, EC_CODEWORDS)), "RS syndrome check failed"
 
-    assert all(s == 0 for s in rs_syndromes(b0 + ec0, EC_CODEWORDS_PER_BLOCK)), "RS block 0 failed"
-    assert all(s == 0 for s in rs_syndromes(b1 + ec1, EC_CODEWORDS_PER_BLOCK)), "RS block 1 failed"
-
-    # 4. Decode bitstream back to string
+    data_cws = codewords[:DATA_CODEWORDS]
     all_data_bits: list[int] = []
-    for cw in b0 + b1:
+    for cw in data_cws:
         for s in range(7, -1, -1):
             all_data_bits.append((cw >> s) & 1)
 
@@ -436,7 +411,7 @@ def verify_rendered_qr_image(path: str, expected_payload: str) -> None:
         decoded_bytes.append(val)
     decoded_str = decoded_bytes.decode("utf-8")
     assert decoded_str == expected_payload, f"Decoded {decoded_str!r} != {expected_payload!r}"
-    print(f"QR VERIFY PASS: mask={mask_id}, decoded={decoded_str!r}, size={arr.shape[1]}x{arr.shape[0]}")
+    print(f"QR VERIFY PASS: V{VERSION}-L mask={mask_id}, decoded={decoded_str!r}, size={arr.shape[1]}x{arr.shape[0]}")
 
 
 def main() -> None:
