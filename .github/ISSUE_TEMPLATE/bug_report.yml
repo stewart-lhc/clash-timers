@@ -1,0 +1,38 @@
+name: "🐛 Bug Report / 问题反馈"
+description: "Report a crash, widget glitch, or sync issue / 反馈闪退、小部件异常或同步问题"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe what went wrong. **Never paste your raw village export JSON** (it contains your player tag).
+        请描述遇到的异常。**切勿直接粘贴原始村庄导出文本**（其中包含个人玩家标签）。
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: "What happened? / 发生了什么？"
+      description: "What did you do, what did you expect, and what happened instead?"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: "Device & Android Version / 手机型号与系统版本"
+      placeholder: "e.g., Xiaomi 14 · HyperOS / Android 15"
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: "App Version / 软件版本"
+      description: "Check Settings → About in CC Buddy."
+      placeholder: "e.g., v1.5.0-custom"
+    validations:
+      required: true
+  - type: textarea
+    id: crash_log
+    attributes:
+      label: "Crash Report (optional) / 崩溃日志（选填）"
+      description: "Open Settings → Last crash → Copy and paste below if the app crashed."
+      render: text

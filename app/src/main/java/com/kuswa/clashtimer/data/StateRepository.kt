@@ -17,10 +17,12 @@ import com.kuswa.clashtimer.core.SyncLogEntry
 import com.kuswa.clashtimer.core.UpgradeTimes
 import com.kuswa.clashtimer.core.UserItems
 import com.kuswa.clashtimer.core.WidgetConfigs
+import com.kuswa.clashtimer.core.normalizePlayerTagKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "clash_timers")
 
@@ -123,7 +125,104 @@ class StateRepository(context: Context) {
         store.edit { prefs -> prefs[EVENTS_META] = meta.encode() }
     }
 
+    val personalVault: Flow<com.kuswa.clashtimer.core.PersonalVault> =
+        store.data.map { com.kuswa.clashtimer.core.PersonalVault.decode(it[PERSONAL_VAULT]) }.distinctUntilChanged()
+
+    suspend fun currentPersonalVault(): com.kuswa.clashtimer.core.PersonalVault = personalVault.first()
+
+    suspend fun updatePersonalVault(
+        transform: (com.kuswa.clashtimer.core.PersonalVault) -> com.kuswa.clashtimer.core.PersonalVault,
+    ) {
+        store.edit { prefs ->
+            val cur = com.kuswa.clashtimer.core.PersonalVault.decode(prefs[PERSONAL_VAULT])
+            prefs[PERSONAL_VAULT] = transform(cur).encode()
+        }
+    }
+
+    val chronicles: Flow<com.kuswa.clashtimer.core.VillageChronicleStore> =
+        store.data.map { com.kuswa.clashtimer.core.VillageChronicleStore.decode(it[CHRONICLES]) }.distinctUntilChanged()
+
+    suspend fun currentChronicles(): com.kuswa.clashtimer.core.VillageChronicleStore = chronicles.first()
+
+    suspend fun updateChronicles(
+        transform: (com.kuswa.clashtimer.core.VillageChronicleStore) -> com.kuswa.clashtimer.core.VillageChronicleStore,
+    ) {
+        store.edit { prefs ->
+            val cur = com.kuswa.clashtimer.core.VillageChronicleStore.decode(prefs[CHRONICLES])
+            prefs[CHRONICLES] = transform(cur).encode()
+        }
+    }
+
+    val verifiedTags: Flow<Set<String>> =
+        store.data.map { decodeTagSet(it[VERIFIED_TAGS]) }.distinctUntilChanged()
+
+    suspend fun currentVerifiedTags(): Set<String> = verifiedTags.first()
+
+    suspend fun addVerifiedTag(tag: String) {
+        val clean = normalizePlayerTagKey(tag) ?: return
+        store.edit { prefs ->
+            val cur = decodeTagSet(prefs[VERIFIED_TAGS])
+            prefs[VERIFIED_TAGS] = (cur + clean).joinToString(",")
+        }
+    }
+
+    private fun decodeTagSet(raw: String?): Set<String> =
+        raw?.split(',')?.mapNotNull { normalizePlayerTagKey(it) }?.toSet() ?: emptySet()
+
+    suspend fun exportPersonalBackup(): com.kuswa.clashtimer.core.PersonalAssetBackup {
+        val data = store.data.first()
+        val accs = accountsOf(data)
+        return com.kuswa.clashtimer.core.PersonalAssetBackup(
+            exportedAt = System.currentTimeMillis() / 1000,
+            vault = com.kuswa.clashtimer.core.PersonalVault.decode(data[PERSONAL_VAULT]),
+            favorites = com.kuswa.clashtimer.core.LibraryFavorites.decode(data[LIBRARY_FAVORITES]),
+            chronicles = com.kuswa.clashtimer.core.VillageChronicleStore.decode(data[CHRONICLES]),
+            displayNames = accs.displayNames,
+            userItems = UserItems.decode(data[USER_ITEMS]),
+            verifiedTags = decodeTagSet(data[VERIFIED_TAGS]),
+        )
+    }
+
+    /** Non-destructive merge: existing local data is never overwritten by an older backup. */
+    suspend fun importPersonalBackup(backup: com.kuswa.clashtimer.core.PersonalAssetBackup) {
+        store.edit { prefs ->
+            val vault = com.kuswa.clashtimer.core.PersonalVault.decode(prefs[PERSONAL_VAULT]).mergeWith(backup.vault)
+            prefs[PERSONAL_VAULT] = vault.encode()
+
+            val chron = com.kuswa.clashtimer.core.VillageChronicleStore.decode(prefs[CHRONICLES]).mergeWith(backup.chronicles)
+            prefs[CHRONICLES] = chron.encode()
+
+            val curFav = com.kuswa.clashtimer.core.LibraryFavorites.decode(prefs[LIBRARY_FAVORITES])
+            val mergedFav = curFav.copy(
+                baseIds = curFav.baseIds + backup.favorites.baseIds,
+                armyIds = curFav.armyIds + backup.favorites.armyIds,
+                savedBases = curFav.savedBases + backup.favorites.savedBases.filter { b -> curFav.savedBases.none { it.id == b.id } },
+                savedArmies = curFav.savedArmies + backup.favorites.savedArmies.filter { a -> curFav.savedArmies.none { it.id == a.id } },
+            )
+            prefs[LIBRARY_FAVORITES] = mergedFav.encode()
+
+            val curItems = UserItems.decode(prefs[USER_ITEMS])
+            prefs[USER_ITEMS] = curItems.copy(
+                names = backup.userItems.names + curItems.names,
+                icons = curItems.icons + backup.userItems.icons,
+            ).encode()
+
+            val curAccs = accountsOf(prefs)
+            val mergedNames = backup.displayNames + curAccs.displayNames
+            if (mergedNames != curAccs.displayNames) {
+                prefs[ACCOUNTS] = curAccs.copy(displayNames = mergedNames).encode()
+                prefs.remove(STATE)
+            }
+
+            val importedTags = backup.verifiedTags.mapNotNull { normalizePlayerTagKey(it) }
+            prefs[VERIFIED_TAGS] = (decodeTagSet(prefs[VERIFIED_TAGS]) + importedTags).joinToString(",")
+        }
+    }
+
     private companion object {
+        val PERSONAL_VAULT = stringPreferencesKey("personal_vault_json")
+        val CHRONICLES = stringPreferencesKey("village_chronicles_json")
+        val VERIFIED_TAGS = stringPreferencesKey("verified_tags")
         /** 1.0.x single state; read once for the migration, then removed. */
         val STATE = stringPreferencesKey("state_json")
         val ACCOUNTS = stringPreferencesKey("accounts_json")
@@ -196,6 +295,39 @@ object Names {
     /** What the widget shows: bundled names with the player's own names on top. */
     suspend fun load(context: Context): NameMap =
         get(context).withUser(StateRepository(context).currentUserItems().names)
+}
+
+/**
+ * Bundled `assets/i18n/extra_names_<coc>.json` mapping lowercase English Clash entity names
+ * (War Leagues, Capital Districts, Achievements, Heroes, Equipment, Troops, Spells, Pets, Squads)
+ * to authentic per-locale translations across all 22 official languages.
+ */
+object ExtraNames {
+    private val cache = mutableMapOf<AppLanguage, Map<String, String>>()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun get(context: Context, lang: AppLanguage = LocaleController.resolvedLanguage(context)): Map<String, String> {
+        val normalized = if (lang == AppLanguage.SYSTEM) LocaleController.resolvedLanguage(context) else lang
+        cache[normalized]?.let { return it }
+        return synchronized(this) {
+            cache[normalized]?.let { return it }
+            val code = (normalized.cocCode ?: "EN").lowercase(java.util.Locale.ROOT)
+            val parsed = runCatching {
+                context.applicationContext.assets.open("i18n/extra_names_$code.json").bufferedReader().use {
+                    json.decodeFromString<Map<String, String>>(it.readText())
+                }
+            }.getOrDefault(emptyMap())
+            cache[normalized] = parsed
+            parsed
+        }
+    }
+
+    fun resolve(map: Map<String, String>, englishName: String?): String {
+        val raw = englishName?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        val key = raw.lowercase(java.util.Locale.US)
+        return map[key]?.takeIf { it.isNotBlank() } ?: raw
+    }
 }
 
 /** Bundled `assets/upgrade_times.json` + `assets/upgrade_times_bb.json` (full upgrade durations), loaded once. */

@@ -6,6 +6,8 @@ import type {
   OnlineClan,
   OnlineClanMember,
   OnlineCwlMemberStat,
+  OnlineCwlPlayerRound,
+  OnlineCwlPlayerStats,
   OnlineCwlStanding,
   OnlineEquipment,
   OnlineHero,
@@ -363,6 +365,7 @@ export function emptyWarSnapshot(state = "notInWar"): OnlineWarSnapshot {
     cwlSeason: null,
     cwlStandings: [],
     cwlBonusCandidates: [],
+    cwlPlayerStats: null,
   };
 }
 
@@ -493,16 +496,36 @@ export function normalizeWar(
     cwlSeason: null,
     cwlStandings: [],
     cwlBonusCandidates: [],
+    cwlPlayerStats: null,
   };
 }
 
-function aggregateCwlGroup(
+export function aggregateCwlGroup(
   clanTag: string,
   allWars: Array<{ roundNum: number; war: RawWar }>,
-): { standings: OnlineCwlStanding[]; bonusCandidates: OnlineCwlMemberStat[] } {
+  playerTag: string | null = null,
+): {
+  standings: OnlineCwlStanding[];
+  bonusCandidates: OnlineCwlMemberStat[];
+  cwlPlayerStats: OnlineCwlPlayerStats | null;
+} {
   const normOur = normalizeTag(clanTag);
+  const normPlayer = playerTag ? normalizeTag(playerTag) : null;
   const clanMap = new Map<string, OnlineCwlStanding>();
   const memberMap = new Map<string, OnlineCwlMemberStat>();
+  const sortedWars = [...allWars].sort((a, b) => a.roundNum - b.roundNum);
+
+  let playerName = "";
+  let playerTh = 1;
+  let triples = 0;
+  let twoStars = 0;
+  let oneStars = 0;
+  let zeroStars = 0;
+  let defensesTaken = 0;
+  let defenseStarsConceded = 0;
+  let totalDefenseDestruction = 0;
+  const playerRounds: OnlineCwlPlayerRound[] = [];
+  const seenPlayerRoundNums = new Set<number>();
 
   const ensureClan = (side?: RawWarClan): OnlineCwlStanding | null => {
     if (!side?.tag) return null;
@@ -526,55 +549,136 @@ function aggregateCwlGroup(
     return created;
   };
 
-  for (const { war } of allWars) {
-    if (war.state !== "inWar" && war.state !== "warEnded") continue;
-    const c1 = ensureClan(war.clan);
-    const c2 = ensureClan(war.opponent);
-    if (c1 && war.clan) {
-      c1.stars += war.clan.stars ?? 0;
-      c1.destruction += war.clan.destructionPercentage ?? 0;
-      c1.warsPlayed += 1;
-    }
-    if (c2 && war.opponent) {
-      c2.stars += war.opponent.stars ?? 0;
-      c2.destruction += war.opponent.destructionPercentage ?? 0;
-      c2.warsPlayed += 1;
-    }
-    if (war.state === "warEnded" && c1 && c2 && war.clan && war.opponent) {
-      const s1 = war.clan.stars ?? 0;
-      const s2 = war.opponent.stars ?? 0;
-      const d1 = war.clan.destructionPercentage ?? 0;
-      const d2 = war.opponent.destructionPercentage ?? 0;
-      if (s1 > s2 || (s1 === s2 && d1 > d2)) {
-        c1.stars += 10;
-        c1.warsWon += 1;
-      } else if (s2 > s1 || (s2 === s1 && d2 > d1)) {
-        c2.stars += 10;
-        c2.warsWon += 1;
+  for (const { roundNum, war } of sortedWars) {
+    const isActiveOrEnded = war.state === "inWar" || war.state === "warEnded";
+    if (isActiveOrEnded) {
+      const c1 = ensureClan(war.clan);
+      const c2 = ensureClan(war.opponent);
+      if (c1 && war.clan) {
+        c1.stars += war.clan.stars ?? 0;
+        c1.destruction += war.clan.destructionPercentage ?? 0;
+        c1.warsPlayed += 1;
+      }
+      if (c2 && war.opponent) {
+        c2.stars += war.opponent.stars ?? 0;
+        c2.destruction += war.opponent.destructionPercentage ?? 0;
+        c2.warsPlayed += 1;
+      }
+      if (war.state === "warEnded" && c1 && c2 && war.clan && war.opponent) {
+        const s1 = war.clan.stars ?? 0;
+        const s2 = war.opponent.stars ?? 0;
+        const d1 = war.clan.destructionPercentage ?? 0;
+        const d2 = war.opponent.destructionPercentage ?? 0;
+        if (s1 > s2 || (s1 === s2 && d1 > d2)) {
+          c1.stars += 10;
+          c1.warsWon += 1;
+        } else if (s2 > s1 || (s2 === s1 && d2 > d1)) {
+          c2.stars += 10;
+          c2.warsWon += 1;
+        }
       }
     }
 
-    const { ourClan } = orientWarSides(war, clanTag);
+    const { ourClan, theirClan } = orientWarSides(war, clanTag);
     if (ourClan && (ourClan.tag ? normalizeTag(ourClan.tag) : null) === normOur) {
-      for (const m of ourClan.members ?? []) {
-        const mKey = normalizeTag(m.tag) ?? m.tag;
-        const prev = memberMap.get(mKey) ?? {
-          tag: mKey,
-          name: m.name,
-          townHallLevel: m.townhallLevel ?? 1,
-          stars: 0,
-          destruction: 0,
-          attacksUsed: 0,
-          attacksPossible: 0,
-        };
-        prev.townHallLevel = m.townhallLevel ?? prev.townHallLevel;
-        prev.attacksPossible += 1;
-        for (const a of m.attacks ?? []) {
-          prev.attacksUsed += 1;
-          prev.stars += a.stars;
-          prev.destruction += a.destructionPercentage;
+      if (isActiveOrEnded) {
+        for (const m of ourClan.members ?? []) {
+          const mKey = normalizeTag(m.tag) ?? m.tag;
+          const prev = memberMap.get(mKey) ?? {
+            tag: mKey,
+            name: m.name,
+            townHallLevel: m.townhallLevel ?? 1,
+            stars: 0,
+            destruction: 0,
+            attacksUsed: 0,
+            attacksPossible: 0,
+          };
+          prev.townHallLevel = m.townhallLevel ?? prev.townHallLevel;
+          prev.attacksPossible += 1;
+          for (const a of m.attacks ?? []) {
+            prev.attacksUsed += 1;
+            prev.stars += a.stars;
+            prev.destruction += a.destructionPercentage;
+          }
+          memberMap.set(mKey, prev);
         }
-        memberMap.set(mKey, prev);
+      }
+
+      if (normPlayer && !seenPlayerRoundNums.has(roundNum) && (isActiveOrEnded || war.state === "preparation")) {
+        const pMember = (ourClan.members ?? []).find(
+          (m) => (normalizeTag(m.tag) ?? m.tag) === normPlayer,
+        );
+        if (pMember) {
+          seenPlayerRoundNums.add(roundNum);
+          playerName = pMember.name || playerName;
+          playerTh = pMember.townhallLevel ?? playerTh;
+
+          const oppByTag = new Map(
+            (theirClan?.members ?? []).map((m) => [normalizeTag(m.tag) ?? m.tag, m]),
+          );
+          const atk = pMember.attacks?.[0];
+          const attacked = Boolean(atk);
+          const defKey = atk?.defenderTag ? (normalizeTag(atk.defenderTag) ?? atk.defenderTag) : null;
+          const defMember = defKey ? oppByTag.get(defKey) : undefined;
+          const atkStars = atk?.stars ?? 0;
+          const atkDest = Math.round((atk?.destructionPercentage ?? 0) * 10) / 10;
+
+          if (attacked && isActiveOrEnded) {
+            if (atkStars >= 3) triples += 1;
+            else if (atkStars === 2) twoStars += 1;
+            else if (atkStars === 1) oneStars += 1;
+            else zeroStars += 1;
+          }
+
+          let defStars: number | null = null;
+          let defDest: number | null = null;
+          let defAttackerTh: number | null = null;
+          if (isActiveOrEnded) {
+            let bestDef = pMember.bestOpponentAttack ?? null;
+            if (!bestDef) {
+              for (const om of theirClan?.members ?? []) {
+                for (const oa of om.attacks ?? []) {
+                  if ((normalizeTag(oa.defenderTag) ?? oa.defenderTag) === normPlayer) {
+                    if (
+                      !bestDef ||
+                      oa.stars > bestDef.stars ||
+                      (oa.stars === bestDef.stars && oa.destructionPercentage > bestDef.destructionPercentage)
+                    ) {
+                      bestDef = oa;
+                    }
+                  }
+                }
+              }
+            }
+            if (bestDef) {
+              defStars = bestDef.stars;
+              defDest = Math.round(bestDef.destructionPercentage * 10) / 10;
+              const attackerMember = oppByTag.get(normalizeTag(bestDef.attackerTag) ?? bestDef.attackerTag);
+              defAttackerTh = attackerMember?.townhallLevel ?? null;
+              defensesTaken += 1;
+              defenseStarsConceded += bestDef.stars;
+              totalDefenseDestruction += bestDef.destructionPercentage;
+            }
+          }
+
+          playerRounds.push({
+            round: roundNum,
+            state: war.state ?? "unknown",
+            opponentName: theirClan?.name ?? theirClan?.tag ?? "-",
+            opponentTag: theirClan?.tag ?? null,
+            mapPosition: pMember.mapPosition ?? 0,
+            attacked,
+            stars: atkStars,
+            destruction: atkDest,
+            defenderTag: atk?.defenderTag ?? null,
+            defenderName: defMember?.name ?? null,
+            defenderTownHall: defMember?.townhallLevel ?? null,
+            defenderMapPosition: defMember?.mapPosition ?? null,
+            defenseStars: defStars,
+            defenseDestruction: defDest,
+            defenseAttackerTownHall: defAttackerTh,
+          });
+        }
       }
     }
   }
@@ -583,12 +687,46 @@ function aggregateCwlGroup(
     .map((s) => ({ ...s, destruction: Math.round(s.destruction * 100) / 100 }))
     .sort((a, b) => b.stars - a.stars || b.destruction - a.destruction);
 
-  const bonusCandidates = [...memberMap.values()]
+  const sortedMembers = [...memberMap.values()]
     .map((m) => ({ ...m, destruction: Math.round(m.destruction * 10) / 10 }))
-    .sort((a, b) => b.stars - a.stars || b.destruction - a.destruction || a.attacksUsed - b.attacksUsed)
-    .slice(0, 20);
+    .sort((a, b) => b.stars - a.stars || b.destruction - a.destruction || a.attacksUsed - b.attacksUsed);
 
-  return { standings, bonusCandidates };
+  const bonusCandidates = sortedMembers.slice(0, 20);
+
+  let cwlPlayerStats: OnlineCwlPlayerStats | null = null;
+  if (normPlayer && (memberMap.has(normPlayer) || playerRounds.length > 0)) {
+    const agg = memberMap.get(normPlayer);
+    const rankIdx = sortedMembers.findIndex((m) => m.tag === normPlayer);
+    const stars = agg?.stars ?? 0;
+    const destruction = agg?.destruction ?? 0;
+    const attacksUsed = agg?.attacksUsed ?? 0;
+    const attacksPossible = agg?.attacksPossible ?? 0;
+
+    cwlPlayerStats = {
+      tag: normPlayer,
+      name: agg?.name || playerName || normPlayer,
+      townHallLevel: agg?.townHallLevel ?? playerTh,
+      rankInClan: rankIdx >= 0 ? rankIdx + 1 : 0,
+      rosterSize: sortedMembers.length,
+      stars,
+      destruction,
+      avgStars: attacksUsed > 0 ? Math.round((stars / attacksUsed) * 100) / 100 : 0,
+      avgDestruction: attacksUsed > 0 ? Math.round((destruction / attacksUsed) * 10) / 10 : 0,
+      attacksUsed,
+      attacksPossible,
+      triples,
+      twoStars,
+      oneStars,
+      zeroStars,
+      defensesTaken,
+      defenseStarsConceded,
+      avgDefenseDestruction:
+        defensesTaken > 0 ? Math.round((totalDefenseDestruction / defensesTaken) * 10) / 10 : 0,
+      rounds: playerRounds,
+    };
+  }
+
+  return { standings, bonusCandidates, cwlPlayerStats };
 }
 
 export async function resolveWarOrCwl(
@@ -645,12 +783,13 @@ export async function resolveWarOrCwl(
   ourCandidates.sort((a, b) => rank(b.war.state) - rank(a.war.state) || b.roundNum - a.roundNum);
   const picked = ourCandidates[0]!;
   const snapshot = normalizeWar(picked.war, clanTag, playerTag, "cwl", picked.roundNum);
-  const { standings, bonusCandidates } = aggregateCwlGroup(clanTag, allRoundWars);
+  const { standings, bonusCandidates, cwlPlayerStats } = aggregateCwlGroup(clanTag, allRoundWars, playerTag);
   return {
     ...snapshot,
     cwlSeason: cwlRes.data.season ?? null,
     cwlStandings: standings,
     cwlBonusCandidates: bonusCandidates,
+    cwlPlayerStats,
   };
 }
 

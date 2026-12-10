@@ -49,6 +49,8 @@ data class BuilderCollision(
     val secondName: String,
     val gapSec: Long,
     val finishAt: Long,
+    val firstIconIds: List<Int> = emptyList(),
+    val secondIconIds: List<Int> = emptyList(),
 )
 
 data class VillageProgressReport(
@@ -343,6 +345,8 @@ object VillageProgressEngine {
                     secondName = b.name,
                     gapSec = gap,
                     finishAt = a.finishAt,
+                    firstIconIds = a.iconIds,
+                    secondIconIds = b.iconIds,
                 )
             }
         }

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clash-styled 8-scalloped emerald & gold official verification seal -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#26A645"
+        android:strokeColor="#F4C84A"
+        android:strokeWidth="1.4"
+        android:strokeLineJoin="round"
+        android:pathData="M20.22,8.59 Q23.4,12.0 20.22,15.41 Q20.06,20.06 15.41,20.22 Q12.0,23.4 8.59,20.22 Q3.94,20.06 3.78,15.41 Q0.6,12.0 3.78,8.59 Q3.94,3.94 8.59,3.78 Q12.0,0.6 15.41,3.78 Q20.06,3.94 20.22,8.59 Z" />
+    <path
+        android:fillColor="#2BFFFFFF"
+        android:pathData="M12,5.6a6.4,6.4 0 1,1 0,12.8a6.4,6.4 0 1,1 0,-12.8z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M7.6,12.3 L10.6,15.3 L16.6,9.1" />
+</vector>

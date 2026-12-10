@@ -14,7 +14,7 @@ class TimeCalibrationTest {
         assertEquals(1800L, TimeCalibration.adjust(1700L, 300L))
         assertEquals("0m (exact)", TimeCalibration.formatOffset(0L, isChinese = false))
         assertEquals("+5m", TimeCalibration.formatOffset(300L, isChinese = false))
-        assertEquals("-1分钟", TimeCalibration.formatOffset(-60L, isChinese = true))
+        assertEquals("-1分", TimeCalibration.formatOffset(-60L, isChinese = true))
     }
 
     @Test

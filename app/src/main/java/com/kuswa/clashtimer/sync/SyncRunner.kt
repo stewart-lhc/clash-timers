@@ -3,6 +3,8 @@ package com.kuswa.clashtimer.sync
 import android.content.ClipboardManager
 import android.content.Context
 import com.kuswa.clashtimer.core.AccountSync
+import com.kuswa.clashtimer.core.EnglishCoreStrings
+import com.kuswa.clashtimer.core.SyncFailureCode
 import com.kuswa.clashtimer.core.SyncLogic
 import com.kuswa.clashtimer.core.describe
 import com.kuswa.clashtimer.core.describeToast
@@ -96,11 +98,20 @@ object SyncRunner {
                     shouldRefresh = true
                 }
                 val accountCount = nextAccounts.byTag.size
+                if (outcome is SyncLogic.Outcome.Synced) {
+                    runCatching {
+                        val snap = com.kuswa.clashtimer.core.ChronicleRecorder.snapshotOf(
+                            export = outcome.export,
+                            catalog = com.kuswa.clashtimer.data.GameCatalogLoader.get(app),
+                            online = nextAccounts.byTag[outcome.export.tag]?.online?.player,
+                        )
+                        repo.updateChronicles { it.record(outcome.export.tag, snap) }
+                    }
+                }
                 val skipped = outcome is SyncLogic.Outcome.UpToDate
                 if (outcome is SyncLogic.Outcome.Synced) shouldRefresh = true
                 val extra = if (outcome is SyncLogic.Outcome.Synced && accountCount > 1) {
-                    if (strings.isChinese) " · 账号 ${outcome.export.tag}（已保存 $accountCount 个）"
-                    else " · account ${outcome.export.tag} ($accountCount saved)"
+                    strings.syncAccountSavedExtra(accountCount)
                 } else ""
                 val accountLabel = if (tag != null && (accountCount > 1 || isNewAccount)) {
                     nextAccounts.displayLabel(tag, settings.displayName(strings), strings)
@@ -117,8 +128,11 @@ object SyncRunner {
                     isNewAccount = isNewAccount,
                     needsNickname = needsNickname,
                 )
-            } catch (t: Throwable) {
-                Result(false, "Error: ${t.javaClass.simpleName}: ${t.message}")
+            } catch (_: Throwable) {
+                val fallbackMsg = runCatching {
+                    LocaleController.coreStrings(LocaleController.wrap(app)).syncFailureCodeMessage(SyncFailureCode.UNKNOWN)
+                }.getOrDefault(EnglishCoreStrings.syncFailureCodeMessage(SyncFailureCode.UNKNOWN))
+                Result(false, fallbackMsg)
             }
             if (!silent || (result.ok && !result.skipped)) {
                 repo.log(source, result.ok, result.message)

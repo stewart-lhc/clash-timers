@@ -18,6 +18,7 @@ object OnlineSyncManager {
     const val ERROR_CODE_API_KEY_NOT_CONFIGURED = "API_KEY_NOT_CONFIGURED"
     const val ERROR_CODE_CN_NOT_FOUND = "CN_OR_NOT_FOUND"
     const val ERROR_CODE_MAINTENANCE = "MAINTENANCE"
+    const val ERROR_CODE_NETWORK = "NETWORK_ERROR"
 
     suspend fun refreshAccount(
         context: Context,
@@ -29,7 +30,7 @@ object OnlineSyncManager {
         val repo = StateRepository(app)
         val settings = repo.currentSettings()
         if (!settings.online.enabled) {
-            return OnlineFetchResult.NetworkError("Online sync is disabled")
+            return OnlineFetchResult.NetworkError(ERROR_CODE_NETWORK)
         }
 
         val result = OnlineApiClient.fetchBundle(tag, settings.online, forceRefresh = force)
@@ -64,7 +65,7 @@ object OnlineSyncManager {
             }
             is OnlineFetchResult.NetworkError -> {
                 repo.updateAccounts { accounts ->
-                    accounts.update(tag) { it.copy(onlineSyncError = result.message) } to Unit
+                    accounts.update(tag) { it.copy(onlineSyncError = ERROR_CODE_NETWORK) } to Unit
                 }
             }
         }

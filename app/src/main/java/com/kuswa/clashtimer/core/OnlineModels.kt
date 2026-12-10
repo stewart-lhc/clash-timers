@@ -110,13 +110,9 @@ data class OnlineClan(
     val capitalDistricts: List<OnlineCapitalDistrict> = emptyList(),
     val memberRoster: List<OnlineClanMember> = emptyList(),
 ) {
-    fun roleLabel(zh: Boolean): String = when (role) {
-        "leader" -> if (zh) "首领" else "Leader"
-        "coLeader" -> if (zh) "副首领" else "Co-Leader"
-        "admin" -> if (zh) "长老" else "Elder"
-        "member" -> if (zh) "成员" else "Member"
-        else -> role.orEmpty()
-    }
+    fun roleLabel(strings: CoreStrings): String = strings.roleLabel(role)
+
+    fun roleLabel(zh: Boolean): String = roleLabel(if (zh) ChineseCoreStrings else EnglishCoreStrings)
 }
 
 @Serializable
@@ -211,6 +207,48 @@ data class OnlineCwlMemberStat(
 )
 
 @Serializable
+data class OnlineCwlPlayerRound(
+    val round: Int = 0,
+    val state: String = "unknown",
+    val opponentName: String = "-",
+    val opponentTag: String? = null,
+    val mapPosition: Int = 0,
+    val attacked: Boolean = false,
+    val stars: Int = 0,
+    val destruction: Double = 0.0,
+    val defenderTag: String? = null,
+    val defenderName: String? = null,
+    val defenderTownHall: Int? = null,
+    val defenderMapPosition: Int? = null,
+    val defenseStars: Int? = null,
+    val defenseDestruction: Double? = null,
+    val defenseAttackerTownHall: Int? = null,
+)
+
+@Serializable
+data class OnlineCwlPlayerStats(
+    val tag: String,
+    val name: String = "",
+    val townHallLevel: Int = 1,
+    val rankInClan: Int = 0,
+    val rosterSize: Int = 0,
+    val stars: Int = 0,
+    val destruction: Double = 0.0,
+    val avgStars: Double = 0.0,
+    val avgDestruction: Double = 0.0,
+    val attacksUsed: Int = 0,
+    val attacksPossible: Int = 0,
+    val triples: Int = 0,
+    val twoStars: Int = 0,
+    val oneStars: Int = 0,
+    val zeroStars: Int = 0,
+    val defensesTaken: Int = 0,
+    val defenseStarsConceded: Int = 0,
+    val avgDefenseDestruction: Double = 0.0,
+    val rounds: List<OnlineCwlPlayerRound> = emptyList(),
+)
+
+@Serializable
 data class OnlineWarSnapshot(
     val warType: String = "none",
     val state: String = "notInWar",
@@ -243,6 +281,7 @@ data class OnlineWarSnapshot(
     val cwlSeason: String? = null,
     val cwlStandings: List<OnlineCwlStanding> = emptyList(),
     val cwlBonusCandidates: List<OnlineCwlMemberStat> = emptyList(),
+    val cwlPlayerStats: OnlineCwlPlayerStats? = null,
 ) {
     val isCwl: Boolean get() = warType == "cwl"
     val isActive: Boolean get() = state == "inWar" || state == "preparation"
@@ -369,6 +408,12 @@ data class WarLogResponse(
     val winRatePct: Double = 0.0,
     val avgDestruction: Double = 0.0,
     val items: List<WarLogEntry> = emptyList(),
+)
+
+@Serializable
+data class ClanWarResponse(
+    val fetchedAt: Long = 0L,
+    val war: OnlineWarSnapshot = OnlineWarSnapshot(),
 )
 
 @Serializable
@@ -583,4 +628,14 @@ object OnlineFormat {
             }
         }
     }
+}
+
+fun normalizePlayerTagKey(tag: String?): String? {
+    val clean = tag?.trim()?.removePrefix("#")?.uppercase()?.replace('O', '0').orEmpty()
+    return if (clean.isEmpty()) null else "#$clean"
+}
+
+fun Set<String>.containsVerifiedTag(tag: String?): Boolean {
+    val norm = normalizePlayerTagKey(tag) ?: return false
+    return any { normalizePlayerTagKey(it) == norm }
 }

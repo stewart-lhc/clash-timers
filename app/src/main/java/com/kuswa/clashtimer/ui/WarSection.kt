@@ -1,30 +1,42 @@
 package com.kuswa.clashtimer.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,11 +49,17 @@ import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.AppState
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.GameIds
+import com.kuswa.clashtimer.core.InsightsClanHistoryItem
 import com.kuswa.clashtimer.core.OnlineClan
-import com.kuswa.clashtimer.core.OnlineFormat
+import com.kuswa.clashtimer.core.OnlineCwlPlayerStats
 import com.kuswa.clashtimer.core.OnlineRaidSnapshot
 import com.kuswa.clashtimer.core.OnlineWarSnapshot
+import com.kuswa.clashtimer.core.PinnedWarClan
+import com.kuswa.clashtimer.core.ShareCardBuilder
+import com.kuswa.clashtimer.core.ShareCardPayload
 import com.kuswa.clashtimer.data.ArmyCatalog
+import com.kuswa.clashtimer.data.ExtraNames
+import com.kuswa.clashtimer.data.OnlineApiClient
 import com.kuswa.clashtimer.data.OnlineSyncManager
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
@@ -51,97 +69,450 @@ import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashGold
 import com.kuswa.clashtimer.ui.theme.ClashGoldBright
 import com.kuswa.clashtimer.ui.theme.ClashRoyalBlue
-import com.kuswa.clashtimer.ui.theme.ClashRoyalBlueBright
 import com.kuswa.clashtimer.ui.theme.ClashTheme
 import java.text.NumberFormat
 import java.util.Locale
 
-private enum class WarSubTab { LIVE, CWL_RAID, HISTORY_CLAN }
+enum class WarSubTab { LIVE_WAR, CWL_RAID, CLAN_LOG }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WarTab(
     accounts: Accounts,
     state: AppState,
     settings: AppSettings,
     strings: CoreStrings,
+    extraNames: Map<String, String> = emptyMap(),
     now: Long,
+    verifiedTags: Set<String> = emptySet(),
+    subTab: WarSubTab = WarSubTab.LIVE_WAR,
+    onSelectSubTab: (WarSubTab) -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+    refreshNonce: Int = 0,
     refreshing: Boolean,
     onRefreshOnline: () -> Unit,
-    onOpenSettings: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenSettings: () -> Unit = {},
+    onUpdateExtraWarClans: (List<PinnedWarClan>) -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val palette = ClashTheme.colors
     val zh = strings.isChinese
-    var subTab by remember { mutableStateOf(WarSubTab.LIVE) }
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val snap = state.online
+    val currentClanTag = snap?.player?.clan?.tag
+    val currentClanName = snap?.player?.clan?.name
+
+    var selectedWarClanTag by remember(currentClanTag) { mutableStateOf<String?>(null) }
+    var customWarsByTag by remember(snap?.player?.tag) { mutableStateOf<Map<String, OnlineWarSnapshot>>(emptyMap()) }
+    var customWarLoadingTag by remember { mutableStateOf<String?>(null) }
+    var customWarErrorTag by remember { mutableStateOf<String?>(null) }
+    var lastHandledRefreshNonce by remember { mutableIntStateOf(refreshNonce) }
+    var showClanPickerDialog by remember { mutableStateOf(false) }
+    var recentClanHistory by remember(snap?.player?.tag) { mutableStateOf<List<InsightsClanHistoryItem>>(emptyList()) }
+
+    // Fetch player's recent clan-hop history (cached 15m) so CWL hopping clans show up as 1-tap suggestions
+    LaunchedEffect(snap?.player?.tag, settings.online.enabled) {
+        val pTag = snap?.player?.tag ?: return@LaunchedEffect
+        if (!settings.online.enabled) return@LaunchedEffect
+        OnlineApiClient.fetchPlayerInsights(context, pTag, settings.online)
+            .onSuccess { res -> recentClanHistory = res.clanHistory }
+    }
+
+    // Fetch war/CWL snapshot only on cache miss/TTL expiry or explicit manual refresh on the active extra clan
+    LaunchedEffect(selectedWarClanTag, snap?.player?.tag, refreshNonce) {
+        val isManualRefresh = refreshNonce != lastHandledRefreshNonce
+        lastHandledRefreshNonce = refreshNonce
+        val targetClan = selectedWarClanTag
+        if (targetClan == null) {
+            customWarLoadingTag = null
+            customWarErrorTag = null
+            return@LaunchedEffect
+        }
+        val cacheKey = targetClan.trim().uppercase()
+        if (isManualRefresh || customWarsByTag[cacheKey] == null) {
+            customWarLoadingTag = cacheKey
+        }
+        customWarErrorTag = null
+        OnlineApiClient.fetchClanWar(
+            context = context,
+            clanTag = targetClan,
+            playerTag = snap?.player?.tag,
+            settings = settings.online,
+            forceRefresh = isManualRefresh,
+        ).onSuccess { res ->
+            customWarsByTag = customWarsByTag + (cacheKey to res.war)
+            customWarErrorTag = null
+            val resolvedName = res.war.clanName?.trim().orEmpty()
+            if (resolvedName.isNotEmpty()) {
+                val existing = settings.extraWarClans
+                val updated = existing.map { pin ->
+                    if (pin.tag.equals(targetClan, ignoreCase = true) && pin.name != resolvedName) {
+                        pin.copy(name = resolvedName)
+                    } else pin
+                }
+                if (updated != existing) {
+                    onUpdateExtraWarClans(updated)
+                }
+            }
+        }.onFailure {
+            customWarErrorTag = cacheKey
+        }
+        if (customWarLoadingTag == cacheKey) {
+            customWarLoadingTag = null
+        }
+    }
+
+    fun removePinnedClan(tag: String) {
+        val normKey = tag.trim().uppercase()
+        val updated = settings.extraWarClans.filterNot { it.tag.equals(tag, ignoreCase = true) }
+        onUpdateExtraWarClans(updated)
+        customWarsByTag = customWarsByTag - normKey
+        if (selectedWarClanTag?.equals(tag, ignoreCase = true) == true) {
+            selectedWarClanTag = null
+        }
+    }
+
+    if (showClanPickerDialog) {
+        ExtraWarClanDialog(
+            zh = zh,
+            currentClanTag = currentClanTag,
+            pinnedClans = settings.extraWarClans,
+            accountClans = accounts.byTag.values.mapNotNull { it.online?.player?.clan },
+            historyClans = recentClanHistory,
+            onSelectClan = { tag ->
+                selectedWarClanTag = if (tag != null && tag.equals(currentClanTag, ignoreCase = true)) null else tag
+                showClanPickerDialog = false
+            },
+            onRemovePinnedClan = ::removePinnedClan,
+            onSavePinnedClans = onUpdateExtraWarClans,
+            onDismiss = { showClanPickerDialog = false },
+        )
+    }
+
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefreshOnline,
+        modifier = Modifier.fillMaxSize(),
     ) {
-        if (state.online == null || state.onlineSyncError != null) {
-            OnlineStatusCard(
-                error = state.onlineSyncError,
-                hasCachedData = state.online != null,
-                zh = zh,
-                refreshing = refreshing,
-                onRefreshOnline = onRefreshOnline,
-                onOpenSettings = onOpenSettings,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (state.online == null || state.onlineSyncError != null) {
+                OnlineStatusCard(
+                    error = state.onlineSyncError,
+                    hasCachedData = state.online != null,
+                )
+            }
+
+            if (snap != null) {
+                SegmentedIconPillBar(
+                    items = listOf(
+                        SegmentedTabItem(WarSubTab.LIVE_WAR, stringResource(R.string.war_sub_live), R.drawable.ic_sword, ArmyCatalog.ICON_CLAN_WAR),
+                        SegmentedTabItem(WarSubTab.CWL_RAID, stringResource(R.string.war_sub_cwl_raid), R.drawable.ic_trophy, ArmyCatalog.ICON_CWL),
+                        SegmentedTabItem(WarSubTab.CLAN_LOG, stringResource(R.string.war_sub_clan_log), R.drawable.ic_people, ArmyCatalog.ICON_CAPITAL_HALL),
+                    ),
+                    selected = subTab,
+                    onSelect = onSelectSubTab,
+                )
+
+                if (subTab == WarSubTab.LIVE_WAR || subTab == WarSubTab.CWL_RAID) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val homeLabel = if (currentClanName != null) {
+                            if (zh) "当前 · $currentClanName" else "Current · $currentClanName"
+                        } else {
+                            if (zh) "当前部落" else "Current Clan"
+                        }
+                        ClashChoiceChip(
+                            label = homeLabel,
+                            selected = selectedWarClanTag == null,
+                            onClick = { selectedWarClanTag = null },
+                            activeTone = ClashButtonTone.GOLD,
+                            assetName = ArmyCatalog.ICON_CLAN_WAR,
+                        )
+                        settings.extraWarClans.forEach { pin ->
+                            val isSel = selectedWarClanTag?.equals(pin.tag, ignoreCase = true) == true
+                            ClashChoiceChip(
+                                label = pin.name.ifBlank { pin.tag },
+                                selected = isSel,
+                                onClick = { selectedWarClanTag = pin.tag },
+                                activeTone = ClashButtonTone.ROYAL_BLUE,
+                                assetName = ArmyCatalog.ICON_CWL,
+                                onRemove = { removePinnedClan(pin.tag) },
+                            )
+                        }
+                        ClashChoiceChip(
+                            label = if (zh) "+ 联赛/其他部落" else "+ Other Clan",
+                            selected = false,
+                            onClick = { showClanPickerDialog = true },
+                            activeTone = ClashButtonTone.EMERALD,
+                            leadingIconRes = R.drawable.ic_people,
+                        )
+                    }
+                }
+
+                val isViewingExtra = selectedWarClanTag != null
+                val selectedCacheKey = selectedWarClanTag?.trim()?.uppercase()
+                val customWar = selectedCacheKey?.let { customWarsByTag[it] }
+                val customWarLoading = selectedCacheKey != null && customWarLoadingTag == selectedCacheKey
+                val customWarError = selectedCacheKey != null && customWarErrorTag == selectedCacheKey
+                val selectedPin = settings.extraWarClans.firstOrNull { it.tag.equals(selectedWarClanTag, ignoreCase = true) }
+                val activeWar = if (isViewingExtra) (customWar ?: OnlineWarSnapshot()) else snap.war
+                val activeClanName = if (isViewingExtra) {
+                    activeWar.clanName?.ifBlank { null } ?: selectedPin?.name?.ifBlank { null } ?: selectedWarClanTag
+                } else {
+                    currentClanName
+                }
+                val activeClanBadge = if (isViewingExtra) activeWar.clanBadgeUrl else snap.player.clan?.badgeUrl
+                val activeClanTag = if (isViewingExtra) selectedWarClanTag else currentClanTag
+
+                if (isViewingExtra && customWarError && customWar == null) {
+                    FriendlyNetworkNoticeCard(
+                        title = if (zh) "未能读取该部落战况" else "Could not load clan war",
+                        body = if (zh) "请检查部落标签是否正确（$selectedWarClanTag），或下拉刷新重试。" else "Check clan tag ($selectedWarClanTag) or pull down to retry.",
+                    )
+                }
+
+                when (subTab) {
+                    WarSubTab.LIVE_WAR -> {
+                        WarBattleCard(
+                            war = activeWar,
+                            fallbackClanName = activeClanName,
+                            fallbackClanBadge = activeClanBadge,
+                            settings = settings,
+                            strings = strings,
+                            now = now,
+                            refreshNonce = refreshNonce,
+                            isLoading = isViewingExtra && customWarLoading && customWar == null,
+                            onSwitchClan = { showClanPickerDialog = true },
+                        )
+                    }
+                    WarSubTab.CWL_RAID -> {
+                        CwlStandingsCard(
+                            season = activeWar.cwlSeason,
+                            warLeagueName = if (isViewingExtra) null else snap.player.clan?.warLeague,
+                            standings = activeWar.cwlStandings,
+                            bonusCandidates = activeWar.cwlBonusCandidates,
+                            strings = strings,
+                            extraNames = extraNames,
+                            activeClanName = activeClanName,
+                            playerTag = snap.player.tag,
+                            verifiedTags = verifiedTags,
+                            cwlPlayerStats = activeWar.cwlPlayerStats,
+                            isLoading = isViewingExtra && customWarLoading && customWar == null,
+                            onSwitchCwlClan = { showClanPickerDialog = true },
+                        )
+                        if (!isViewingExtra) {
+                            CapitalRaidCard(
+                                raid = snap.raid,
+                                strings = strings,
+                                extraNames = extraNames,
+                                now = now,
+                            )
+                        }
+                    }
+                    WarSubTab.CLAN_LOG -> {
+                        ClanWarLogCard(
+                            clanTag = activeClanTag,
+                            settings = settings.online,
+                            strings = strings,
+                            refreshNonce = refreshNonce,
+                        )
+                        ClanGamesTrackerCard(
+                            clanTag = currentClanTag,
+                            settings = settings.online,
+                            strings = strings,
+                            refreshNonce = refreshNonce,
+                        )
+                        ClanInfoCard(
+                            clan = snap.player.clan,
+                            strings = strings,
+                            extraNames = extraNames,
+                        )
+                        ClanRosterAndExternalCard(
+                            clan = snap.player.clan,
+                            strings = strings,
+                            extraNames = extraNames,
+                            verifiedTags = verifiedTags,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExtraWarClanDialog(
+    zh: Boolean,
+    currentClanTag: String?,
+    pinnedClans: List<PinnedWarClan>,
+    accountClans: List<OnlineClan>,
+    historyClans: List<InsightsClanHistoryItem>,
+    onSelectClan: (String?) -> Unit,
+    onRemovePinnedClan: (String) -> Unit,
+    onSavePinnedClans: (List<PinnedWarClan>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = ClashTheme.colors
+    var inputTag by remember { mutableStateOf("") }
+    var inputName by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    fun normalizeClanTag(raw: String): String? {
+        val clean = raw.trim().removePrefix("#").uppercase().replace('O', '0')
+        if (!Regex("^[0289PYLQGRJCUV]{3,15}$").matches(clean)) return null
+        return "#$clean"
+    }
+
+    fun pinAndOpen(tag: String, name: String) {
+        val norm = normalizeClanTag(tag)
+        if (norm == null) {
+            errorMsg = if (zh) "请输入有效的部落标签（例如 #2PP）" else "Enter a valid clan #TAG"
+            return
+        }
+        if (norm.equals(currentClanTag, ignoreCase = true)) {
+            onSelectClan(null)
+            return
+        }
+        val cleanedName = name.trim()
+        val updated = (pinnedClans.filterNot { it.tag.equals(norm, ignoreCase = true) } + PinnedWarClan(norm, cleanedName)).takeLast(8)
+        onSavePinnedClans(updated)
+        onSelectClan(norm)
+    }
+
+    // Build deduplicated suggestions from other accounts + recent clan hops
+    val suggestions = remember(accountClans, historyClans, currentClanTag, pinnedClans) {
+        val seen = linkedMapOf<String, String>()
+        val excluded = (pinnedClans.map { it.tag.uppercase() } + listOfNotNull(currentClanTag?.uppercase())).toSet()
+        accountClans.forEach { c ->
+            val t = c.tag.trim().uppercase()
+            if (t.isNotEmpty() && t !in excluded) seen.putIfAbsent(t, c.name)
+        }
+        historyClans.forEach { h ->
+            val t = h.clanTag.trim().uppercase()
+            if (t.isNotEmpty() && t !in excluded) seen.putIfAbsent(t, h.clanName)
+        }
+        seen.entries.map { PinnedWarClan(it.key, it.value) }.take(6)
+    }
+
+    ClashDialog(
+        onDismissRequest = onDismiss,
+        title = if (zh) "切换 / 添加联赛与部落战部落" else "Switch / Pin War & CWL Clan",
+        dismissButton = {
+            ClashButton(
+                onClick = onDismiss,
+                tone = ClashButtonTone.OAK,
+                compact = true,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.btn_close))
+            }
+        },
+        confirmButton = {
+            ClashButton(
+                onClick = { pinAndOpen(inputTag, inputName) },
+                tone = ClashButtonTone.GOLD,
+                compact = true,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(if (zh) "添加并查看" else "Add & View")
+            }
+        },
+    ) {
+        Text(
+            text = if (zh) "如果在分部或其他部落打联赛/部落战，添加该部落 #TAG 后即可直接切换查看实时战况、小组积分榜和出图。" else "Pin another clan's #TAG to inspect its live War, CWL standings, and generate share posters even if you left or used another clan.",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+        ClashTextField(
+            value = inputTag,
+            onValueChange = { inputTag = it; errorMsg = null },
+            label = if (zh) "部落标签 (#TAG)" else "Clan #TAG",
+            placeholder = "#2P8Q...",
+        )
+        ClashTextField(
+            value = inputName,
+            onValueChange = { inputName = it },
+            label = if (zh) "备注名称（可选，拉取后自动补全）" else "Label (optional)",
+            placeholder = if (zh) "例如：联赛分部" else "e.g. CWL Clan",
+        )
+        if (errorMsg != null) {
+            Text(
+                text = errorMsg!!,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
             )
         }
-
-        val snap = state.online
-        if (snap != null) {
-            ClashSegmentedBar(
-                items = listOf(
-                    WarSubTab.LIVE to (if (zh) "实时战况" else "Live"),
-                    WarSubTab.CWL_RAID to (if (zh) "联赛·突袭" else "CWL & Raid"),
-                    WarSubTab.HISTORY_CLAN to (if (zh) "战史·部落" else "Clan & Log"),
-                ),
-                selected = subTab,
-                onSelect = { subTab = it },
+        if (suggestions.isNotEmpty()) {
+            ClashDivider()
+            Text(
+                text = if (zh) "近期去过 / 关联部落（点击直达）" else "Recent / Linked Clans (Tap to Open)",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
             )
-
-            when (subTab) {
-                WarSubTab.LIVE -> {
-                    WarBattleCard(
-                        war = snap.war,
-                        fallbackClanName = snap.player.clan?.name,
-                        fallbackClanBadge = snap.player.clan?.badgeUrl,
-                        settings = settings,
-                        strings = strings,
-                        now = now,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                suggestions.forEach { sug ->
+                    ClashChoiceChip(
+                        label = "${sug.name.ifBlank { sug.tag }} (${sug.tag})",
+                        selected = false,
+                        onClick = { pinAndOpen(sug.tag, sug.name) },
+                        activeTone = ClashButtonTone.ROYAL_BLUE,
                     )
                 }
-                WarSubTab.CWL_RAID -> {
-                    CwlStandingsCard(
-                        season = snap.war.cwlSeason,
-                        warLeagueName = snap.player.clan?.warLeague,
-                        standings = snap.war.cwlStandings,
-                        bonusCandidates = snap.war.cwlBonusCandidates,
-                        zh = zh,
-                    )
-                    CapitalRaidCard(
-                        raid = snap.raid,
-                        zh = zh,
-                        now = now,
-                    )
-                }
-                WarSubTab.HISTORY_CLAN -> {
-                    ClanWarLogCard(
-                        clanTag = snap.player.clan?.tag,
-                        settings = settings.online,
-                        zh = zh,
-                    )
-                    ClanGamesTrackerCard(
-                        clanTag = snap.player.clan?.tag,
-                        settings = settings.online,
-                        strings = strings,
-                    )
-                    ClanInfoCard(
-                        clan = snap.player.clan,
-                        zh = zh,
-                    )
-                    ClanRosterAndExternalCard(
-                        clan = snap.player.clan,
-                        strings = strings,
-                    )
+            }
+        }
+        if (pinnedClans.isNotEmpty()) {
+            ClashDivider()
+            Text(
+                text = if (zh) "已固定部落" else "Pinned Clans",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                pinnedClans.forEach { pin ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.cardInnerBg)
+                            .clickable { onSelectClan(pin.tag) }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "${pin.name.ifBlank { pin.tag }} · ${pin.tag}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ClashButton(
+                            onClick = { onRemovePinnedClan(pin.tag) },
+                            tone = ClashButtonTone.CRIMSON,
+                            compact = true,
+                        ) {
+                            Text(if (zh) "移除" else "Remove", maxLines = 1)
+                        }
+                    }
                 }
             }
         }
@@ -152,10 +523,6 @@ fun WarTab(
 internal fun OnlineStatusCard(
     error: String?,
     hasCachedData: Boolean,
-    zh: Boolean,
-    refreshing: Boolean,
-    onRefreshOnline: () -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     val palette = ClashTheme.colors
     val apiKeyPrefix = "${OnlineSyncManager.ERROR_CODE_API_KEY_NOT_CONFIGURED}:"
@@ -171,17 +538,15 @@ internal fun OnlineStatusCard(
             ClashRoyalBlue,
         )
         error == OnlineSyncManager.ERROR_CODE_MAINTENANCE -> Triple(
-            if (zh) "游戏服务器维护中" else "Server Under Maintenance",
-            if (zh) "官方战况服务正在维护，请稍后刷新；本地村庄计时不受影响。"
-            else "Online war service is under maintenance. Local village timers continue working normally.",
+            stringResource(R.string.online_maintenance_title),
+            stringResource(R.string.online_maintenance_desc),
             ClashAmberWarn,
         )
         error != null -> Triple(
-            if (zh) if (hasCachedData) "暂时无法更新（显示上次数据）" else "战况拉取失败"
-            else if (hasCachedData) "Unable to update (showing cached)" else "Sync failed",
-            if (zh) "请检查网络连接或稍后重试，本地村庄升级倒计时不受影响。"
-            else "Please check your connection or try again later. Local village timers continue working normally.",
-            ClashCrimson,
+            if (hasCachedData) stringResource(R.string.online_network_cached_title)
+            else stringResource(R.string.online_network_title),
+            stringResource(R.string.online_network_desc),
+            if (palette.isDark) ClashGoldBright else ClashGold,
         )
         else -> Triple(
             stringResource(R.string.online_not_synced_title),
@@ -196,7 +561,7 @@ internal fun OnlineStatusCard(
             accentColor = accent,
             assetName = ArmyCatalog.ICON_CLAN_WAR,
             fallbackIconRes = R.drawable.ic_coc_nav_war,
-            badgeText = if (error != null) (if (zh) "提示" else "INFO") else null,
+            badgeText = if (error != null) stringResource(R.string.info_badge) else null,
             badgeColor = accent,
         )
         Text(
@@ -204,25 +569,6 @@ internal fun OnlineStatusCard(
             style = MaterialTheme.typography.bodySmall,
             color = palette.textSecondary,
         )
-        ClashButton(
-            onClick = onRefreshOnline,
-            enabled = !refreshing,
-            tone = ClashButtonTone.GOLD,
-            compact = true,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_sync),
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = if (refreshing) stringResource(R.string.btn_refreshing_online) else stringResource(R.string.btn_refresh_online),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
@@ -234,9 +580,21 @@ private fun WarBattleCard(
     settings: AppSettings,
     strings: CoreStrings,
     now: Long,
+    refreshNonce: Int,
+    isLoading: Boolean = false,
+    onSwitchClan: (() -> Unit)? = null,
 ) {
     val palette = ClashTheme.colors
     val zh = strings.isChinese
+    var shareWarPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
+
+    if (shareWarPayload != null) {
+        SharePosterDialog(
+            payload = shareWarPayload!!,
+            zh = zh,
+            onDismiss = { shareWarPayload = null },
+        )
+    }
 
     val stateLabel = when (war.state) {
         "inWar" -> stringResource(R.string.war_state_inwar)
@@ -252,6 +610,20 @@ private fun WarBattleCard(
         else -> palette.textSecondary
     }
 
+    val hasWarContent = (war.isActive || war.state == "warEnded") &&
+        (war.clanName != null || war.opponentName != null || war.teamSize > 0)
+    val countdownText = when (war.state) {
+        "inWar" -> war.endTime?.let { end ->
+            val left = end - now
+            if (left > 0) stringResource(R.string.war_ends_prefix, strings.formatShortTimeLeft(left)) else null
+        }
+        "preparation" -> (war.startTime ?: war.endTime)?.let { target ->
+            val left = target - now
+            if (left > 0) stringResource(R.string.war_starts_prefix, strings.formatShortTimeLeft(left)) else null
+        }
+        else -> null
+    }
+
     ClashCard {
         SectionHeaderRow(
             title = stringResource(R.string.war_battle_title),
@@ -260,17 +632,59 @@ private fun WarBattleCard(
             fallbackIconRes = R.drawable.ic_coc_nav_war,
             badgeText = stateLabel,
             badgeColor = stateColor,
+            trailing = if (hasWarContent) {
+                {
+                    ClashButton(
+                        onClick = {
+                            shareWarPayload = ShareCardBuilder.buildWarReminder(
+                                war = war,
+                                fallbackClanName = fallbackClanName,
+                                fallbackClanBadge = fallbackClanBadge,
+                                timeLeftText = countdownText,
+                                zh = zh,
+                            )
+                        },
+                        tone = ClashButtonTone.GOLD,
+                        compact = true,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_share),
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.share_poster_war_btn), maxLines = 1)
+                    }
+                }
+            } else null,
         )
-
-        val hasWarContent = (war.isActive || war.state == "warEnded") &&
-            (war.clanName != null || war.opponentName != null || war.teamSize > 0)
 
         if (!hasWarContent) {
             Text(
-                text = stateLabel,
+                text = if (isLoading) {
+                    if (zh) "正在读取该部落的实时对战…" else "Loading war status for this clan…"
+                } else {
+                    stateLabel
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
             )
+            if (!isLoading && onSwitchClan != null) {
+                ClashButton(
+                    onClick = onSwitchClan,
+                    tone = ClashButtonTone.OAK,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_people),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (zh) "切换 / 添加其他部落查看战况" else "Switch / Pin Another Clan", maxLines = 1)
+                }
+            }
             return@ClashCard
         }
 
@@ -296,33 +710,18 @@ private fun WarBattleCard(
                 )
                 val mod = war.battleModifier?.takeIf { it.isNotBlank() && !it.equals("none", ignoreCase = true) }
                 if (mod != null) {
-                    val modText = when {
-                        mod.contains("hard", ignoreCase = true) -> if (zh) "困难模式" else "Hard Mode"
-                        else -> mod
-                    }
+                    val modText = if (mod.contains("hard", ignoreCase = true)) {
+                        stringResource(R.string.war_hard_mode)
+                    } else mod
                     MicroPill(
                         text = modText,
                         bgColor = (if (palette.isDark) ClashCrimsonBright else ClashCrimson).copy(alpha = 0.16f),
                         textColor = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                        iconRes = R.drawable.ic_flame,
                     )
                 }
             }
 
-            val countdownText = when (war.state) {
-                "inWar" -> war.endTime?.let { end ->
-                    val left = end - now
-                    if (left > 0) {
-                        (if (zh) "结束 " else "Ends ") + OnlineFormat.formatShortTimeLeft(left, zh)
-                    } else null
-                }
-                "preparation" -> (war.startTime ?: war.endTime)?.let { target ->
-                    val left = target - now
-                    if (left > 0) {
-                        (if (zh) "开战 " else "Starts ") + OnlineFormat.formatShortTimeLeft(left, zh)
-                    } else null
-                }
-                else -> null
-            }
             if (countdownText != null) {
                 Text(
                     text = countdownText,
@@ -369,6 +768,7 @@ private fun WarBattleCard(
                     text = stringResource(R.string.war_my_attacks, war.playerAttacksUsed, war.playerAttacksTotal),
                     bgColor = myToneColor.copy(alpha = 0.14f),
                     textColor = myToneColor,
+                    iconRes = R.drawable.ic_sword,
                 )
                 if (war.playerBestStars > 0) {
                     Text(
@@ -382,9 +782,9 @@ private fun WarBattleCard(
             if (war.playerAttacks.isEmpty()) {
                 Text(
                     text = if (war.isBattleDay) {
-                        if (zh) "尚未出刀 — 记得在战斗日结束前完成进攻" else "No attacks used yet"
+                        stringResource(R.string.war_no_attacks_battle)
                     } else {
-                        if (zh) "备战中，等待战斗日开启" else "Preparing for battle day"
+                        stringResource(R.string.war_no_attacks_prep)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
@@ -452,8 +852,14 @@ private fun WarBattleCard(
                         .clickable { expanded = !expanded }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_people),
+                        contentDescription = null,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(15.dp),
+                    )
                     Text(
                         text = stringResource(R.string.war_unattacked_toggle, war.unattackedMembers.size),
                         style = MaterialTheme.typography.labelLarge,
@@ -462,10 +868,11 @@ private fun WarBattleCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = if (expanded) "▲" else "▼",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textSecondary,
+                    Icon(
+                        painter = painterResource(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down),
+                        contentDescription = null,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 AnimatedVisibility(visible = expanded) {
@@ -525,7 +932,8 @@ private fun WarBattleCard(
                 opponentTag = war.opponentTag,
                 opponentName = war.opponentName,
                 settings = settings.online,
-                zh = zh,
+                strings = strings,
+                refreshNonce = refreshNonce,
             )
         }
     }
@@ -558,7 +966,7 @@ private fun WarVsScoreboard(
         )
 
         Text(
-            text = "VS",
+            text = stringResource(R.string.war_vs),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = palette.textSecondary,
@@ -639,10 +1047,33 @@ private fun WarSideColumn(
 @Composable
 private fun CapitalRaidCard(
     raid: OnlineRaidSnapshot,
-    zh: Boolean,
+    strings: CoreStrings,
+    extraNames: Map<String, String>,
     now: Long,
 ) {
     val palette = ClashTheme.colors
+    val participatedHistory = remember(raid.recentSeasons) {
+        raid.recentSeasons.filter { it.playerAttacksUsed > 0 }
+    }
+    if (!raid.isOngoing && raid.playerAttacksUsed == 0) {
+        if (participatedHistory.isEmpty()) return
+        ClashCard {
+            SectionHeaderRow(
+                title = stringResource(R.string.raid_title),
+                accentColor = palette.textSecondary,
+                assetName = ArmyCatalog.ICON_RAID_ATTACK,
+                fallbackIconRes = R.drawable.ic_coc_nav_war,
+            )
+            RaidDistrictsAndHistorySection(
+                currentDistricts = emptyList(),
+                recentSeasons = participatedHistory,
+                strings = strings,
+                extraNames = extraNames,
+            )
+        }
+        return
+    }
+
     val stateLabel = when (raid.state) {
         "ongoing" -> stringResource(R.string.raid_state_ongoing)
         "ended" -> stringResource(R.string.raid_state_ended)
@@ -670,11 +1101,12 @@ private fun CapitalRaidCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
             )
-            if (raid.recentSeasons.isNotEmpty()) {
+            if (participatedHistory.isNotEmpty()) {
                 RaidDistrictsAndHistorySection(
                     currentDistricts = emptyList(),
-                    recentSeasons = raid.recentSeasons,
-                    zh = zh,
+                    recentSeasons = participatedHistory,
+                    strings = strings,
+                    extraNames = extraNames,
                 )
             }
             return@ClashCard
@@ -686,13 +1118,24 @@ private fun CapitalRaidCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_clock),
+                        contentDescription = null,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.raid_time_left),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                    )
+                }
                 Text(
-                    text = if (zh) "本轮结束倒计时" else "Time remaining",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                )
-                Text(
-                    text = OnlineFormat.formatShortTimeLeft(raid.endTime - now, zh),
+                    text = strings.formatShortTimeLeft(raid.endTime - now),
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
                     color = if (palette.isDark) ClashGoldBright else ClashGold,
@@ -702,7 +1145,7 @@ private fun CapitalRaidCard(
 
         val total = maxOf(raid.playerAttacksTotal, raid.playerAttacksUsed)
         val bonusCount = (raid.playerBonusAttackLimit ?: 0).coerceAtLeast(0)
-        val lootText = formatCompactNumber(raid.playerLooted)
+        val lootText = strings.formatCompactNumber(raid.playerLooted)
 
         if (total > 0) {
             val progress = (raid.playerAttacksUsed.toFloat() / total).coerceIn(0f, 1f)
@@ -723,9 +1166,10 @@ private fun CapitalRaidCard(
                     if (bonusCount > 0) {
                         val bonusColor = if (palette.isDark) ClashEmeraldBright else ClashEmerald
                         MicroPill(
-                            text = if (zh) "含+${bonusCount}奖励" else "+${bonusCount} bonus",
+                            text = stringResource(R.string.raid_bonus_attacks, bonusCount),
                             bgColor = bonusColor.copy(alpha = 0.14f),
                             textColor = bonusColor,
+                            iconRes = R.drawable.ic_spark,
                         )
                     }
                 }
@@ -741,9 +1185,10 @@ private fun CapitalRaidCard(
             }
         } else {
             Text(
-                text = when {
-                    raid.isOngoing -> if (zh) "当前账号本轮无可用突袭次数" else "No raid attacks available this weekend"
-                    else -> if (zh) "上轮突袭未参与" else "Did not participate last weekend"
+                text = if (raid.isOngoing) {
+                    stringResource(R.string.raid_no_attacks_ongoing)
+                } else {
+                    stringResource(R.string.raid_did_not_participate)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
@@ -755,7 +1200,7 @@ private fun CapitalRaidCard(
                 R.string.raid_clan_summary,
                 raid.raidsCompleted,
                 raid.enemyDistrictsDestroyed,
-                formatCompactNumber(raid.capitalTotalLoot),
+                strings.formatCompactNumber(raid.capitalTotalLoot),
             ),
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             color = palette.textSecondary,
@@ -784,7 +1229,7 @@ private fun CapitalRaidCard(
                 )
                 if (raid.participantsCount > 0) {
                     Text(
-                        text = if (zh) "${raid.participantsCount}人参与" else "${raid.participantsCount} raiders",
+                        text = stringResource(R.string.raid_raiders_count, raid.participantsCount),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = palette.textSecondary,
                     )
@@ -794,8 +1239,9 @@ private fun CapitalRaidCard(
 
         RaidDistrictsAndHistorySection(
             currentDistricts = raid.currentDistricts,
-            recentSeasons = raid.recentSeasons,
-            zh = zh,
+            recentSeasons = participatedHistory,
+            strings = strings,
+            extraNames = extraNames,
         )
     }
 }
@@ -804,7 +1250,8 @@ private fun CapitalRaidCard(
 @Composable
 private fun ClanInfoCard(
     clan: OnlineClan?,
-    zh: Boolean,
+    strings: CoreStrings,
+    extraNames: Map<String, String>,
 ) {
     val palette = ClashTheme.colors
     ClashCard {
@@ -846,10 +1293,10 @@ private fun ClanInfoCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val role = clan.roleLabel(zh)
+                val role = clan.roleLabel(strings)
                 val sub = listOfNotNull(
                     clan.tag,
-                    "Lv.${clan.level}",
+                    stringResource(R.string.player_lv_fmt, clan.level),
                     role.takeIf { it.isNotEmpty() },
                 ).joinToString(" · ")
                 Text(
@@ -862,14 +1309,19 @@ private fun ClanInfoCard(
             }
         }
 
-        val stats = listOfNotNull(
-            clan.warLeague?.let { (if (zh) "联赛段位" else "War League") to it },
-            clan.membersCount?.let { (if (zh) "部落人数" else "Members") to "$it / 50" },
+        val localizedLeague = clan.warLeague?.let { ExtraNames.resolve(extraNames, it) }
+        val stats: List<Triple<String, String, Pair<Int, String?>>> = listOfNotNull(
+            localizedLeague?.let { Triple(stringResource(R.string.clan_stat_league), it, R.drawable.ic_trophy to ArmyCatalog.ICON_CWL) },
+            clan.membersCount?.let { Triple(stringResource(R.string.clan_stat_members), "$it / 50", R.drawable.ic_people to ArmyCatalog.ICON_XP) },
             clan.warWinStreak?.let { streak ->
-                val winsSuffix = clan.warWins?.let { w -> if (zh) " · ${w}胜" else " · ${w}W" } ?: ""
-                (if (zh) "连胜记录" else "Win Streak") to "$streak$winsSuffix"
+                val txt = if (clan.warWins != null) {
+                    stringResource(R.string.clan_stat_streak_wins, streak, clan.warWins)
+                } else streak.toString()
+                Triple(stringResource(R.string.clan_stat_streak), txt, R.drawable.ic_flame to ArmyCatalog.ICON_WAR_STAR)
             },
-            clan.capitalHallLevel?.let { (if (zh) "都城大本" else "Capital Hall") to "Lv.$it" },
+            clan.capitalHallLevel?.let {
+                Triple(stringResource(R.string.clan_stat_capital), stringResource(R.string.player_lv_fmt, it), R.drawable.ic_shield to ArmyCatalog.ICON_CAPITAL_HALL)
+            },
         )
         if (stats.isNotEmpty()) {
             ClashDivider()
@@ -879,8 +1331,14 @@ private fun ClanInfoCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        pair.forEach { (k, v) ->
-                            StatMiniBox(label = k, value = v, modifier = Modifier.weight(1f))
+                        pair.forEach { (k, v, iconPair) ->
+                            StatMiniBox(
+                                label = k,
+                                value = v,
+                                iconRes = iconPair.first,
+                                assetName = iconPair.second,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -895,6 +1353,8 @@ internal fun StatMiniBox(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    @DrawableRes iconRes: Int? = null,
+    assetName: String? = null,
 ) {
     val palette = ClashTheme.colors
     Column(
@@ -904,13 +1364,33 @@ internal fun StatMiniBox(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (assetName != null) {
+                AssetArtworkIcon(
+                    assetName = assetName,
+                    fallbackRes = iconRes ?: R.drawable.ic_info,
+                    size = 15.dp,
+                    tintFallback = palette.textSecondary,
+                )
+            } else if (iconRes != null) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
@@ -930,8 +1410,3 @@ private fun formatPct(value: Double): String {
 
 internal fun formatNumber(value: Number): String =
     NumberFormat.getIntegerInstance(Locale.US).format(value)
-
-internal fun formatCompactNumber(value: Long): String = when {
-    value >= 1_000_000L -> String.format(Locale.US, "%.2fM", value / 1_000_000.0)
-    else -> NumberFormat.getIntegerInstance(Locale.US).format(value)
-}

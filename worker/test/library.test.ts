@@ -17,6 +17,7 @@ import {
   parseClashlyPayload,
   parseCocBaseDropPayload,
 } from "../src/library-sync.ts";
+import { isArmyVideoAligned } from "../src/library.ts";
 import type { WorkerEnv } from "../src/types.ts";
 
 class MockSpan {
@@ -914,5 +915,75 @@ describe("Library Worker Endpoints", () => {
     expect(proArmies.items).toHaveLength(1);
     expect(proArmies.items[0]?.qualityTier).toBe("pro");
     expect(proArmies.items[0]?.sourceLabel).toBe("Blueprint 职业团队");
+  });
+
+  it("rejects mismatched army videos while preserving aligned strategy videos", () => {
+    expect(
+      isArmyVideoAligned(
+        {
+          thLevel: 17,
+          titleEn: "Triple Any Base: Best TH17 Attack Strategies + Link!",
+          titleZh: "17本 超级大雪怪+超级炸弹人",
+          coreUnits: ["Super Yeti", "Super Wall Breaker"],
+          parsedArmy: null,
+          sourceName: "blueprint",
+        },
+        {
+          title: "Get 320 Trophies Every Time with This RC Walk Dragon Strategy! | TH17",
+          startSec: 0,
+        },
+      ),
+    ).toBe(false);
+
+    expect(
+      isArmyVideoAligned(
+        {
+          thLevel: 18,
+          titleEn: "Copy Dragon Army Link",
+          titleZh: "18本 飞龙+气球",
+          coreUnits: ["Dragon", "Balloon"],
+          parsedArmy: null,
+          sourceName: "blueprint",
+        },
+        {
+          title: "STRONGEST Top 4 TH9 Attack Strategies in CoC 2025",
+          startSec: 0,
+        },
+      ),
+    ).toBe(false);
+
+    expect(
+      isArmyVideoAligned(
+        {
+          thLevel: 16,
+          titleEn: "🔗 Copy Hydra Spam Army Link 🔗",
+          titleZh: "16本 水龙飞龙+龙骑士+气球兵",
+          coreUnits: ["Dragon", "Dragon Rider", "Balloon"],
+          parsedArmy: null,
+          sourceName: "blueprint",
+        },
+        {
+          title: "Top 3 TH16 Attack Strategies for Easy 3 Stars 2026 | Clash of Clans",
+          startSec: 0,
+        },
+      ),
+    ).toBe(false);
+
+    expect(
+      isArmyVideoAligned(
+        {
+          thLevel: 17,
+          titleEn: "BEST TH17 Root Rider Strategy",
+          titleZh: "17本 根蔓骑士+天使",
+          coreUnits: ["Root Rider", "Healer"],
+          parsedArmy: null,
+          sourceName: "blueprint",
+        },
+        {
+          title: "BEST TH17 Root Rider Strategy I Recommend for Legend League Ranked Mode",
+          startSec: 0,
+        },
+      ),
+    ).toBe(true);
   });
 });

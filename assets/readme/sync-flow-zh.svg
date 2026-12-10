@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="290" viewBox="0 0 1200 290" role="img" aria-labelledby="sf-zh-title sf-zh-desc">
+  <title id="sf-zh-title">CC Buddy 三步同步工作流</title>
+  <desc id="sf-zh-desc">三步上手 CC Buddy：在部落冲突设置中复制官方村庄导出数据，点击小部件或系统快捷磁贴一键同步，随后本地离线精确倒计时并可选开启联网战况同步。</desc>
+
+  <rect width="1200" height="290" rx="24" fill="#0D1210"/>
+  <rect x="1.5" y="1.5" width="1197" height="287" rx="23" fill="none" stroke="#26332B" stroke-width="2"/>
+
+  <g transform="translate(48 44)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="0" y="18" font-size="18" font-weight="700" letter-spacing="1.4" fill="#98DF77">HOW IT WORKS · 无需登录游戏账号</text>
+    <text x="0" y="56" font-size="32" font-weight="800" fill="#EEF2EF">3 秒完成村庄同步：从官方数据导出到桌面实时小部件</text>
+  </g>
+
+  <!-- Step 1 -->
+  <g transform="translate(44 124)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="344" height="134" rx="16" fill="#161E1A" stroke="#2B3A32" stroke-width="1.5"/>
+    <text x="20" y="34" font-size="18" font-weight="700" fill="#E6BF5C">STEP 01 · 导出数据</text>
+    <text x="20" y="66" font-size="22" font-weight="700" fill="#EEF2EF">游戏内复制村庄导出</text>
+    <text x="20" y="96" font-size="18" fill="#B2BFB8">设置 → 更多设置 → 数据导出</text>
+    <text x="20" y="120" font-size="18" fill="#8C9992">仅读官方剪贴板 JSON，安全零风险</text>
+  </g>
+
+  <path d="M 398 191 L 418 191 M 410 183 L 419 191 L 410 199" fill="none" stroke="#E6BF5C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 -->
+  <g transform="translate(428 124)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="344" height="134" rx="16" fill="#161E1A" stroke="#2B3A32" stroke-width="1.5"/>
+    <text x="20" y="34" font-size="18" font-weight="700" fill="#7AB1EC">STEP 02 · 一键同步</text>
+    <text x="20" y="66" font-size="22" font-weight="700" fill="#EEF2EF">三种入口极速写入</text>
+    <text x="20" y="96" font-size="18" fill="#B2BFB8">桌面按钮 / 下拉磁贴 / 系统分享</text>
+    <text x="20" y="120" font-size="18" fill="#8C9992">按玩家标签分号保存，互不覆盖</text>
+  </g>
+
+  <path d="M 782 191 L 802 191 M 794 183 L 803 191 L 794 199" fill="none" stroke="#78C257" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 -->
+  <g transform="translate(812 124)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="344" height="134" rx="16" fill="#161E1A" stroke="#2B3A32" stroke-width="1.5"/>
+    <text x="20" y="34" font-size="18" font-weight="700" fill="#98DF77">STEP 03 · 实时提醒</text>
+    <text x="20" y="66" font-size="22" font-weight="700" fill="#EEF2EF">离线推演 + 可选战况</text>
+    <text x="20" y="96" font-size="18" fill="#B2BFB8">桌面秒级倒计时与完工提前推送</text>
+    <text x="20" y="120" font-size="18" fill="#8C9992">国际服可叠加实时部落战与联赛</text>
+  </g>
+</svg>

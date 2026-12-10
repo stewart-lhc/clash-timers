@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.ChineseCoreStrings
+import com.kuswa.clashtimer.core.CoreStringBundle
 import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.EnglishCoreStrings
 import com.kuswa.clashtimer.core.LocalizedCoreStrings
@@ -20,6 +21,7 @@ object LocaleController {
     private const val KEY = "app_language"
 
     @Volatile private var termsCache: Map<String, OfficialGameTerms>? = null
+    @Volatile private var coreStringsCache: Map<String, CoreStringBundle>? = null
 
     fun getLanguage(context: Context): AppLanguage {
         val raw = context.applicationContext
@@ -68,13 +70,26 @@ object LocaleController {
         }
     }
 
+    private fun loadCoreBundles(context: Context): Map<String, CoreStringBundle> {
+        coreStringsCache?.let { return it }
+        return synchronized(this) {
+            coreStringsCache ?: runCatching {
+                context.applicationContext.assets.open("i18n/core_strings.json").bufferedReader().use {
+                    CoreStringBundle.parseAll(it.readText())
+                }
+            }.getOrDefault(emptyMap()).also { coreStringsCache = it }
+        }
+    }
+
     fun coreStrings(context: Context): CoreStrings {
         return when (val lang = resolvedLanguage(context)) {
             AppLanguage.EN -> EnglishCoreStrings
             AppLanguage.ZH_CN -> ChineseCoreStrings
             else -> {
-                val terms = loadTerms(context)[lang.cocCode] ?: OfficialGameTerms()
-                LocalizedCoreStrings(lang, lang.toLocale(), terms)
+                val code = lang.cocCode ?: "EN"
+                val terms = loadTerms(context)[code] ?: OfficialGameTerms()
+                val bundle = loadCoreBundles(context)[code] ?: CoreStringBundle()
+                LocalizedCoreStrings(lang, lang.toLocale(), terms, bundle)
             }
         }
     }

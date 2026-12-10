@@ -14,13 +14,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +66,7 @@ fun UnknownItemsSection(
     exports: List<VillageExport>,
     user: UserItems,
     onlineSettings: OnlineSettings = OnlineSettings(),
+    refreshNonce: Int = 0,
 ) {
     val context = LocalContext.current
     val palette = ClashTheme.colors
@@ -79,10 +85,33 @@ fun UnknownItemsSection(
     if (exports.isEmpty() || items.isEmpty()) return
 
     val badgeComplete = stringResource(R.string.done_short)
+    val missingIds = remember(items) { items.filter { it.missingName }.map { it.item.dataId }.distinct() }
 
     var pickingFor by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var lookingUp by remember { mutableStateOf(false) }
+
+    // Silently check catalog updates for newly discovered IDs without manual buttons or error noise.
+    LaunchedEffect(missingIds, onlineSettings.enabled, refreshNonce) {
+        if (!onlineSettings.enabled || missingIds.isEmpty()) return@LaunchedEffect
+        lookingUp = true
+        runCatching {
+            OnlineApiClient.lookupStaticIds(missingIds, onlineSettings)
+                .onSuccess { resp ->
+                    if (resp.items.isNotEmpty()) {
+                        repo.updateUserItems { before ->
+                            var cur = before
+                            resp.items.values.forEach { entry ->
+                                cur = cur.withName(entry.id, entry.name)
+                            }
+                            cur
+                        }
+                        SyncRunner.refreshWidgets(context, "app")
+                    }
+                }
+        }
+        lookingUp = false
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val id = pickingFor ?: return@rememberLauncherForActivityResult
@@ -94,7 +123,6 @@ fun UnknownItemsSection(
             }
             if (ok) repo.updateUserItems { it.copy(icons = it.icons + id) }
             message = if (ok) context.getString(R.string.msg_image_saved, id) else context.getString(R.string.msg_image_failed)
-            repo.log("app", if (ok) null else false, if (ok) "Own icon set for $id" else "Own icon for $id failed")
             SyncRunner.refreshWidgets(context, "app")
         }
     }
@@ -103,65 +131,30 @@ fun UnknownItemsSection(
         SectionHeaderRow(
             title = stringResource(R.string.unknown_items_title),
             accentColor = ClashAmberWarn,
+            fallbackIconRes = R.drawable.ic_info,
             badgeText = if (exports.isEmpty()) null else if (items.isEmpty()) badgeComplete else "${items.size}",
             badgeColor = if (items.isEmpty()) ClashEmerald else ClashAmberWarn,
         )
         Text(stringResource(R.string.unknown_items_desc), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ClashGold, fontWeight = FontWeight.Bold) }
-        val missingIds = remember(items) { items.filter { it.missingName }.map { it.item.dataId }.distinct() }
-        if (onlineSettings.enabled && missingIds.isNotEmpty()) {
-            ClashButton(
-                onClick = {
-                    if (!lookingUp) {
-                        lookingUp = true
-                        scope.launch {
-                            OnlineApiClient.lookupStaticIds(missingIds, onlineSettings)
-                                .onSuccess { resp ->
-                                    if (resp.items.isNotEmpty()) {
-                                        repo.updateUserItems { before ->
-                                            var cur = before
-                                            resp.items.values.forEach { entry ->
-                                                cur = cur.withName(entry.id, entry.name)
-                                            }
-                                            cur
-                                        }
-                                        repo.log("app", null, "Cloud static lookup identified ${resp.items.size} items")
-                                        SyncRunner.refreshWidgets(context, "app")
-                                        message = if (strings.isChinese) {
-                                            "已从云端自动识别 ${resp.items.size} 项名称"
-                                        } else {
-                                            "Identified ${resp.items.size} item(s) from cloud"
-                                        }
-                                    } else {
-                                        message = if (strings.isChinese) {
-                                            "云端暂未收录这些新 ID"
-                                        } else {
-                                            "No cloud matches found for these IDs"
-                                        }
-                                    }
-                                }
-                                .onFailure { err ->
-                                    message = err.message ?: "Lookup failed"
-                                }
-                            lookingUp = false
-                        }
-                    }
-                },
-                tone = ClashButtonTone.ROYAL_BLUE,
-                compact = true,
-                enabled = !lookingUp,
-                modifier = Modifier.fillMaxWidth(),
+        if (lookingUp) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sync),
+                    contentDescription = null,
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(14.dp),
+                )
                 Text(
-                    when {
-                        lookingUp && strings.isChinese -> "正在查询云端目录…"
-                        lookingUp -> "Checking cloud catalog…"
-                        strings.isChinese -> "云端自动识别 (${missingIds.size})"
-                        else -> "Cloud Auto-identify (${missingIds.size})"
-                    },
+                    text = stringResource(R.string.loading_short),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
                 )
             }
         }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ClashGold, fontWeight = FontWeight.Bold) }
         for (item in items) {
             UnknownItemRow(
                 item = item,
@@ -170,7 +163,6 @@ fun UnknownItemsSection(
                 onSaveName = { name ->
                     scope.launch {
                         repo.updateUserItems { it.withName(item.item.dataId, name) }
-                        repo.log("app", null, "Own name for ${item.item.dataId}: ${name.trim().ifEmpty { "(removed)" }}")
                         SyncRunner.refreshWidgets(context, "app")
                     }
                 },
@@ -257,15 +249,21 @@ private fun UnknownItemRow(
                 tone = ClashButtonTone.EMERALD,
                 compact = true,
             ) {
+                Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.btn_save))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ClashButton(onClick = onPick, tone = ClashButtonTone.OAK, compact = true) {
+                Icon(painterResource(R.drawable.ic_edit), contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(stringResource(if (item.hasUserIcon) R.string.btn_change_image else R.string.btn_pick_image))
             }
             if (item.hasUserIcon) {
                 ClashButton(onClick = onRemoveIcon, tone = ClashButtonTone.CRIMSON, compact = true) {
+                    Icon(painterResource(R.drawable.ic_delete), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.btn_remove_image))
                 }
             }

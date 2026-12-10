@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500" role="img" aria-labelledby="cc-zh-title cc-zh-desc">
+  <title id="cc-zh-title">CC Buddy 六大核心能力矩阵</title>
+  <desc id="cc-zh-desc">展示 CC Buddy 的六大核心模块：双村工期与四大帮手、部落战与联赛雷达、全村满防与矿石规划、阵型配兵战术库、多主题桌面小部件以及五款自带二维码的 Clash 海报。</desc>
+
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0D1210"/>
+      <stop offset="100%" stop-color="#141C18"/>
+    </linearGradient>
+    <radialGradient id="topGlow" cx="0.2" cy="0.05" r="0.65">
+      <stop offset="0%" stop-color="#E6BF5C" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0D1210" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="500" rx="26" fill="url(#bgGrad)"/>
+  <rect width="1200" height="500" rx="26" fill="url(#topGlow)"/>
+  <rect x="1.5" y="1.5" width="1197" height="497" rx="25" fill="none" stroke="#26332B" stroke-width="2"/>
+
+  <!-- Header -->
+  <g transform="translate(48 46)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="0" y="18" font-size="18" font-weight="700" letter-spacing="1.5" fill="#E6BF5C">COMMAND CENTER · 五大主标签战备指挥中心</text>
+    <text x="0" y="60" font-size="36" font-weight="800" fill="#EEF2EF">从工期倒计时到部落战催刀，一屏掌控全村战备</text>
+  </g>
+
+  <!-- Row 1 -->
+  <g transform="translate(48 134)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="352" height="162" rx="18" fill="#161E1A" stroke="#28352E" stroke-width="1.5"/>
+    <rect x="18" y="14" width="96" height="5" rx="2.5" fill="#78C257"/>
+    <text x="20" y="54" font-size="24" font-weight="700" fill="#EEF2EF">双村计时 &amp; 四大帮手</text>
+    <text x="20" y="88" font-size="19" fill="#B2BFB8">家乡/夜世界工人、哥布林、</text>
+    <text x="20" y="115" font-size="19" fill="#B2BFB8">药水零食叠加与真实完工时刻。</text>
+    <text x="20" y="144" font-size="18" font-weight="700" fill="#98DF77">纯本地离线 · 秒级倒计时</text>
+  </g>
+
+  <g transform="translate(424 134)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="352" height="162" rx="18" fill="#161E1A" stroke="#28352E" stroke-width="1.5"/>
+    <rect x="18" y="14" width="96" height="5" rx="2.5" fill="#EF6B62"/>
+    <text x="20" y="54" font-size="24" font-weight="700" fill="#EEF2EF">部落战 / 联赛 / 突袭雷达</text>
+    <text x="20" y="88" font-size="19" fill="#B2BFB8">多号出刀红绿灯、实时比分、</text>
+    <text x="20" y="115" font-size="19" fill="#B2BFB8">联赛积分预测与奖励建议榜。</text>
+    <text x="20" y="144" font-size="18" font-weight="700" fill="#EF6B62">可选实时联网 · 多号执勤矩阵</text>
+  </g>
+
+  <g transform="translate(800 134)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="352" height="162" rx="18" fill="#161E1A" stroke="#28352E" stroke-width="1.5"/>
+    <rect x="18" y="14" width="96" height="5" rx="2.5" fill="#E6BF5C"/>
+    <text x="20" y="54" font-size="24" font-weight="700" fill="#EEF2EF">满防进度 &amp; 矿石规划</text>
+    <text x="20" y="88" font-size="19" fill="#B2BFB8">全村剩余工期、英雄装备矿石、</text>
+    <text x="20" y="115" font-size="19" fill="#B2BFB8">魔法书收益、闪震与活动日历。</text>
+    <text x="20" y="144" font-size="18" font-weight="700" fill="#E6BF5C">科学冲本 · 告别资源溢出</text>
+  </g>
+
+  <!-- Row 2 -->
+  <g transform="translate(48 314)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="352" height="162" rx="18" fill="#161E1A" stroke="#28352E" stroke-width="1.5"/>
+    <rect x="18" y="14" width="96" height="5" rx="2.5" fill="#7AB1EC"/>
+    <text x="20" y="54" font-size="24" font-weight="700" fill="#EEF2EF">阵型配兵库 &amp; 私人库</text>
+    <text x="20" y="88" font-size="19" fill="#B2BFB8">一键直链复制入游、练度体检、</text>
+    <text x="20" y="115" font-size="19" fill="#B2BFB8">私人战术收藏与胜负战绩本。</text>
+    <text x="20" y="144" font-size="18" font-weight="700" fill="#7AB1EC">国服口令 &amp; 国际服双适配</text>
+  </g>
+
+  <g transform="translate(424 314)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="352" height="162" rx="18" fill="#161E1A" stroke="#28352E" stroke-width="1.5"/>
+    <rect x="18" y="14" width="96" height="5" rx="2.5" fill="#7FD1C5"/>
+    <text x="20" y="54" font-size="24" font-weight="700" fill="#EEF2EF">三套主题桌面小部件</text>
+    <text x="20" y="88" font-size="19" fill="#B2BFB8">经典木纹 / 深空玄石 / 一页看板，</text>
+    <text x="20" y="115" font-size="19" fill="#B2BFB8">底部多号秒切 + 顶置紧急条。</text>
+    <text x="20" y="144" font-size="18" font-weight="700" fill="#7FD1C5">不进游戏 · 桌面随时可控</text>
+  </g>
+
+  <g transform="translate(800 314)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="352" height="162" rx="18" fill="#161E1A" stroke="#28352E" stroke-width="1.5"/>
+    <rect x="18" y="14" width="96" height="5" rx="2.5" fill="#B88CFF"/>
+    <text x="20" y="54" font-size="24" font-weight="700" fill="#EEF2EF">五款 Clash 战报分享图</text>
+    <text x="20" y="88" font-size="19" fill="#B2BFB8">首领简历、催刀、联赛、传奇日</text>
+    <text x="20" y="115" font-size="19" fill="#B2BFB8">与战术海报，自带 GitHub 二维码。</text>
+    <text x="20" y="144" font-size="18" font-weight="700" fill="#B88CFF">22 种官方语言 · 隐私打码</text>
+  </g>
+</svg>

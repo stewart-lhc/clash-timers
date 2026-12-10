@@ -8,6 +8,7 @@ import {
   translateTitleAndTagsZh,
   unescapeHtmlEntities,
 } from "./army-link.ts";
+import { isArmyVideoAligned } from "./library.ts";
 import type { WorkerEnv } from "./types.ts";
 
 export const FRESHNESS_MIN_EPOCH_SEC = 1767225600; // 2026-01-01T00:00:00Z
@@ -1400,23 +1401,24 @@ export function extractBlueprintArticleArmies(html: string, _articleUrl: string)
     if (seenCopyUrls.has(cleanUrl)) continue;
     seenCopyUrls.add(cleanUrl);
 
-    const precedingVideos = videoMatches.filter((v) => v.index < cm!.index);
-    let ytId: string | null = null;
-    if (precedingVideos.length > 0) {
-      ytId = precedingVideos[precedingVideos.length - 1]?.ytId ?? null;
-    } else if (uniqueYtIds.length === 1) {
-      ytId = uniqueYtIds[0] ?? null;
-    }
-
     const precedingHeadings = headings.filter((h) => h.index < cm!.index);
-    const sectionTitle = precedingHeadings[precedingHeadings.length - 1]?.text;
+    const lastHeading = precedingHeadings[precedingHeadings.length - 1];
+    const sectionStart = lastHeading?.index ?? 0;
+    const sectionTitle = lastHeading?.text;
     const title = sectionTitle && sectionTitle.length <= 90 ? sectionTitle : pageTitle || "Blueprint Attack";
 
+    // Only attach a video if it sits in the SAME heading section (or if the entire article only has 1 copy link).
+    const sectionVideos = videoMatches.filter((v) => v.index >= sectionStart && v.index < cm!.index);
     results.push({
       title,
       copyUrl: cleanUrl,
-      ytId,
+      ytId: sectionVideos[sectionVideos.length - 1]?.ytId ?? null,
     });
+  }
+
+  // If the entire article had only 1 copy link and 1 unique video, allow attaching that article video.
+  if (results.length === 1 && results[0] && !results[0].ytId && uniqueYtIds.length === 1) {
+    results[0].ytId = uniqueYtIds[0] ?? null;
   }
 
   return results;
@@ -1484,29 +1486,6 @@ export async function syncBlueprintArmies(
         const titleThMatch = /\bTH\s*(\d{1,2})\b/i.exec(item.title);
         const thLevel = titleThMatch?.[1] ? Number(titleThMatch[1]) : fallbackTh;
 
-        let videoId: string | null = null;
-        if (item.ytId) {
-          const check = await fetchYoutubeOEmbed(item.ytId, fetchImpl, oembedCache);
-          if (check.status !== "invalid") {
-            videoId = `yt:${item.ytId}`;
-            await upsertVideo(db, {
-              id: videoId,
-              platform: "youtube",
-              externalId: item.ytId,
-              title: check.title ?? item.title,
-              channelName: check.authorName ?? "Blueprint CoC",
-              channelId: null,
-              thumbnailUrl: `https://i.ytimg.com/vi/${item.ytId}/hqdefault.jpg`,
-              durationSec: null,
-              lang: "en",
-              thLevel,
-              kind: "army",
-              archetypeKey: parsedArmy.archetypeKey,
-              publishedAt,
-            });
-          }
-        }
-
         const { titleZh, tagsZh } = translateTitleAndTagsZh(
           item.title,
           ["Blueprint"],
@@ -1514,6 +1493,46 @@ export async function syncBlueprintArmies(
           thLevel,
           "army",
         );
+
+        let videoId: string | null = null;
+        if (item.ytId) {
+          const check = await fetchYoutubeOEmbed(item.ytId, fetchImpl, oembedCache);
+          if (check.status !== "invalid") {
+            const candidateTitle = check.title ?? item.title;
+            const aligned = isArmyVideoAligned(
+              {
+                thLevel,
+                titleEn: item.title,
+                titleZh,
+                coreUnits: parsedArmy.coreUnits,
+                parsedArmy,
+                sourceName: "blueprint",
+              },
+              {
+                title: candidateTitle,
+                startSec: 0,
+              },
+            );
+            if (aligned) {
+              videoId = `yt:${item.ytId}`;
+              await upsertVideo(db, {
+                id: videoId,
+                platform: "youtube",
+                externalId: item.ytId,
+                title: candidateTitle,
+                channelName: check.authorName ?? "Blueprint CoC",
+                channelId: null,
+                thumbnailUrl: `https://i.ytimg.com/vi/${item.ytId}/hqdefault.jpg`,
+                durationSec: null,
+                lang: "en",
+                thLevel,
+                kind: "army",
+                archetypeKey: parsedArmy.archetypeKey,
+                publishedAt,
+              });
+            }
+          }
+        }
         const scenario = parsedArmy.style === "farming" ? "farming" : "war";
         const difficulty = inferDifficulty(parsedArmy.style, parsedArmy.housingSpace);
         const enrichedTags = enrichArmyTagsZh({

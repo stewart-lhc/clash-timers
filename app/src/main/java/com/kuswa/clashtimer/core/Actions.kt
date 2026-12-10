@@ -144,15 +144,11 @@ object FinishNotices {
                     activeAdvanceKeys += advKey
                     if (advKey !in state.notified) {
                         val title = names.title(job, strings)
-                        val dur = BoostWaste.formatDurationShort(finishAt - calNow)
+                        val dur = strings.formatDurationShort(finishAt - calNow)
                         advanceNotices += FinishNotice(
                             jobKey = advKey,
-                            title = if (strings.isChinese) "$title 将于 $dur 后完成" else "$title finishes in $dur",
-                            text = if (strings.isChinese) {
-                                if (job.isNewBuilding) "$title 即将建造完成" else "$title 即将升至 ${job.targetLevel} 级"
-                            } else {
-                                if (job.isNewBuilding) "$title is almost built." else "$title level ${job.targetLevel} completes soon."
-                            },
+                            title = strings.noticeAdvTitle(title, dur),
+                            text = strings.noticeAdvBody(title, job.isNewBuilding, job.targetLevel),
                             channel = NoticeChannel.UPGRADE_DONE,
                         )
                     }
@@ -168,16 +164,12 @@ object FinishNotices {
                         activeWasteKeys += wasteKey
                         if (wasteKey !in state.notified) {
                             val title = names.title(job, strings)
-                            val wallStr = BoostWaste.formatDurationShort(waste.wastedWallSec)
-                            val savedStr = BoostWaste.formatDurationShort(waste.wastedSavedSec)
+                            val wallStr = strings.formatDurationShort(waste.wastedWallSec)
+                            val savedStr = strings.formatDurationShort(waste.wastedSavedSec)
                             wasteNotices += FinishNotice(
                                 jobKey = wasteKey,
-                                title = if (strings.isChinese) "防药水浪费提醒: $title" else "Boost waste warning: $title",
-                                text = if (strings.isChinese) {
-                                    "完成后仍有 $wallStr 加速将空转（约浪费 $savedStr 加速时长）"
-                                } else {
-                                    "$wallStr boost left idle after finish (~$savedStr saved time)"
-                                },
+                                title = strings.noticeWasteTitle(title),
+                                text = strings.noticeWasteText(wallStr, savedStr),
                                 channel = NoticeChannel.BOOST_WARNING,
                             )
                         }

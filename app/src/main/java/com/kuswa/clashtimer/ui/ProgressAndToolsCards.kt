@@ -2,6 +2,7 @@ package com.kuswa.clashtimer.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,10 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,17 +34,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AchievementGemHelper
+import com.kuswa.clashtimer.core.CoreStrings
+import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.GameCatalog
 import com.kuswa.clashtimer.core.GameIds
+import com.kuswa.clashtimer.core.InsightsLegendDay
 import com.kuswa.clashtimer.core.ItemKind
 import com.kuswa.clashtimer.core.MagicItemKind
 import com.kuswa.clashtimer.core.MaxingCategoryStat
 import com.kuswa.clashtimer.core.MaxingSummary
+import com.kuswa.clashtimer.core.NameMap
 import com.kuswa.clashtimer.core.OnlineEquipment
 import com.kuswa.clashtimer.core.OnlineHero
 import com.kuswa.clashtimer.core.OnlinePlayer
@@ -52,10 +61,13 @@ import com.kuswa.clashtimer.core.OrePlanner
 import com.kuswa.clashtimer.core.OreType
 import com.kuswa.clashtimer.core.PlayerInsightsResponse
 import com.kuswa.clashtimer.core.ProgressCategory
+import com.kuswa.clashtimer.core.ShareCardBuilder
+import com.kuswa.clashtimer.core.ShareCardPayload
 import com.kuswa.clashtimer.core.VillageExport
 import com.kuswa.clashtimer.core.VillageProgressReport
 import com.kuswa.clashtimer.core.ZapQuakeCalculator
 import com.kuswa.clashtimer.data.ArmyCatalog
+import com.kuswa.clashtimer.data.ExtraNames
 import com.kuswa.clashtimer.data.OnlineApiClient
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
@@ -67,7 +79,6 @@ import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashGold
 import com.kuswa.clashtimer.ui.theme.ClashGoldBright
 import com.kuswa.clashtimer.ui.theme.ClashRoyalBlue
-import com.kuswa.clashtimer.ui.theme.ClashRoyalBlueBright
 import com.kuswa.clashtimer.ui.theme.ClashTheme
 import java.util.Locale
 
@@ -140,11 +151,18 @@ fun buildOfflinePlayerFromExport(
     )
 }
 
+private data class ProgressCategoryItem(
+    val category: ProgressCategory,
+    val label: String,
+    val assetName: String,
+    @DrawableRes val iconRes: Int,
+)
+
 @Composable
 fun FullVillageProgressCard(
     report: VillageProgressReport,
     cosmeticsText: String?,
-    zh: Boolean,
+    strings: CoreStrings,
 ) {
     val palette = ClashTheme.colors
     val overall = report.overall
@@ -156,7 +174,7 @@ fun FullVillageProgressCard(
 
     ClashCard {
         SectionHeaderRow(
-            title = if (zh) "全村满本进度 (${report.townHallLevel}本)" else "Full TH${report.townHallLevel} Maxing Progress",
+            title = stringResource(R.string.progress_full_title, report.townHallLevel),
             accentColor = progressColor,
             assetName = ArmyCatalog.townHallIcon(report.townHallLevel),
             fallbackIconRes = R.drawable.ic_cat_building,
@@ -164,55 +182,121 @@ fun FullVillageProgressCard(
             badgeColor = progressColor,
         )
         ClashProgressBar(progress = (overall.pct / 100f).coerceIn(0f, 1f), topColor = progressColor, height = 7.dp)
-        if (report.goldPassBoostPct > 0) {
-            Text(
-                text = if (zh) "已应用月卡 ${report.goldPassBoostPct}% 时间与资源折扣 · ${report.builderCount} 工人"
-                else "Gold Pass ${report.goldPassBoostPct}% boost · ${report.builderCount} builders",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (palette.isDark) ClashGoldBright else ClashGold,
-            )
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             StatMiniBox(
-                label = if (zh) "建筑工期 (${report.builderCount}工并行)" else "Builders (${report.builderCount}x)",
-                value = formatDaysHours(report.remainingBuilderSecEffective, zh),
+                label = stringResource(R.string.progress_builders_x, report.builderCount),
+                value = strings.formatShortTimeLeft(report.remainingBuilderSecEffective),
                 modifier = Modifier.weight(1f),
+                iconRes = R.drawable.ic_cat_building,
+                assetName = GameIds.BUILDERS_HUT.toString(),
             )
-            StatMiniBox(
-                label = if (zh) "实验室 / 战宠工期" else "Lab / Pets",
-                value = "${formatDaysHours(report.remainingLabSec, zh)} · ${formatDaysHours(report.remainingPetSec, zh)}",
-                modifier = Modifier.weight(1f),
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.cardInnerBg)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AssetArtworkIcon(GameIds.LABORATORY.toString(), R.drawable.ic_cat_spell, size = 15.dp)
+                    Text(
+                        text = strings.formatShortTimeLeft(report.remainingLabSec),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AssetArtworkIcon(GameIds.PET_HOUSE.toString(), R.drawable.ic_cat_pet, size = 15.dp)
+                    Text(
+                        text = strings.formatShortTimeLeft(report.remainingPetSec),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatMiniBox(
-                label = if (zh) "待耗金币 (含城墙)" else "Gold (+Walls)",
-                value = "${formatCompactRes(report.remainingGold)} (+${formatCompactRes(report.remainingWallGold)})",
-                modifier = Modifier.weight(1f),
-            )
-            StatMiniBox(
-                label = if (zh) "待耗圣水 / 黑油" else "Elixir / Dark",
-                value = "${formatCompactRes(report.remainingElixir)} / ${formatCompactRes(report.remainingDarkElixir)}",
-                modifier = Modifier.weight(1f),
-            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.cardInnerBg)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AssetArtworkIcon(ArmyCatalog.ICON_GOLD, R.drawable.ic_shield, size = 18.dp)
+                Text(
+                    text = strings.formatCompactNumber(report.remainingGold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(2.dp))
+                AssetArtworkIcon(GameIds.WALL.toString(), R.drawable.ic_cat_building, size = 18.dp)
+                Text(
+                    text = strings.formatCompactNumber(report.remainingWallGold),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.cardInnerBg)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AssetArtworkIcon(ArmyCatalog.ICON_ELIXIR, R.drawable.ic_cat_spell, size = 18.dp)
+                Text(
+                    text = strings.formatCompactNumber(report.remainingElixir),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(2.dp))
+                AssetArtworkIcon(ArmyCatalog.ICON_DARK_ELIXIR, R.drawable.ic_ore, size = 18.dp)
+                Text(
+                    text = strings.formatCompactNumber(report.remainingDarkElixir),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         ClashDivider()
         val cats = listOf(
-            ProgressCategory.DEFENSES to (if (zh) "防御" else "Defenses"),
-            ProgressCategory.TRAPS to (if (zh) "陷阱" else "Traps"),
-            ProgressCategory.BUILDINGS to (if (zh) "建筑" else "Buildings"),
-            ProgressCategory.WALLS to (if (zh) "城墙" else "Walls"),
-            ProgressCategory.HEROES to (if (zh) "英雄" else "Heroes"),
-            ProgressCategory.EQUIPMENT to (if (zh) "装备" else "Gear"),
-            ProgressCategory.LAB to (if (zh) "科技" else "Lab"),
-            ProgressCategory.PETS to (if (zh) "战宠" else "Pets"),
-            ProgressCategory.BUILDER_BASE to (if (zh) "夜世界" else "Builder Base"),
+            ProgressCategoryItem(ProgressCategory.DEFENSES, stringResource(R.string.progress_cat_defenses), "1000008", R.drawable.ic_shield),
+            ProgressCategoryItem(ProgressCategory.TRAPS, stringResource(R.string.progress_cat_traps), "12000000", R.drawable.ic_warning),
+            ProgressCategoryItem(ProgressCategory.BUILDINGS, stringResource(R.string.progress_cat_buildings), GameIds.TOWN_HALL.toString(), R.drawable.ic_cat_building),
+            ProgressCategoryItem(ProgressCategory.WALLS, stringResource(R.string.progress_cat_walls), GameIds.WALL.toString(), R.drawable.ic_cat_building),
+            ProgressCategoryItem(ProgressCategory.HEROES, stringResource(R.string.progress_cat_heroes), "28000000", R.drawable.ic_coc_nav_army),
+            ProgressCategoryItem(ProgressCategory.EQUIPMENT, stringResource(R.string.progress_cat_equipment), ArmyCatalog.ICON_BLACKSMITH, R.drawable.ic_sword),
+            ProgressCategoryItem(ProgressCategory.LAB, stringResource(R.string.progress_cat_lab), GameIds.LABORATORY.toString(), R.drawable.ic_cat_spell),
+            ProgressCategoryItem(ProgressCategory.PETS, stringResource(R.string.progress_cat_pets), GameIds.PET_HOUSE.toString(), R.drawable.ic_cat_pet),
+            ProgressCategoryItem(ProgressCategory.BUILDER_BASE, stringResource(R.string.progress_cat_bb), GameIds.BUILDER_HALL.toString(), R.drawable.ic_cat_building),
         )
         cats.chunked(3).forEach { rowCats ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                rowCats.forEach { (cat, label) ->
-                    val st = report.categories[cat]
+                rowCats.forEach { item ->
+                    val st = report.categories[item.category]
                     if (st != null && st.totalCount > 0) {
                         Column(
                             modifier = Modifier
@@ -222,8 +306,30 @@ fun FullVillageProgressCard(
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    AssetArtworkIcon(
+                                        assetName = item.assetName,
+                                        fallbackRes = item.iconRes,
+                                        size = 15.dp,
+                                        tintFallback = palette.textSecondary,
+                                    )
+                                    Text(
+                                        text = item.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 Text(
                                     "${st.pct}%",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -245,7 +351,18 @@ fun FullVillageProgressCard(
             }
         }
         if (!cosmeticsText.isNullOrBlank()) {
-            Text(cosmeticsText, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                AssetArtworkIcon(
+                    assetName = ArmyCatalog.ICON_STAR_BONUS,
+                    fallbackRes = R.drawable.ic_star_outline,
+                    size = 15.dp,
+                    tintFallback = palette.textSecondary,
+                )
+                Text(cosmeticsText, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+            }
         }
     }
 }
@@ -256,7 +373,8 @@ fun OrePlannerCard(
     export: VillageExport?,
     onlinePlayer: OnlinePlayer?,
     catalog: GameCatalog,
-    zh: Boolean,
+    extraNames: Map<String, String> = emptyMap(),
+    strings: CoreStrings,
 ) {
     val palette = ClashTheme.colors
     var filter by remember { mutableStateOf(OreFilterMode.ALL) }
@@ -277,32 +395,42 @@ fun OrePlannerCard(
 
     ClashCard {
         SectionHeaderRow(
-            title = if (zh) "英雄装备矿石规划器" else "Hero Equipment Ore Planner",
+            title = stringResource(R.string.ore_planner_title),
             accentColor = ClashRoyalBlue,
             assetName = ArmyCatalog.ICON_BLACKSMITH,
-            fallbackIconRes = R.drawable.ic_cat_troop,
-            badgeText = if (plan.estimatedDaysToMax == 0) (if (zh) "已满" else "MAX") else "${plan.estimatedDaysToMax}d",
+            fallbackIconRes = R.drawable.ic_ore,
+            badgeText = if (plan.estimatedDaysToMax == 0) {
+                stringResource(R.string.ore_max_badge)
+            } else {
+                stringResource(R.string.ore_days_badge, plan.estimatedDaysToMax)
+            },
             badgeColor = ClashRoyalBlue,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ClashChoiceChip(
-                label = if (zh) "全部装备" else "All Gear",
+                label = stringResource(R.string.ore_filter_all),
                 selected = filter == OreFilterMode.ALL,
                 onClick = { filter = OreFilterMode.ALL },
                 activeTone = ClashButtonTone.GOLD,
+                leadingIconRes = R.drawable.ic_filter,
+                assetName = ArmyCatalog.ICON_BLACKSMITH,
             )
             ClashChoiceChip(
-                label = if (zh) "仅史诗" else "Epic Only",
+                label = stringResource(R.string.ore_filter_epic),
                 selected = filter == OreFilterMode.EPIC_ONLY,
                 onClick = { filter = OreFilterMode.EPIC_ONLY },
                 activeTone = ClashButtonTone.ROYAL_BLUE,
+                leadingIconRes = R.drawable.ic_star_filled,
+                assetName = ArmyCatalog.ICON_ORE_STARRY,
             )
             if (onlinePlayer != null) {
                 ClashChoiceChip(
-                    label = if (zh) "当前佩戴" else "Equipped",
+                    label = stringResource(R.string.ore_filter_equipped),
                     selected = filter == OreFilterMode.EQUIPPED_ONLY,
                     onClick = { filter = OreFilterMode.EQUIPPED_ONLY },
                     activeTone = ClashButtonTone.EMERALD,
+                    leadingIconRes = R.drawable.ic_sword,
+                    assetName = "28000000",
                 )
             }
         }
@@ -311,8 +439,13 @@ fun OrePlannerCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
+            AssetArtworkIcon(
+                assetName = ArmyCatalog.ICON_CLAN_WAR,
+                fallbackRes = R.drawable.ic_sword,
+                size = 18.dp,
+            )
             Text(
-                text = if (zh) "每周参战: ${warsPerWeek}场" else "Wars/wk: $warsPerWeek",
+                text = stringResource(R.string.ore_wars_per_wk, warsPerWeek),
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textPrimary,
                 modifier = Modifier.weight(1f),
@@ -320,73 +453,137 @@ fun OrePlannerCard(
             ClashChoiceChip("−", selected = false, onClick = { if (warsPerWeek > 0) warsPerWeek-- })
             ClashChoiceChip("+", selected = false, onClick = { if (warsPerWeek < 4) warsPerWeek++ })
             ClashChoiceChip(
-                label = if (zh) "商人周购" else "Trader",
+                label = stringResource(R.string.ore_trader_buy),
                 selected = includeTrader,
                 onClick = { includeTrader = !includeTrader },
                 activeTone = ClashButtonTone.EMERALD,
+                leadingIconRes = R.drawable.ic_gem,
+                assetName = ArmyCatalog.ICON_TRADER,
             )
         }
 
+        // Three ore totals represented directly with real CoC Shiny / Glowy / Starry Ore icons
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatMiniBox(
-                label = if (zh) "闪亮矿石 (${plan.daysForShiny}天)" else "Shiny (${plan.daysForShiny}d)",
-                value = formatNumber(plan.totalShinyNeeded),
+            OreSummaryTile(
+                assetName = ArmyCatalog.ICON_ORE_SHINY,
+                daysBadge = stringResource(R.string.ore_days_badge, plan.daysForShiny),
+                totalNeeded = plan.totalShinyNeeded,
                 modifier = Modifier.weight(1f),
             )
-            StatMiniBox(
-                label = if (zh) "璀璨矿石 (${plan.daysForGlowy}天)" else "Glowy (${plan.daysForGlowy}d)",
-                value = formatNumber(plan.totalGlowyNeeded),
+            OreSummaryTile(
+                assetName = ArmyCatalog.ICON_ORE_GLOWY,
+                daysBadge = stringResource(R.string.ore_days_badge, plan.daysForGlowy),
+                totalNeeded = plan.totalGlowyNeeded,
                 modifier = Modifier.weight(1f),
             )
-            StatMiniBox(
-                label = if (zh) "星辉矿石 (${plan.daysForStarry}天)" else "Starry (${plan.daysForStarry}d)",
-                value = formatNumber(plan.totalStarryNeeded),
+            OreSummaryTile(
+                assetName = ArmyCatalog.ICON_ORE_STARRY,
+                daysBadge = stringResource(R.string.ore_days_badge, plan.daysForStarry),
+                totalNeeded = plan.totalStarryNeeded,
                 modifier = Modifier.weight(1f),
             )
         }
 
-        val bottleneckLabel = when (plan.bottleneckOre) {
-            OreType.STARRY -> if (zh) "星辉矿石" else "Starry Ore"
-            OreType.GLOWY -> if (zh) "璀璨矿石" else "Glowy Ore"
-            OreType.SHINY -> if (zh) "闪亮矿石" else "Shiny Ore"
+        val bottleneckOreIcon = when (plan.bottleneckOre) {
+            OreType.STARRY -> ArmyCatalog.ICON_ORE_STARRY
+            OreType.GLOWY -> ArmyCatalog.ICON_ORE_GLOWY
+            OreType.SHINY -> ArmyCatalog.ICON_ORE_SHINY
         }
         if (plan.items.isEmpty()) {
             Text(
-                text = if (zh) "当前筛选下所有已解锁装备均已满级，或请先同步最新村庄数据。"
-                else "All owned equipment in this filter is maxed, or sync village export first.",
+                text = stringResource(R.string.ore_all_maxed),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary,
             )
         } else {
-            Text(
-                text = if (zh) "当前瓶颈: $bottleneckLabel · 预计约 ${plan.estimatedDaysToMax} 天拉满（日均 ${String.format(Locale.US, "%.0f", plan.dailyShinyIncome)}/${String.format(Locale.US, "%.0f", plan.dailyGlowyIncome)}/${String.format(Locale.US, "%.1f", plan.dailyStarryIncome)}）"
-                else "Bottleneck: $bottleneckLabel · ~${plan.estimatedDaysToMax} days (${String.format(Locale.US, "%.0f", plan.dailyShinyIncome)}/${String.format(Locale.US, "%.0f", plan.dailyGlowyIncome)}/${String.format(Locale.US, "%.1f", plan.dailyStarryIncome)}/day)",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (palette.isDark) ClashGoldBright else ClashGold,
-            )
-            plan.items.take(6).forEach { eq ->
+            val goldColor = if (palette.isDark) ClashGoldBright else ClashGold
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(goldColor.copy(alpha = 0.10f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                AssetArtworkIcon(
+                    assetName = bottleneckOreIcon,
+                    fallbackRes = R.drawable.ic_ore,
+                    size = 18.dp,
+                )
+                Text(
+                    text = "~${stringResource(R.string.ore_days_badge, plan.estimatedDaysToMax)}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = goldColor,
+                )
+                Spacer(Modifier.weight(1f))
+                OreRatePill(ArmyCatalog.ICON_ORE_SHINY, String.format(Locale.US, "%.0f", plan.dailyShinyIncome))
+                OreRatePill(ArmyCatalog.ICON_ORE_GLOWY, String.format(Locale.US, "%.0f", plan.dailyGlowyIncome))
+                OreRatePill(ArmyCatalog.ICON_ORE_STARRY, String.format(Locale.US, "%.1f/d", plan.dailyStarryIncome))
+            }
+
+            plan.items.take(10).forEach { eq ->
+                val localizedEqName = ExtraNames.resolve(extraNames, eq.name)
+                val rowBg = if (eq.isEpic) {
+                    ClashElixir.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
+                } else {
+                    palette.cardInnerBg
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(palette.cardInnerBg)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(rowBg)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = "${eq.name} (${eq.currentLevel}→${eq.targetLevel})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (eq.isEpic) (if (palette.isDark) ClashElixirBright else ClashElixir) else palette.textPrimary,
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(palette.slotBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AssetArtworkIcon(
+                            assetName = eq.dataId.toString(),
+                            fallbackRes = if (eq.isEpic) R.drawable.ic_star_filled else R.drawable.ic_sword,
+                            size = 34.dp,
+                        )
+                    }
+                    Column(
                         modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${formatCompactRes(eq.shinyNeeded)} / ${eq.glowyNeeded} / ${eq.starryNeeded}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = palette.textSecondary,
-                    )
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = localizedEqName,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (eq.isEpic) (if (palette.isDark) ClashElixirBright else ClashElixir) else palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${stringResource(R.string.player_lv_fmt, eq.currentLevel)} → ${eq.targetLevel}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = palette.textSecondary,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (eq.shinyNeeded > 0L) {
+                            OreRatePill(ArmyCatalog.ICON_ORE_SHINY, strings.formatCompactNumber(eq.shinyNeeded))
+                        }
+                        if (eq.glowyNeeded > 0L) {
+                            OreRatePill(ArmyCatalog.ICON_ORE_GLOWY, formatNumber(eq.glowyNeeded))
+                        }
+                        if (eq.starryNeeded > 0L) {
+                            OreRatePill(ArmyCatalog.ICON_ORE_STARRY, formatNumber(eq.starryNeeded))
+                        }
+                    }
                 }
             }
         }
@@ -394,58 +591,172 @@ fun OrePlannerCard(
 }
 
 @Composable
+private fun OreSummaryTile(
+    assetName: String,
+    daysBadge: String,
+    totalNeeded: Long,
+    modifier: Modifier = Modifier,
+) {
+    val palette = ClashTheme.colors
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.cardInnerBg)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            AssetArtworkIcon(
+                assetName = assetName,
+                fallbackRes = R.drawable.ic_ore,
+                size = 22.dp,
+            )
+            ClashBadge(
+                text = daysBadge,
+                bgColor = palette.slotBg,
+                textColor = palette.textSecondary,
+            )
+        }
+        Text(
+            text = formatNumber(totalNeeded),
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun OreRatePill(assetName: String, valueText: String) {
+    val palette = ClashTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        AssetArtworkIcon(
+            assetName = assetName,
+            fallbackRes = R.drawable.ic_ore,
+            size = 14.dp,
+        )
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = palette.textSecondary,
+        )
+    }
+}
+
+@Composable
 fun MagicItemRoiCard(
     report: VillageProgressReport,
-    zh: Boolean,
+    strings: CoreStrings,
 ) {
     if (report.magicItemTop.isEmpty() && report.builderCollisions.isEmpty()) return
     val palette = ClashTheme.colors
     ClashCard {
         SectionHeaderRow(
-            title = if (zh) "魔法书/锤性价比 & 工人撞车" else "Magic Item ROI & Collisions",
+            title = stringResource(R.string.books_card_title),
             accentColor = ClashGold,
-            assetName = GameIds.BUILDERS_HUT.toString(),
-            fallbackIconRes = R.drawable.ic_spark,
+            assetName = ArmyCatalog.ICON_BOOK_EVERYTHING,
+            fallbackIconRes = R.drawable.ic_book,
         )
-        if (report.builderCollisions.isNotEmpty()) {
-            val c = report.builderCollisions.first()
-            Text(
-                text = if (zh) "⚠ 工人撞车预警：${c.firstName} 与 ${c.secondName} 完工仅差 ${c.gapSec / 60} 分钟"
-                else "⚠ Builder collision: ${c.firstName} & ${c.secondName} finish ${c.gapSec / 60}m apart",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (palette.isDark) ClashGoldBright else ClashAmberWarn,
-            )
+        report.builderCollisions.take(3).forEach { c ->
+            val warnColor = if (palette.isDark) ClashGoldBright else ClashAmberWarn
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(warnColor.copy(alpha = 0.12f))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    GameItemIcon(
+                        iconIds = c.firstIconIds,
+                        fallbackIcon = FallbackIcon.BUILDING,
+                        size = 24.dp,
+                    )
+                    GameItemIcon(
+                        iconIds = c.secondIconIds,
+                        fallbackIcon = FallbackIcon.BUILDING,
+                        size = 24.dp,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.books_collision_warn, c.firstName, c.secondName, (c.gapSec / 60).toInt()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = warnColor,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         report.magicItemTop.forEach { rec ->
-            val kindName = when (rec.kind) {
-                MagicItemKind.BOOK_OF_BUILDING -> if (zh) "建筑书" else "Building"
-                MagicItemKind.BOOK_OF_FIGHTING -> if (zh) "战斗书" else "Fighting"
-                MagicItemKind.BOOK_OF_SPELLS -> if (zh) "法术书" else "Spells"
-                MagicItemKind.BOOK_OF_HEROES -> if (zh) "英雄书" else "Heroes"
+            val (bookAsset, itemFallbackRes) = when (rec.kind) {
+                MagicItemKind.BOOK_OF_BUILDING -> ArmyCatalog.ICON_BOOK_BUILDING to R.drawable.ic_cat_building
+                MagicItemKind.BOOK_OF_FIGHTING -> ArmyCatalog.ICON_BOOK_FIGHTING to R.drawable.ic_cat_troop
+                MagicItemKind.BOOK_OF_SPELLS -> ArmyCatalog.ICON_BOOK_SPELLS to R.drawable.ic_cat_spell
+                MagicItemKind.BOOK_OF_HEROES -> ArmyCatalog.ICON_BOOK_HEROES to R.drawable.ic_coc_nav_army
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(palette.cardInnerBg)
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MicroPill(kindName, ClashGold.copy(alpha = 0.16f), if (palette.isDark) ClashGoldBright else ClashGold)
-                Text(
-                    text = "${rec.name} → Lv.${rec.targetLevel}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textPrimary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                AssetArtworkIcon(
+                    assetName = bookAsset,
+                    fallbackRes = R.drawable.ic_book,
+                    size = 28.dp,
                 )
-                Text(
-                    text = (if (zh) "省 " else "Save ") + formatDaysHours(rec.timeSavedSec, zh),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold,
-                    color = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.slotBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AssetArtworkIcon(
+                        assetName = rec.dataId.toString(),
+                        fallbackRes = itemFallbackRes,
+                        size = 30.dp,
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        text = rec.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.player_lv_fmt, rec.targetLevel),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = palette.textSecondary,
+                    )
+                }
+                ClashBadge(
+                    text = stringResource(R.string.books_save_fmt, strings.formatShortTimeLeft(rec.timeSavedSec)),
+                    bgColor = ClashEmerald.copy(alpha = 0.14f),
+                    textColor = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                    leadingIconRes = R.drawable.ic_clock,
                 )
             }
         }
@@ -456,7 +767,8 @@ fun MagicItemRoiCard(
 fun AchievementGemCard(
     onlinePlayer: OnlinePlayer?,
     catalog: GameCatalog,
-    zh: Boolean,
+    extraNames: Map<String, String> = emptyMap(),
+    @Suppress("UNUSED_PARAMETER") strings: CoreStrings,
 ) {
     val summary = remember(onlinePlayer?.achievements) {
         AchievementGemHelper.evaluate(onlinePlayer?.achievements.orEmpty(), catalog)
@@ -465,14 +777,15 @@ fun AchievementGemCard(
     val palette = ClashTheme.colors
     ClashCard {
         SectionHeaderRow(
-            title = if (zh) "成就宝石矿" else "Achievement Gem Mines",
+            title = stringResource(R.string.ach_gems_title),
             accentColor = ClashEmerald,
-            assetName = ArmyCatalog.ICON_TROPHY,
-            fallbackIconRes = R.drawable.ic_spark,
-            badgeText = if (zh) "可拿 ${formatNumber(summary.totalClaimableGemsRemaining)}💎" else "${formatNumber(summary.totalClaimableGemsRemaining)}💎 left",
+            assetName = ArmyCatalog.ICON_GEM,
+            fallbackIconRes = R.drawable.ic_gem,
+            badgeText = formatNumber(summary.totalClaimableGemsRemaining),
             badgeColor = ClashEmerald,
         )
         summary.topCandidates.forEach { a ->
+            val localizedName = ExtraNames.resolve(extraNames, a.name)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -481,17 +794,31 @@ fun AchievementGemCard(
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AssetArtworkIcon(
+                        assetName = ArmyCatalog.ICON_WAR_STAR,
+                        fallbackRes = R.drawable.ic_star_filled,
+                        size = 15.dp,
+                    )
                     Text(
-                        text = "${a.name} (${a.stars}★)",
+                        text = "$localizedName (${a.stars})",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textPrimary,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    AssetArtworkIcon(
+                        assetName = ArmyCatalog.ICON_GEM,
+                        fallbackRes = R.drawable.ic_gem,
+                        size = 15.dp,
+                    )
                     Text(
-                        text = "+${a.nextTierGems}💎 · ${a.progressPct}%",
+                        text = "+${a.nextTierGems} · ${a.progressPct}%",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
@@ -507,112 +834,232 @@ fun AchievementGemCard(
 fun PlayerInsightsTabContent(
     playerTag: String?,
     settings: OnlineSettings,
-    zh: Boolean,
+    refreshNonce: Int = 0,
+    strings: CoreStrings,
+    playerName: String? = null,
+    townHallLevel: Int = 1,
+    leagueIconUrl: String? = null,
+    currentTrophies: Int = 0,
+    legendTrophies: Int? = null,
+    isVerified: Boolean = false,
 ) {
     val context = LocalContext.current
     val palette = ClashTheme.colors
+    val zh = strings.isChinese
     var loading by remember(playerTag) { mutableStateOf(false) }
     var insights by remember(playerTag) { mutableStateOf<PlayerInsightsResponse?>(null) }
-    var errorMsg by remember(playerTag) { mutableStateOf<String?>(null) }
-    var refreshNonce by remember { mutableIntStateOf(0) }
+    var failed by remember(playerTag) { mutableStateOf(false) }
+    var shareLegendPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
 
-    LaunchedEffect(playerTag, refreshNonce) {
+    if (shareLegendPayload != null) {
+        SharePosterDialog(
+            payload = shareLegendPayload!!,
+            zh = zh,
+            onDismiss = { shareLegendPayload = null },
+        )
+    }
+
+    LaunchedEffect(playerTag, settings.enabled, refreshNonce) {
         if (playerTag.isNullOrBlank()) return@LaunchedEffect
         loading = true
+        failed = false
         OnlineApiClient.fetchPlayerInsights(context, playerTag, settings, forceRefresh = refreshNonce > 0)
-            .onSuccess { insights = it; errorMsg = null }
-            .onFailure { errorMsg = it.message }
+            .onSuccess { insights = it; failed = false }
+            .onFailure { failed = true }
         loading = false
     }
 
     if (playerTag.isNullOrBlank()) {
-        ClashCard {
-            Text(
-                text = if (zh) "请先同步村庄导出数据以获取玩家标签。" else "Sync a village export first to view player insights.",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary,
-            )
-        }
+        FriendlyNetworkNoticeCard(
+            title = stringResource(R.string.insights_title),
+            body = stringResource(R.string.insights_sync_first),
+        )
         return
     }
 
+    val isLegendPlayer = currentTrophies >= 4500 || legendTrophies != null
+
     ClashCard {
         SectionHeaderRow(
-            title = if (zh) "个人竞技档案 (ClashKing)" else "Competitive Insights",
+            title = stringResource(R.string.insights_title),
             accentColor = ClashRoyalBlue,
             assetName = ArmyCatalog.ICON_WAR_STAR,
-            fallbackIconRes = R.drawable.ic_coc_nav_war,
-            trailing = {
-                ClashButton(
-                    onClick = { refreshNonce += 1 },
-                    enabled = !loading,
-                    tone = ClashButtonTone.OAK,
-                    compact = true,
-                ) {
-                    Text(if (loading) "…" else "↻")
-                }
-            },
+            fallbackIconRes = R.drawable.ic_chart,
         )
         if (loading && insights == null) {
-            Text(if (zh) "正在从 ClashKing 聚合历史战绩…" else "Loading ClashKing history…", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-        } else if (errorMsg != null && insights == null) {
-            Text(
-                text = if (zh) "暂无战绩数据（国服账号或网络受限时不可用）：$errorMsg" else "Unavailable: $errorMsg",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sync),
+                    contentDescription = null,
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.insights_loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            }
+        } else if (failed && insights == null) {
+            FriendlyNetworkNoticeCard(
+                title = stringResource(R.string.info_badge),
+                body = stringResource(R.string.insights_unavailable),
             )
-        } else if (insights != null) {
-            val ins = insights!!
-            // 1. Personal War Hitrate
-            val ws = ins.warStats
+        }
+
+        val ins = insights
+        val legendTodayRaw = ins?.todayLegend
+        val showLegendBlock = legendTodayRaw != null || ins?.legendSeason != null || isLegendPlayer
+        if (showLegendBlock) {
+            val effectiveDay = legendTodayRaw ?: InsightsLegendDay(
+                day = ShareCardBuilder.todayDateText(),
+                trophies = currentTrophies,
+            )
+            val hasHitsToday = effectiveDay.attackCount > 0 || effectiveDay.defenseCount > 0 || effectiveDay.attackTrophies > 0 || effectiveDay.defenseTrophies > 0
+            val sign = if (effectiveDay.netTrophies >= 0) "+" else ""
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                StatMiniBox(if (zh) "部落战三星率" else "War 3★ Rate", "${ws.threeStarRatePct}% (${ws.triples}/${ws.attacksTotal})", Modifier.weight(1f))
-                StatMiniBox(if (zh) "场均星 / 摧毁率" else "Avg ★ / %", "${ws.avgStars}★ · ${ws.avgDestruction}%", Modifier.weight(1f))
+                StatMiniBox(
+                    label = stringResource(R.string.insights_today_legend, effectiveDay.day),
+                    value = if (hasHitsToday) {
+                        "+${effectiveDay.attackTrophies} / -${effectiveDay.defenseTrophies} ($sign${effectiveDay.netTrophies})"
+                    } else {
+                        if (zh) "待攻防同步" else "Pending hits"
+                    },
+                    modifier = Modifier.weight(1f),
+                    iconRes = R.drawable.ic_trophy,
+                    assetName = ArmyCatalog.ICON_TROPHY,
+                )
+                StatMiniBox(
+                    label = stringResource(R.string.insights_trophies_hits),
+                    value = stringResource(
+                        R.string.insights_hits_fmt,
+                        effectiveDay.trophies.takeIf { it > 0 } ?: currentTrophies,
+                        effectiveDay.attackCount,
+                        effectiveDay.defenseCount,
+                    ),
+                    modifier = Modifier.weight(1f),
+                    iconRes = R.drawable.ic_shield,
+                    assetName = ArmyCatalog.ICON_CLAN_WAR,
+                )
+            }
+            if (!hasHitsToday) {
+                Text(
+                    text = if (zh) "今日攻防明细暂未同步（或今日尚未出刀），已按当前杯数准备传奇战报图。" else "Daily hits pending sync; Legend poster uses current trophy count.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                )
+            }
+            ClashButton(
+                onClick = {
+                    val payloadDay = if (effectiveDay.trophies <= 0 && currentTrophies > 0) {
+                        effectiveDay.copy(trophies = currentTrophies)
+                    } else effectiveDay
+                    shareLegendPayload = ShareCardBuilder.buildLegendDay(
+                        playerName = playerName ?: playerTag,
+                        playerTag = playerTag,
+                        townHallLevel = townHallLevel,
+                        leagueIconUrl = leagueIconUrl,
+                        today = payloadDay,
+                        season = ins?.legendSeason,
+                        isVerified = isVerified,
+                    )
+                },
+                tone = ClashButtonTone.GOLD,
+                compact = true,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_share),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = if (zh) "生成传奇日战报图" else stringResource(R.string.share_poster_legend_btn),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        if (ins != null) {
+            val ws = ins.warStats
+            if (showLegendBlock) ClashDivider()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                StatMiniBox(
+                    label = stringResource(R.string.insights_war_3star),
+                    value = "${ws.threeStarRatePct}% (${ws.triples}/${ws.attacksTotal})",
+                    modifier = Modifier.weight(1f),
+                    iconRes = R.drawable.ic_sword,
+                    assetName = ArmyCatalog.ICON_WAR_STAR,
+                )
+                StatMiniBox(
+                    label = stringResource(R.string.insights_avg_star_pct),
+                    value = "${ws.avgStars}★ · ${ws.avgDestruction}%",
+                    modifier = Modifier.weight(1f),
+                    iconRes = R.drawable.ic_star_filled,
+                    assetName = ArmyCatalog.ICON_WAR_STAR,
+                )
             }
 
-            // 2. Today Legend / Legend Season
-            ins.todayLegend?.let { td ->
-                if (td.attackCount > 0 || td.defenseCount > 0 || td.trophies > 0) {
-                    ClashDivider()
-                    val sign = if (td.netTrophies >= 0) "+" else ""
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        StatMiniBox(
-                            label = if (zh) "今日传奇战报 (${td.day})" else "Today Legend (${td.day})",
-                            value = "+${td.attackTrophies} / -${td.defenseTrophies} ($sign${td.netTrophies})",
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatMiniBox(
-                            label = if (zh) "当前杯 / 攻防数" else "Trophies / Hits",
-                            value = "${td.trophies} (${td.attackCount}A/${td.defenseCount}D)",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-
-            // 3. 30-day activity
             ins.activity30d?.let { act ->
                 if (act.gold > 0 || act.donated > 0 || act.farmingAttacks > 0 || act.legendAttacks > 0) {
                     ClashDivider()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.cardInnerBg)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.insights_loot_30d),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                OreRatePill(ArmyCatalog.ICON_GOLD, strings.formatCompactNumber(act.gold))
+                                OreRatePill(ArmyCatalog.ICON_ELIXIR, strings.formatCompactNumber(act.elixir))
+                                OreRatePill(ArmyCatalog.ICON_DARK_ELIXIR, strings.formatCompactNumber(act.darkElixir))
+                            }
+                        }
                         StatMiniBox(
-                            label = if (zh) "近30天掠夺 (金/水/黑)" else "30d Loot (G/E/DE)",
-                            value = "${formatCompactRes(act.gold)}/${formatCompactRes(act.elixir)}/${formatCompactRes(act.darkElixir)}",
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatMiniBox(
-                            label = if (zh) "近30天进攻 / 捐收" else "30d Hits / Don",
+                            label = stringResource(R.string.insights_hits_don_30d),
                             value = "${act.farmingAttacks + act.rankedAttacks + act.legendAttacks} · ${act.donated}/${act.received}",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.95f),
+                            iconRes = R.drawable.ic_people,
+                            assetName = ArmyCatalog.ICON_XP,
                         )
                     }
                 }
             }
 
-            // 4. CWL History
             if (ins.cwlHistory.isNotEmpty()) {
                 ClashDivider()
-                Text(if (zh) "历届 CWL 记录" else "CWL History", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AssetArtworkIcon(
+                        assetName = ArmyCatalog.ICON_CWL,
+                        fallbackRes = R.drawable.ic_trophy,
+                        size = 18.dp,
+                    )
+                    Text(
+                        text = stringResource(R.string.insights_cwl_history),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.textPrimary,
+                    )
+                }
                 ins.cwlHistory.take(4).forEach { c ->
                     Row(
                         modifier = Modifier
@@ -622,16 +1069,41 @@ fun PlayerInsightsTabContent(
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("${c.season} · ${c.clanName}", style = MaterialTheme.typography.bodySmall, color = palette.textPrimary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${c.stars}★ (${c.attacksCount}刀 · ${c.avgDestruction}%)", style = MaterialTheme.typography.labelSmall, color = if (palette.isDark) ClashGoldBright else ClashGold)
+                        Text(
+                            text = "${c.season} · ${c.clanName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.insights_cwl_row_fmt, c.stars, c.attacksCount, c.avgDestruction.toString()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (palette.isDark) ClashGoldBright else ClashGold,
+                        )
                     }
                 }
             }
 
-            // 5. Join/Leave Timeline
             if (ins.clanHistory.isNotEmpty()) {
                 ClashDivider()
-                Text(if (zh) "部落进出履历" else "Clan Join/Leave History", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_people),
+                        contentDescription = null,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.insights_clan_history),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.textPrimary,
+                    )
+                }
                 ins.clanHistory.take(6).forEach { h ->
                     val isJoin = h.type.equals("join", ignoreCase = true)
                     Row(
@@ -644,22 +1116,25 @@ fun PlayerInsightsTabContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         MicroPill(
-                            text = if (isJoin) (if (zh) "加入" else "JOIN") else (if (zh) "离开" else "LEAVE"),
+                            text = stringResource(if (isJoin) R.string.insights_join else R.string.insights_leave),
                             bgColor = (if (isJoin) ClashEmerald else ClashCrimson).copy(alpha = 0.16f),
                             textColor = if (isJoin) (if (palette.isDark) ClashEmeraldBright else ClashEmerald) else (if (palette.isDark) ClashCrimsonBright else ClashCrimson),
+                            iconRes = if (isJoin) R.drawable.ic_check else R.drawable.ic_chevron_right,
                         )
-                        Text(h.clanName.ifBlank { h.clanTag }, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = h.clanName.ifBlank { h.clanTag },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
 
             val cleanTag = playerTag.removePrefix("#")
             ClashDivider()
-            Text(
-                text = "Data powered by ${ins.attribution}",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary,
-            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 ClashButton(
                     onClick = {
@@ -673,7 +1148,11 @@ fun PlayerInsightsTabContent(
                     tone = ClashButtonTone.OAK,
                     compact = true,
                     modifier = Modifier.weight(1f),
-                ) { Text("Clash of Stats") }
+                ) {
+                    Icon(painterResource(R.drawable.ic_external_link), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(stringResource(R.string.ext_clash_of_stats))
+                }
                 ClashButton(
                     onClick = {
                         runCatching {
@@ -686,7 +1165,11 @@ fun PlayerInsightsTabContent(
                     tone = ClashButtonTone.OAK,
                     compact = true,
                     modifier = Modifier.weight(1f),
-                ) { Text("ClashSpot") }
+                ) {
+                    Icon(painterResource(R.drawable.ic_external_link), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(stringResource(R.string.ext_clashspot))
+                }
             }
         }
     }
@@ -697,7 +1180,8 @@ fun ZapQuakeCard(
     export: VillageExport?,
     onlinePlayer: OnlinePlayer?,
     catalog: GameCatalog,
-    zh: Boolean,
+    names: NameMap = NameMap(emptyMap()),
+    @Suppress("UNUSED_PARAMETER") strings: CoreStrings,
 ) {
     val palette = ClashTheme.colors
     val zq = catalog.data.zapQuake
@@ -733,26 +1217,30 @@ fun ZapQuakeCard(
 
     ClashCard {
         SectionHeaderRow(
-            title = if (zh) "闪震计算器 (ZapQuake)" else "ZapQuake Calculator",
+            title = stringResource(R.string.zap_title),
             accentColor = ClashRoyalBlue,
             assetName = GameIds.LIGHTNING_SPELL.toString(),
-            fallbackIconRes = R.drawable.ic_cat_spell,
+            fallbackIconRes = R.drawable.ic_tools,
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(defenses.indices.toList()) { idx ->
                 val d = defenses[idx]
                 ClashChoiceChip(
-                    label = d.name,
+                    label = names.nameOrNull(d.dataId) ?: d.name,
                     selected = idx == selectedDefIdx,
                     onClick = { selectedDefIdx = idx },
                     activeTone = ClashButtonTone.GOLD,
+                    leadingIconRes = R.drawable.ic_shield,
+                    assetName = d.dataId.toString(),
                 )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             StepperMini(
-                label = if (zh) "目标等级" else "Target Lv",
-                value = "Lv.${defLevelObj.lvl} (${defLevelObj.hp} HP)",
+                label = names.nameOrNull(def.dataId) ?: def.name,
+                value = stringResource(R.string.zap_hp_fmt, defLevelObj.lvl, defLevelObj.hp),
+                assetName = def.dataId.toString(),
+                fallbackIconRes = R.drawable.ic_shield,
                 onDec = {
                     val idx = def.levels.indexOfFirst { it.lvl == defLevelObj.lvl }
                     if (idx > 0) defLvl = def.levels[idx - 1].lvl
@@ -761,18 +1249,22 @@ fun ZapQuakeCard(
                     val idx = def.levels.indexOfFirst { it.lvl == defLevelObj.lvl }
                     if (idx in 0 until def.levels.lastIndex) defLvl = def.levels[idx + 1].lvl
                 },
-                modifier = Modifier.weight(1.2f),
+                modifier = Modifier.weight(1.25f),
             )
             StepperMini(
-                label = if (zh) "闪电" else "Zap",
-                value = "Lv.$zapLvl ($zapDmg)",
+                label = names.nameOrNull(GameIds.LIGHTNING_SPELL) ?: stringResource(R.string.zap_lightning),
+                value = "${stringResource(R.string.player_lv_fmt, zapLvl)} ($zapDmg)",
+                assetName = GameIds.LIGHTNING_SPELL.toString(),
+                fallbackIconRes = R.drawable.ic_cat_spell,
                 onDec = { if (zapLvl > 1) zapLvl-- },
                 onInc = { if (zapLvl < maxZapLvl) zapLvl++ },
                 modifier = Modifier.weight(1f),
             )
             StepperMini(
-                label = if (zh) "地震" else "EQ",
-                value = "Lv.$eqLvl (${eqPct.toInt()}%)",
+                label = names.nameOrNull(GameIds.EARTHQUAKE_SPELL) ?: stringResource(R.string.zap_earthquake),
+                value = "${stringResource(R.string.player_lv_fmt, eqLvl)} (${eqPct.toInt()}%)",
+                assetName = GameIds.EARTHQUAKE_SPELL.toString(),
+                fallbackIconRes = R.drawable.ic_flame,
                 onDec = { if (eqLvl > 1) eqLvl-- },
                 onInc = { if (eqLvl < maxEqLvl) eqLvl++ },
                 modifier = Modifier.weight(1f),
@@ -798,20 +1290,50 @@ fun ZapQuakeCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = "${opt.lightnings} ⚡  +  ${opt.earthquakes} 🌋",
-                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                    )
-                    Text(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AssetArtworkIcon(
+                            assetName = GameIds.LIGHTNING_SPELL.toString(),
+                            fallbackRes = R.drawable.ic_cat_spell,
+                            size = 24.dp,
+                        )
+                        Text(
+                            text = "×${opt.lightnings}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                        )
+                        if (opt.earthquakes > 0) {
+                            Text(
+                                text = "+",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textSecondary,
+                            )
+                            AssetArtworkIcon(
+                                assetName = GameIds.EARTHQUAKE_SPELL.toString(),
+                                fallbackRes = R.drawable.ic_flame,
+                                size = 24.dp,
+                            )
+                            Text(
+                                text = "×${opt.earthquakes}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                            )
+                        }
+                    }
+                    ClashBadge(
                         text = if (opt.isOptimal) {
-                            if (zh) "最优 · ${opt.totalHousingSpace}格" else "Best · ${opt.totalHousingSpace} space"
+                            stringResource(R.string.zap_best_space, opt.totalHousingSpace)
                         } else {
-                            if (zh) "${opt.totalHousingSpace}格" else "${opt.totalHousingSpace} space"
+                            stringResource(R.string.zap_space, opt.totalHousingSpace)
                         },
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                        color = accent,
+                        bgColor = if (opt.isOptimal) ClashEmerald.copy(alpha = 0.18f) else palette.slotBg,
+                        textColor = accent,
+                        leadingIconRes = if (opt.isOptimal) R.drawable.ic_check else null,
                     )
                 }
             }
@@ -823,6 +1345,8 @@ fun ZapQuakeCard(
 private fun StepperMini(
     label: String,
     value: String,
+    assetName: String,
+    @DrawableRes fallbackIconRes: Int,
     onDec: () -> Unit,
     onInc: () -> Unit,
     modifier: Modifier = Modifier,
@@ -835,7 +1359,24 @@ private fun StepperMini(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            AssetArtworkIcon(
+                assetName = assetName,
+                fallbackRes = fallbackIconRes,
+                size = 20.dp,
+                tintFallback = palette.textSecondary,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -865,23 +1406,4 @@ private fun StepperMini(
             ) { Text("+", fontWeight = FontWeight.Bold, color = palette.textPrimary) }
         }
     }
-}
-
-private fun formatDaysHours(sec: Long, zh: Boolean): String {
-    if (sec <= 0L) return if (zh) "0天" else "0d"
-    val hours = sec / 3600L
-    val d = hours / 24L
-    val h = hours % 24L
-    return if (zh) {
-        if (d > 0) "${d}天${h}时" else "${h}小时"
-    } else {
-        if (d > 0) "${d}d ${h}h" else "${h}h"
-    }
-}
-
-private fun formatCompactRes(amount: Long): String = when {
-    amount >= 1_000_000_000L -> String.format(Locale.US, "%.2fB", amount / 1_000_000_000.0)
-    amount >= 1_000_000L -> String.format(Locale.US, "%.1fM", amount / 1_000_000.0)
-    amount >= 1_000L -> String.format(Locale.US, "%.0fK", amount / 1_000.0)
-    else -> amount.toString()
 }

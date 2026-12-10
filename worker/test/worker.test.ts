@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { normalizeRaidSeason, normalizeTag, parseCocTime } from "../src/coc.ts";
+import { aggregateCwlGroup, normalizeRaidSeason, normalizeTag, parseCocTime } from "../src/coc.ts";
 import { createHandler } from "../src/index.ts";
 import type {
   BundleResponse,
@@ -820,5 +820,127 @@ describe("ccbuddy-api Worker endpoints", () => {
 
     const absentEnded = normalizeRaidSeason([{ ...raidWithZeroBonusOngoing, state: "ended" }], "#2PP0Q8YV", 16);
     expect(absentEnded.playerAttacksTotal).toBe(0);
+  });
+
+  it("computes detailed per-player CWL stats, clan rank, and per-round breakdown", () => {
+    const rounds: Array<{ roundNum: number; war: RawWar }> = [
+      {
+        roundNum: 1,
+        war: {
+          state: "warEnded",
+          clan: {
+            tag: "#2PP0Q8YV",
+            name: "Alpha",
+            stars: 35,
+            destructionPercentage: 88.5,
+            members: [
+              {
+                tag: "#R0PYUPCUG",
+                name: "ChiefMe",
+                townhallLevel: 17,
+                mapPosition: 2,
+                attacks: [{ attackerTag: "#R0PYUPCUG", defenderTag: "#8P9Q0L2C", stars: 3, destructionPercentage: 100 }],
+                bestOpponentAttack: { attackerTag: "#9U2Y8G0L", defenderTag: "#R0PYUPCUG", stars: 2, destructionPercentage: 76.5 },
+              },
+              {
+                tag: "#2CC0P9LQ",
+                name: "TopMate",
+                townhallLevel: 17,
+                mapPosition: 1,
+                attacks: [{ attackerTag: "#2CC0P9LQ", defenderTag: "#9U2Y8G0L", stars: 3, destructionPercentage: 100 }],
+              },
+            ],
+          },
+          opponent: {
+            tag: "#Q0L2P8UR",
+            name: "Beta",
+            stars: 28,
+            destructionPercentage: 74.0,
+            members: [
+              { tag: "#8P9Q0L2C", name: "OppOne", townhallLevel: 17, mapPosition: 2 },
+              { tag: "#9U2Y8G0L", name: "OppTwo", townhallLevel: 16, mapPosition: 1 },
+            ],
+          },
+        },
+      },
+      {
+        roundNum: 2,
+        war: {
+          state: "inWar",
+          clan: {
+            tag: "#2PP0Q8YV",
+            name: "Alpha",
+            stars: 18,
+            destructionPercentage: 54.0,
+            members: [
+              {
+                tag: "#R0PYUPCUG",
+                name: "ChiefMe",
+                townhallLevel: 17,
+                mapPosition: 2,
+                attacks: [{ attackerTag: "#R0PYUPCUG", defenderTag: "#G9Q2U8YR", stars: 2, destructionPercentage: 84.5 }],
+              },
+              {
+                tag: "#2CC0P9LQ",
+                name: "TopMate",
+                townhallLevel: 17,
+                mapPosition: 1,
+                attacks: [{ attackerTag: "#2CC0P9LQ", defenderTag: "#G9Q2U8YR", stars: 3, destructionPercentage: 100 }],
+              },
+            ],
+          },
+          opponent: {
+            tag: "#L0P8Q2CY",
+            name: "Gamma",
+            stars: 12,
+            destructionPercentage: 40.0,
+            members: [{ tag: "#G9Q2U8YR", name: "OppThree", townhallLevel: 17, mapPosition: 3 }],
+          },
+        },
+      },
+      {
+        roundNum: 3,
+        war: {
+          state: "preparation",
+          clan: {
+            tag: "#2PP0Q8YV",
+            name: "Alpha",
+            members: [{ tag: "#R0PYUPCUG", name: "ChiefMe", townhallLevel: 17, mapPosition: 2 }],
+          },
+          opponent: {
+            tag: "#V0U8P2CQ",
+            name: "Delta",
+            members: [],
+          },
+        },
+      },
+    ];
+
+    const res = aggregateCwlGroup("#2PP0Q8YV", rounds, "roPyUpCuG");
+    expect(res.standings[0]?.tag).toBe("#2PP0Q8YV");
+    expect(res.cwlPlayerStats).not.toBeNull();
+    const ps = res.cwlPlayerStats!;
+    expect(ps.tag).toBe("#R0PYUPCUG");
+    expect(ps.rankInClan).toBe(2);
+    expect(ps.rosterSize).toBe(2);
+    expect(ps.stars).toBe(5);
+    expect(ps.destruction).toBe(184.5);
+    expect(ps.avgStars).toBe(2.5);
+    expect(ps.avgDestruction).toBe(92.3);
+    expect(ps.attacksUsed).toBe(2);
+    expect(ps.attacksPossible).toBe(2); // preparation doesn't increment attacksPossible
+    expect(ps.triples).toBe(1);
+    expect(ps.twoStars).toBe(1);
+    expect(ps.oneStars).toBe(0);
+    expect(ps.zeroStars).toBe(0);
+    expect(ps.defensesTaken).toBe(1);
+    expect(ps.defenseStarsConceded).toBe(2);
+    expect(ps.avgDefenseDestruction).toBe(76.5);
+    expect(ps.rounds).toHaveLength(3);
+    expect(ps.rounds[0]?.defenderName).toBe("OppOne");
+    expect(ps.rounds[0]?.defenderMapPosition).toBe(2);
+    expect(ps.rounds[0]?.defenseAttackerTownHall).toBe(16);
+    expect(ps.rounds[2]?.state).toBe("preparation");
+    expect(ps.rounds[2]?.attacked).toBe(false);
   });
 });

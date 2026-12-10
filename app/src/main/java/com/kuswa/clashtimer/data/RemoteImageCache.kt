@@ -100,7 +100,16 @@ object RemoteImageCache {
                     return@withContext bmp
                 }
             }
-            val bytes = fetchBytesOnce(url, isPreview = false) ?: return@withContext null
+            val bytes = NetworkRetry.retryTransient(
+                maxRetries = 3,
+                delaysMs = longArrayOf(300L, 700L, 1200L),
+                shouldRetryResult = { it == null },
+            ) {
+                val res = fetchBytesResult(url, isPreview = false)
+                if (res.bytes != null) res.bytes
+                else if (res.retryable) null
+                else throw HttpFatalException(400)
+            } ?: return@withContext null
 
             val bmp = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
                 ?: return@withContext null
@@ -179,8 +188,8 @@ object RemoteImageCache {
 
             candidates.forEachIndexed { index, candidateUrl ->
                 val isFirst = index == 0
-                val maxAttempts = if (isFirst) 3 else 2
-                val backoffsMs = if (isFirst) longArrayOf(0L, 250L, 700L) else longArrayOf(0L, 350L)
+                val maxAttempts = 4
+                val backoffsMs = longArrayOf(0L, 300L, 700L, 1400L)
                 var consecutiveNetworkFailures = 0
 
                 for (attempt in 0 until maxAttempts) {
@@ -310,7 +319,7 @@ object RemoteImageCache {
                     if (isPreview) {
                         Log.w(TAG, "Preview HTTP $code for $url")
                     }
-                    FetchResult(retryable = code >= 500)
+                    FetchResult(retryable = code == 408 || code == 429 || code >= 500)
                 }
             }
         } catch (err: Exception) {

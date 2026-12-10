@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.ArmyCompItem
 import com.kuswa.clashtimer.core.BaseLayoutItem
 
@@ -15,10 +16,9 @@ data class InstalledClashClients(
 
 data class LaunchResult(
     val success: Boolean,
-    val messageZh: String,
-    val messageEn: String,
+    val message: String,
 ) {
-    fun localizedMessage(zh: Boolean): String = if (zh) messageZh else messageEn
+    fun localizedMessage(@Suppress("UNUSED_PARAMETER") zh: Boolean = false): String = message
 }
 
 object ClashDeepLinkLauncher {
@@ -55,8 +55,7 @@ object ClashDeepLinkLauncher {
             if (payloadToCopy.isNullOrBlank()) {
                 return LaunchResult(
                     success = false,
-                    messageZh = "该阵型暂缺国服复制口令或链接",
-                    messageEn = "Missing CN layout code or link",
+                    message = context.getString(R.string.launch_missing_cn_code),
                 )
             }
             copyToClipboard(context, "COC CN Layout", payloadToCopy)
@@ -70,8 +69,7 @@ object ClashDeepLinkLauncher {
                 if (tryStartActivity(context, targeted)) {
                     return LaunchResult(
                         success = true,
-                        messageZh = "已唤起国服《部落冲突》并复制口令备用",
-                        messageEn = "Opened CN Clash of Clans (code copied)",
+                        message = context.getString(R.string.launch_opened_cn_base),
                     )
                 }
             }
@@ -82,23 +80,20 @@ object ClashDeepLinkLauncher {
                 if (launch != null && tryStartActivity(context, launch)) {
                     return LaunchResult(
                         success = true,
-                        messageZh = "已复制国服阵型口令：$payloadToCopy，请在游戏编辑阵型处使用",
-                        messageEn = "Copied CN layout code: $payloadToCopy",
+                        message = context.getString(R.string.launch_copied_cn_open, payloadToCopy),
                     )
                 }
             }
             return LaunchResult(
                 success = true,
-                messageZh = "已复制国服阵型口令/链接，请打开《部落冲突》国服使用",
-                messageEn = "CN layout code/link copied to clipboard",
+                message = context.getString(R.string.launch_copied_cn),
             )
         }
 
         val url = item.copyUrl?.takeIf { it.isNotBlank() }
             ?: return LaunchResult(
                 success = false,
-                messageZh = "该阵型暂缺国际服链接",
-                messageEn = "Missing Global layout URL",
+                message = context.getString(R.string.launch_missing_global_base),
             )
         copyToClipboard(context, "COC Global Layout", url)
         if (clients.hasGlobal) {
@@ -109,8 +104,7 @@ object ClashDeepLinkLauncher {
             if (tryStartActivity(context, targeted)) {
                 return LaunchResult(
                     success = true,
-                    messageZh = "正在打开国际服《部落冲突》导入阵型",
-                    messageEn = "Opening Clash of Clans to import base",
+                    message = context.getString(R.string.launch_opened_global_base),
                 )
             }
         }
@@ -120,14 +114,12 @@ object ClashDeepLinkLauncher {
         return if (tryStartActivity(context, generic)) {
             LaunchResult(
                 success = true,
-                messageZh = "已跳转导入链接（并复制到剪贴板备用）",
-                messageEn = "Opened layout link (and copied backup)",
+                message = context.getString(R.string.launch_opened_base_link),
             )
         } else {
             LaunchResult(
                 success = true,
-                messageZh = "已复制阵型链接，请在游戏或浏览器中打开",
-                messageEn = "Layout link copied to clipboard",
+                message = context.getString(R.string.launch_copied_base_link),
             )
         }
     }
@@ -137,8 +129,7 @@ object ClashDeepLinkLauncher {
         if (rawUrl.isEmpty()) {
             return LaunchResult(
                 success = false,
-                messageZh = "配兵链接为空",
-                messageEn = "Missing army link",
+                message = context.getString(R.string.launch_missing_army),
             )
         }
         val clients = detectInstalledClients(context)
@@ -167,8 +158,9 @@ object ClashDeepLinkLauncher {
             if (tryStartActivity(context, targeted)) {
                 return LaunchResult(
                     success = true,
-                    messageZh = if (pkg == PKG_CN) "正在打开国服导入配兵" else "正在打开国际服导入配兵",
-                    messageEn = "Opening Clash of Clans to copy army",
+                    message = context.getString(
+                        if (pkg == PKG_CN) R.string.launch_opened_cn_army else R.string.launch_opened_global_army,
+                    ),
                 )
             }
         }
@@ -178,14 +170,12 @@ object ClashDeepLinkLauncher {
         return if (tryStartActivity(context, generic)) {
             LaunchResult(
                 success = true,
-                messageZh = "已跳转导入配兵（并复制到剪贴板）",
-                messageEn = "Opened army link (copied to clipboard)",
+                message = context.getString(R.string.launch_opened_army_link),
             )
         } else {
             LaunchResult(
                 success = true,
-                messageZh = "已复制配兵链接，请在游戏内或浏览器粘贴打开",
-                messageEn = "Army link copied to clipboard",
+                message = context.getString(R.string.launch_copied_army_link),
             )
         }
     }

@@ -1,18 +1,15 @@
 package com.kuswa.clashtimer
 
-import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.kuswa.clashtimer.sync.SyncActivity
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,35 +21,40 @@ class UiSmokeTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun swipeNavigationAndOneMinuteAlertChipWork() {
+    fun bottomDockNavigationAndHorizontalSwipeDisabled() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-        val skip = composeRule.onAllNodesWithText("跳过", substring = true)
-        if (skip.fetchSemanticsNodes().isNotEmpty()) {
-            skip.onFirst().performClick()
-        } else {
-            val skipEn = composeRule.onAllNodesWithText("Skip", substring = true)
-            if (skipEn.fetchSemanticsNodes().isNotEmpty()) skipEn.onFirst().performClick()
+        val skipText = ctx.getString(R.string.btn_skip)
+        val skipNodes = composeRule.onAllNodesWithText(skipText, substring = true)
+        if (skipNodes.fetchSemanticsNodes().isNotEmpty()) {
+            skipNodes.onFirst().performClick()
         }
         composeRule.waitForIdle()
 
-        // Swipe left across all 5 tabs: Village -> War -> Army -> Widgets -> Settings
-        composeRule.onRoot().performTouchInput { swipeLeft() } // War
+        // Horizontal swipe must NOT switch away from Village tab
+        composeRule.onRoot().performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
-        composeRule.onRoot().performTouchInput { swipeLeft() } // Army
-        composeRule.waitForIdle()
-        composeRule.onRoot().performTouchInput { swipeLeft() } // Widgets
-        composeRule.waitForIdle()
-        composeRule.onRoot().performTouchInput { swipeLeft() } // Settings
+        val warSubLive = composeRule.onAllNodesWithText(ctx.getString(R.string.war_sub_live))
+        assert(warSubLive.fetchSemanticsNodes().isEmpty())
+
+        // Switch via bottom dock buttons across all 5 tabs: War -> Army -> Tactics -> Settings
+        composeRule.onAllNodesWithText(ctx.getString(R.string.nav_war)).onFirst().performClick()
         composeRule.waitForIdle()
 
-        // Verify 1m advance reminder chip exists and can be tapped
+        composeRule.onAllNodesWithText(ctx.getString(R.string.nav_army)).onFirst().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithText(ctx.getString(R.string.nav_library)).onFirst().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithText(ctx.getString(R.string.nav_settings)).onFirst().performClick()
+        composeRule.waitForIdle()
+
         val oneMin = composeRule.onAllNodesWithText("1m", substring = true)
         if (oneMin.fetchSemanticsNodes().isNotEmpty()) {
             oneMin.onFirst().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
         }
 
-        // Verify app package is .custom
         assert(ctx.packageName == "com.kuswa.clashtimer.custom")
     }
 }

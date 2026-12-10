@@ -8,11 +8,13 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.net.URLEncoder
 import android.widget.FrameLayout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,7 +32,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +66,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,14 +80,21 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kuswa.clashtimer.R
+import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.ArmyCompItem
 import com.kuswa.clashtimer.core.ArmyReadinessChecker
 import com.kuswa.clashtimer.core.BaseLayoutItem
+import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.GameCatalog
+import com.kuswa.clashtimer.core.GameIds
+import com.kuswa.clashtimer.core.NameMap
 import com.kuswa.clashtimer.core.OnlinePlayer
 import com.kuswa.clashtimer.core.OnlineSettings
 import com.kuswa.clashtimer.core.ParsedUnit
 import com.kuswa.clashtimer.core.ReadinessLevel
+import com.kuswa.clashtimer.core.ShareCardBuilder
+import com.kuswa.clashtimer.core.ShareCardPayload
+import com.kuswa.clashtimer.core.LibraryShareUnit
 import com.kuswa.clashtimer.core.VideoDto
 import com.kuswa.clashtimer.core.VillageExport
 import com.kuswa.clashtimer.data.ArmyCatalog
@@ -110,7 +121,10 @@ fun LibraryDetailDialog(
     onlinePlayer: OnlinePlayer? = null,
     export: VillageExport? = null,
     gameCatalog: GameCatalog? = null,
-    langZh: Boolean,
+    names: NameMap = NameMap(emptyMap()),
+    extraNames: Map<String, String> = emptyMap(),
+    resolvedLang: AppLanguage = AppLanguage.EN,
+    strings: CoreStrings,
     isFavorited: Boolean,
     preferCnClient: Boolean,
     settings: OnlineSettings,
@@ -125,12 +139,33 @@ fun LibraryDetailDialog(
     val scope = rememberCoroutineScope()
     val catalog = remember(context) { ArmyCatalog.get(context) }
     val effectiveCatalog = gameCatalog ?: remember(context) { GameCatalogLoader.get(context) }
+    val useZhContent = resolvedLang == AppLanguage.ZH_CN || resolvedLang == AppLanguage.ZH_TW
 
     val itemType = if (base != null) "base" else "army"
     val itemId = base?.id ?: army?.id.orEmpty()
 
     var feedbackBanner by remember(itemId) { mutableStateOf<String?>(null) }
     var reportedBroken by remember(itemId) { mutableStateOf(false) }
+    var shareLibraryPayload by remember(itemId) { mutableStateOf<ShareCardPayload?>(null) }
+    var shareCopyUrl by remember(itemId) { mutableStateOf<String?>(null) }
+    var shareCaption by remember(itemId) { mutableStateOf<String?>(null) }
+
+    val resolvedBaseCategory = base?.let { detailCategoryLabel(it.category) } ?: ""
+    val resolvedArmyReadiness = remember(army, onlinePlayer, export, effectiveCatalog) {
+        val parsed = army?.parsedArmy ?: return@remember null
+        if (onlinePlayer != null) ArmyReadinessChecker.evaluate(parsed, onlinePlayer, effectiveCatalog)
+        else ArmyReadinessChecker.evaluateOffline(parsed, export, effectiveCatalog)
+    }
+
+    if (shareLibraryPayload != null) {
+        SharePosterDialog(
+            payload = shareLibraryPayload!!,
+            zh = useZhContent,
+            captionText = shareCaption,
+            copyLinkUrl = shareCopyUrl,
+            onDismiss = { shareLibraryPayload = null },
+        )
+    }
 
     val primaryVideo = base?.primaryVideo ?: army?.primaryVideo
     val videoMatchType = base?.videoMatchType ?: army?.videoMatchType ?: "none"
@@ -155,7 +190,6 @@ fun LibraryDetailDialog(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // Minimal crisp top bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -172,15 +206,15 @@ fun LibraryDetailDialog(
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "←",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary,
+                    Icon(
+                        painter = painterResource(R.drawable.ic_back),
+                        contentDescription = stringResource(R.string.btn_close),
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 Text(
-                    text = base?.localizedTitle(langZh) ?: army?.localizedTitle(langZh).orEmpty(),
+                    text = base?.localizedTitle(useZhContent) ?: army?.localizedTitle(useZhContent).orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary,
@@ -188,6 +222,93 @@ fun LibraryDetailDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(palette.slotBg)
+                        .border(0.75.dp, palette.cardBorder, CircleShape)
+                        .clickable {
+                            if (base != null) {
+                                val card = ShareCardBuilder.buildBaseShareCard(
+                                    base = base,
+                                    zh = useZhContent,
+                                    categoryLabel = resolvedBaseCategory,
+                                )
+                                shareCopyUrl = card.copyUrl
+                                shareCaption = buildString {
+                                    append(card.title)
+                                    card.copyUrl?.let { append("\n").append(it) }
+                                }
+                                shareLibraryPayload = card
+                            } else if (army != null) {
+                                val parsed = army.parsedArmy
+                                val unitList = buildList {
+                                    parsed?.heroes?.forEach { h ->
+                                        add(
+                                            LibraryShareUnit(
+                                                name = catalog.displayName(h.name, names, extraNames, resolvedLang),
+                                                iconAsset = catalog.iconFor(h.name),
+                                                count = 1,
+                                                kind = "hero",
+                                            ),
+                                        )
+                                    }
+                                    parsed?.troops?.forEach { u ->
+                                        add(
+                                            LibraryShareUnit(
+                                                name = catalog.displayName(u.name, names, extraNames, resolvedLang),
+                                                iconAsset = catalog.iconFor(u.name),
+                                                count = u.count,
+                                                kind = "troop",
+                                            ),
+                                        )
+                                    }
+                                    parsed?.spells?.forEach { u ->
+                                        add(
+                                            LibraryShareUnit(
+                                                name = catalog.displayName(u.name, names, extraNames, resolvedLang),
+                                                iconAsset = catalog.iconFor(u.name),
+                                                count = u.count,
+                                                kind = "spell",
+                                            ),
+                                        )
+                                    }
+                                    parsed?.sieges?.forEach { u ->
+                                        add(
+                                            LibraryShareUnit(
+                                                name = catalog.displayName(u.name, names, extraNames, resolvedLang),
+                                                iconAsset = catalog.iconFor(u.name),
+                                                count = u.count,
+                                                kind = "siege",
+                                            ),
+                                        )
+                                    }
+                                }
+                                val card = ShareCardBuilder.buildArmyShareCard(
+                                    army = army,
+                                    zh = useZhContent,
+                                    styleLabel = army.style,
+                                    units = unitList.take(12),
+                                    readiness = resolvedArmyReadiness,
+                                )
+                                shareCopyUrl = card.copyUrl
+                                shareCaption = buildString {
+                                    append(card.title)
+                                    card.copyUrl?.let { append("\n").append(it) }
+                                }
+                                shareLibraryPayload = card
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_share),
+                        contentDescription = stringResource(R.string.share_poster_btn),
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -201,10 +322,11 @@ fun LibraryDetailDialog(
                         .clickable(onClick = onToggleFavorite),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (isFavorited) "★" else "☆",
-                        fontSize = 16.sp,
-                        color = if (isFavorited) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textPrimary,
+                    Icon(
+                        painter = painterResource(if (isFavorited) R.drawable.ic_star_filled else R.drawable.ic_star_outline),
+                        contentDescription = null,
+                        tint = if (isFavorited) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textPrimary,
+                        modifier = Modifier.size(17.dp),
                     )
                 }
             }
@@ -218,7 +340,9 @@ fun LibraryDetailDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (!feedbackBanner.isNullOrBlank()) {
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
@@ -226,30 +350,38 @@ fun LibraryDetailDialog(
                             .border(0.75.dp, ClashEmerald.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                     ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                            modifier = Modifier.size(15.dp),
+                        )
                         Text(
                             text = feedbackBanner!!,
                             style = MaterialTheme.typography.bodySmall,
                             color = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
                             fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
 
-                // ── Base Preview Section (Pinch-to-Zoom) ──────────────────────────────────────
                 if (base != null) {
                     ZoomableBaseImageCard(
                         imageUrl = base.imageUrl,
                         fallbackImageUrl = base.fallbackImageUrl,
                         thLevel = base.thLevel,
+                        village = base.village,
                         region = base.region,
                         category = base.category,
-                        langZh = langZh,
+                        strings = strings,
                     )
 
                     if (!base.cnShortCode.isNullOrBlank()) {
+                        val copiedCodeMsg = stringResource(R.string.lib_cn_code_copied)
                         ClashCard(contentPadding = PaddingValues(12.dp)) {
                             Text(
-                                text = if (langZh) "国服阵型口令" else "CN Short Code",
+                                text = stringResource(R.string.lib_cn_code_title),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.textSecondary,
                             )
@@ -268,12 +400,14 @@ fun LibraryDetailDialog(
                                 ClashButton(
                                     onClick = {
                                         ClashDeepLinkLauncher.copyToClipboard(context, "COC CN Layout", base.cnShortCode)
-                                        feedbackBanner = if (langZh) "已复制国服口令" else "Copied CN code"
+                                        feedbackBanner = copiedCodeMsg
                                     },
                                     tone = ClashButtonTone.OAK,
                                     compact = true,
                                 ) {
-                                    Text(if (langZh) "仅复制" else "Copy")
+                                    Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.lib_copy_only))
                                 }
                             }
                         }
@@ -287,9 +421,11 @@ fun LibraryDetailDialog(
                         ) {
                             if (tier == "pro") {
                                 ClashBadge(
-                                    text = if (langZh) "★ 职业精选" else "★ Pro",
+                                    text = stringResource(R.string.lib_pro_badge),
                                     bgColor = ClashGold.copy(alpha = 0.22f),
                                     textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                                    leadingIconRes = R.drawable.ic_trophy,
+                                    assetName = ArmyCatalog.ICON_TROPHY,
                                 )
                             }
                             if (base.sourceLabel.isNotBlank()) {
@@ -310,7 +446,6 @@ fun LibraryDetailDialog(
                     }
                 }
 
-                // ── Army Breakdown & Account Readiness ──────────────────────────────────────────
                 if (army != null) {
                     val parsed = army.parsedArmy
                     val readiness = remember(parsed, onlinePlayer, export, effectiveCatalog) {
@@ -328,20 +463,24 @@ fun LibraryDetailDialog(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             ClashBadge(
-                                text = if (langZh) "${army.thLevel}本" else "TH${army.thLevel}",
+                                text = strings.thShort(army.thLevel),
                                 bgColor = ClashGold.copy(alpha = 0.16f),
                                 textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                                leadingIconRes = R.drawable.ic_cat_building,
+                                assetName = ArmyCatalog.townHallIcon(army.thLevel),
                             )
                             if (army.qualityTier == "pro") {
                                 ClashBadge(
-                                    text = if (langZh) "★ 职业精选" else "★ Pro",
+                                    text = stringResource(R.string.lib_pro_badge),
                                     bgColor = ClashGold.copy(alpha = 0.24f),
                                     textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                                    leadingIconRes = R.drawable.ic_trophy,
+                                    assetName = ArmyCatalog.ICON_TROPHY,
                                 )
                             }
                             if (army.housingSpace > 0) {
                                 ClashBadge(
-                                    text = if (langZh) "${army.housingSpace}人口" else "${army.housingSpace} space",
+                                    text = stringResource(R.string.lib_housing_space, army.housingSpace),
                                     bgColor = palette.slotBg,
                                     textColor = palette.textPrimary,
                                 )
@@ -349,14 +488,16 @@ fun LibraryDetailDialog(
                             Spacer(Modifier.weight(1f))
                             when (readiness.level) {
                                 ReadinessLevel.READY -> ClashBadge(
-                                    text = if (langZh) "本村兵种/装备齐全" else "Village Ready",
+                                    text = stringResource(R.string.lib_ready),
                                     bgColor = ClashEmerald.copy(alpha = 0.16f),
                                     textColor = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                                    leadingIconRes = R.drawable.ic_check,
                                 )
                                 ReadinessLevel.PARTIAL, ReadinessLevel.LOW -> ClashBadge(
-                                    text = if (langZh) "缺 ${readiness.missing.size} 项未解锁" else "Missing ${readiness.missing.size}",
+                                    text = stringResource(R.string.lib_missing_long, readiness.missing.size),
                                     bgColor = ClashCrimson.copy(alpha = 0.16f),
                                     textColor = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                                    leadingIconRes = R.drawable.ic_warning,
                                 )
                                 ReadinessLevel.UNKNOWN -> Unit
                             }
@@ -391,75 +532,118 @@ fun LibraryDetailDialog(
                             ) {
                                 if (readiness.matchedActiveSuperTroops.isNotEmpty()) {
                                     ClashBadge(
-                                        text = if (langZh) "超级兵已激活" else "Super Troop Active",
+                                        text = stringResource(R.string.lib_super_on),
                                         bgColor = ClashRoyalBlue.copy(alpha = 0.16f),
                                         textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                                        leadingIconRes = R.drawable.ic_flame,
+                                        assetName = ArmyCatalog.ICON_SUPER_POTION,
                                     )
                                 }
                                 if (readiness.underleveled.isNotEmpty()) {
                                     ClashBadge(
-                                        text = if (langZh) "${readiness.underleveled.size}项等级偏低" else "${readiness.underleveled.size} underleveled",
+                                        text = stringResource(R.string.lib_low_long, readiness.underleveled.size),
                                         bgColor = ClashGold.copy(alpha = 0.18f),
                                         textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                                        leadingIconRes = R.drawable.ic_warning,
                                     )
                                 }
                             }
                         }
 
                         if (readiness.missing.isNotEmpty()) {
-                            Text(
-                                text = (if (langZh) "待解锁：" else "Missing: ") +
-                                    readiness.missing.joinToString(" · ") { catalog.displayName(it.name, langZh) },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
-                            )
+                            val missColor = if (palette.isDark) ClashCrimsonBright else ClashCrimson
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    text = stringResource(R.string.lib_missing_prefix).trimEnd(':', '：', ' '),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = missColor,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    readiness.missing.forEach { entry ->
+                                        ClashBadge(
+                                            text = catalog.displayName(entry.name, names, extraNames, resolvedLang),
+                                            bgColor = ClashCrimson.copy(alpha = 0.14f),
+                                            textColor = missColor,
+                                            leadingIconRes = R.drawable.ic_warning,
+                                            assetName = catalog.iconFor(entry.name),
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         if (readiness.underleveled.isNotEmpty()) {
-                            Text(
-                                text = (if (langZh) "等级偏低：" else "Underleveled: ") +
-                                    readiness.underleveled.joinToString(" · ") { "${catalog.displayName(it.name, langZh)} (${it.reason})" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (palette.isDark) ClashGoldBright else ClashGold,
-                            )
+                            val lowColor = if (palette.isDark) ClashGoldBright else ClashGold
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    text = stringResource(R.string.lib_low_prefix).trimEnd(':', '：', ' '),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = lowColor,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    readiness.underleveled.forEach { entry ->
+                                        ClashBadge(
+                                            text = catalog.displayName(entry.name, names, extraNames, resolvedLang),
+                                            bgColor = ClashGold.copy(alpha = 0.14f),
+                                            textColor = lowColor,
+                                            leadingIconRes = R.drawable.ic_warning,
+                                            assetName = catalog.iconFor(entry.name),
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         if (parsed != null) {
                             if (parsed.troops.isNotEmpty()) {
                                 UnitTileGridSection(
-                                    label = if (langZh) "部队配比" else "Troops",
+                                    label = stringResource(R.string.lib_troops),
                                     units = parsed.troops,
                                     catalog = catalog,
-                                    langZh = langZh,
+                                    names = names,
+                                    extraNames = extraNames,
+                                    resolvedLang = resolvedLang,
                                 )
                             }
                             if (parsed.spells.isNotEmpty()) {
                                 UnitTileGridSection(
-                                    label = if (langZh) "法术" else "Spells",
+                                    label = stringResource(R.string.lib_spells),
                                     units = parsed.spells,
                                     catalog = catalog,
-                                    langZh = langZh,
+                                    names = names,
+                                    extraNames = extraNames,
+                                    resolvedLang = resolvedLang,
                                 )
                             }
                             if (parsed.sieges.isNotEmpty()) {
                                 UnitTileGridSection(
-                                    label = if (langZh) "攻城机器" else "Siege",
+                                    label = stringResource(R.string.lib_siege),
                                     units = parsed.sieges,
                                     catalog = catalog,
-                                    langZh = langZh,
+                                    names = names,
+                                    extraNames = extraNames,
+                                    resolvedLang = resolvedLang,
                                 )
                             }
                             if (parsed.ccTroops.isNotEmpty() || parsed.ccSpells.isNotEmpty()) {
                                 UnitTileGridSection(
-                                    label = if (langZh) "部落援军" else "Clan Castle",
+                                    label = stringResource(R.string.lib_clan_castle),
                                     units = parsed.ccTroops + parsed.ccSpells,
                                     catalog = catalog,
-                                    langZh = langZh,
+                                    names = names,
+                                    extraNames = extraNames,
+                                    resolvedLang = resolvedLang,
                                 )
                             }
                             if (parsed.heroes.isNotEmpty()) {
                                 Text(
-                                    text = if (langZh) "英雄 · 战宠 · 装备" else "Heroes · Pets · Equipment",
+                                    text = stringResource(R.string.lib_heroes_pets_gear),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textSecondary,
                                 )
@@ -478,28 +662,38 @@ fun LibraryDetailDialog(
                                             fallbackRes = R.drawable.ic_coc_nav_army,
                                             size = 26.dp,
                                         )
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(
-                                                text = catalog.displayName(hero.name, langZh),
+                                                text = catalog.displayName(hero.name, names, extraNames, resolvedLang),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = palette.textPrimary,
                                             )
-                                            val parts = buildList {
-                                                hero.petName?.let {
-                                                    val petDisplay = catalog.displayName(if (it == "Lassi") "L.A.S.S.I" else it, langZh)
-                                                    add((if (langZh) "宠: " else "Pet: ") + petDisplay)
+                                            if (hero.petName != null || hero.equipmentNames.isNotEmpty()) {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    hero.petName?.let { pet ->
+                                                        val petKey = if (pet == "Lassi") "L.A.S.S.I" else pet
+                                                        ClashBadge(
+                                                            text = catalog.displayName(petKey, names, extraNames, resolvedLang),
+                                                            bgColor = palette.cardInnerBg,
+                                                            textColor = palette.textSecondary,
+                                                            leadingIconRes = R.drawable.ic_cat_pet,
+                                                            assetName = catalog.iconFor(petKey),
+                                                        )
+                                                    }
+                                                    hero.equipmentNames.forEach { eqName ->
+                                                        ClashBadge(
+                                                            text = catalog.displayName(eqName, names, extraNames, resolvedLang),
+                                                            bgColor = palette.cardInnerBg,
+                                                            textColor = palette.textPrimary,
+                                                            leadingIconRes = R.drawable.ic_sword,
+                                                            assetName = catalog.iconFor(eqName),
+                                                        )
+                                                    }
                                                 }
-                                                if (hero.equipmentNames.isNotEmpty()) {
-                                                    add(hero.equipmentNames.joinToString(" + ") { catalog.displayName(it, langZh) })
-                                                }
-                                            }
-                                            if (parts.isNotEmpty()) {
-                                                Text(
-                                                    text = parts.joinToString(" · "),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = palette.textSecondary,
-                                                )
                                             }
                                         }
                                     }
@@ -508,14 +702,25 @@ fun LibraryDetailDialog(
                         }
                     }
 
-                    val summary = army.localizedSummary(langZh)
+                    val summary = army.localizedSummary(useZhContent)
                     if (summary.isNotBlank()) {
                         ClashCard(contentPadding = PaddingValues(14.dp)) {
-                            Text(
-                                text = if (langZh) "作者打法说明" else "Attack Guide",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textSecondary,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_book),
+                                    contentDescription = null,
+                                    tint = palette.textSecondary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.lib_attack_guide),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary,
+                                )
+                            }
                             Text(
                                 text = summary,
                                 style = MaterialTheme.typography.bodySmall,
@@ -525,18 +730,52 @@ fun LibraryDetailDialog(
                     }
                 }
 
-                // ── Video Module: ONLY rendered when a verified exact video exists ────────────
                 if (activeVideo != null) {
                     ExactVideoPlayerCard(
                         video = activeVideo,
                         isBase = base != null,
                         inlinePlayerActive = inlinePlayerActive,
-                        langZh = langZh,
                         onActivateInline = { inlinePlayerActive = true },
                     )
+                } else {
+                    val searchFallback = (base?.searchFallbackUrl ?: army?.searchFallbackUrl).orEmpty()
+                    if (searchFallback.isNotBlank()) {
+                        ClashCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_video),
+                                    contentDescription = null,
+                                    tint = palette.textSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = if (useZhContent) "暂无精确匹配的实战视频" else "No exact matching strategy video",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            ClashButton(
+                                onClick = { ClashDeepLinkLauncher.openExternalUrl(context, searchFallback) },
+                                tone = ClashButtonTone.OAK,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (useZhContent) "去搜索该打法攻略视频" else "Search matching strategy guides",
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // ── Quiet Source Attribution & Broken Report Footer ───────────────────────────
                 val sourceDisplay = (base?.sourceLabel ?: army?.sourceLabel).orEmpty()
                 val author = (base?.authorName ?: army?.authorName).orEmpty()
                 val attribution = when {
@@ -546,6 +785,7 @@ fun LibraryDetailDialog(
                     else -> author
                 }
                 val sourceUrl = (base?.sourceUrl ?: army?.sourceUrl).orEmpty()
+                val reportedMsg = stringResource(R.string.lib_reported_msg)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -554,7 +794,7 @@ fun LibraryDetailDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = if (langZh) "来源：$attribution" else "Source: $attribution",
+                        text = stringResource(R.string.lib_source_fmt, attribution),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary,
                         maxLines = 1,
@@ -562,21 +802,33 @@ fun LibraryDetailDialog(
                         modifier = Modifier.weight(1f),
                     )
                     if (sourceUrl.isNotBlank()) {
-                        Text(
-                            text = if (langZh) "查看原帖" else "Source",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                        val linkColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { ClashDeepLinkLauncher.openExternalUrl(context, sourceUrl) }
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
-                        )
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_external_link),
+                                contentDescription = null,
+                                tint = linkColor,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.lib_open_source),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = linkColor,
+                            )
+                        }
                     }
-                    Text(
-                        text = if (reportedBroken) (if (langZh) "已反馈" else "Reported") else (if (langZh) "链接失效?" else "Broken?"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (reportedBroken) palette.textSecondary else ClashCrimson,
+                    val brokenColor = if (reportedBroken) palette.textSecondary else ClashGold
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .clickable(enabled = !reportedBroken) {
@@ -584,14 +836,25 @@ fun LibraryDetailDialog(
                                 scope.launch {
                                     LibraryApiClient.reportEvent(settings, itemType, itemId, "report_broken")
                                 }
-                                feedbackBanner = if (langZh) "已收到链接失效反馈，谢谢！" else "Broken link reported. Thanks!"
+                                feedbackBanner = reportedMsg
                             }
                             .padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
+                    ) {
+                        Icon(
+                            painter = painterResource(if (reportedBroken) R.drawable.ic_check else R.drawable.ic_warning),
+                            contentDescription = null,
+                            tint = brokenColor,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = stringResource(if (reportedBroken) R.string.lib_reported else R.string.lib_report_broken),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = brokenColor,
+                        )
+                    }
                 }
             }
 
-            // Bottom Primary Sticky CTA
             ClashDivider()
             Box(
                 modifier = Modifier
@@ -606,7 +869,7 @@ fun LibraryDetailDialog(
                         } else {
                             ClashDeepLinkLauncher.copyAndOpenArmy(context, army!!, preferCnClient)
                         }
-                        feedbackBanner = res.localizedMessage(langZh)
+                        feedbackBanner = res.message
                         scope.launch {
                             LibraryApiClient.reportEvent(settings, itemType, itemId, "copy")
                         }
@@ -614,15 +877,13 @@ fun LibraryDetailDialog(
                     tone = ClashButtonTone.GOLD,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (base != null) {
-                            if (langZh) {
-                                if (base.region == "cn") "一键复制国服阵型并打开游戏" else "一键导入国际服阵型"
-                            } else {
-                                "One-Tap Copy Layout to Clash"
-                            }
-                        } else {
-                            if (langZh) "一键复制排兵布阵到游戏" else "One-Tap Copy Army to Clash"
+                        text = when {
+                            base == null -> stringResource(R.string.lib_cta_army)
+                            base.region == "cn" -> stringResource(R.string.lib_cta_cn_base)
+                            else -> stringResource(R.string.lib_cta_global_base)
                         },
                         fontWeight = FontWeight.Bold,
                     )
@@ -632,19 +893,48 @@ fun LibraryDetailDialog(
     }
 }
 
+private const val YOUTUBE_EMBED_ORIGIN = "https://ccbuddy.app"
+
+private class LockedPlayerWebView(context: Context) : WebView(context) {
+    init {
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        setBackgroundColor(android.graphics.Color.BLACK)
+    }
+
+    override fun scrollTo(x: Int, y: Int) {
+        super.scrollTo(0, 0)
+    }
+
+    override fun overScrollBy(
+        deltaX: Int,
+        deltaY: Int,
+        scrollX: Int,
+        scrollY: Int,
+        scrollRangeX: Int,
+        scrollRangeY: Int,
+        maxOverScrollX: Int,
+        maxOverScrollY: Int,
+        isTouchEvent: Boolean,
+    ): Boolean = false
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun ExactVideoPlayerCard(
     video: VideoDto,
     isBase: Boolean,
     inlinePlayerActive: Boolean,
-    langZh: Boolean,
     onActivateInline: () -> Unit,
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val palette = ClashTheme.colors
-    val embedUrl = remember(video.id, video.embedUrl) { normalizeEmbedUrl(video) }
+    val embedUrl = remember(video.id, video.externalId, video.startSec, video.embedUrl) { normalizeEmbedUrl(video) }
+    val playerBaseUrl = remember(video.platform) {
+        if (video.platform == "bilibili") "https://www.bilibili.com/" else "$YOUTUBE_EMBED_ORIGIN/"
+    }
 
     var manualFullscreen by remember(video.id) { mutableStateOf(false) }
     var customFullscreenView by remember(video.id) { mutableStateOf<View?>(null) }
@@ -654,15 +944,25 @@ private fun ExactVideoPlayerCard(
         if (!inlinePlayerActive) {
             null
         } else {
-            WebView(context).apply {
+            LockedPlayerWebView(context).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
+                val targetWebView = this
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(targetWebView, true)
+                }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                settings.setSupportZoom(false)
+                settings.builtInZoomControls = false
+                settings.displayZoomControls = false
+                settings.useWideViewPort = false
+                settings.loadWithOverviewMode = true
                 webChromeClient = object : WebChromeClient() {
                     override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                         if (view == null) {
@@ -684,20 +984,26 @@ private fun ExactVideoPlayerCard(
                 }
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        val host = request?.url?.host?.lowercase().orEmpty()
-                        val allowed = host.endsWith("youtube.com") ||
-                            host.endsWith("youtube-nocookie.com") ||
-                            host.endsWith("youtu.be") ||
+                        val uri = request?.url ?: return false
+                        val host = uri.host?.lowercase().orEmpty()
+                        val path = uri.path?.lowercase().orEmpty()
+                        val stayInside = host == "ccbuddy.app" ||
+                            ((host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) && path.startsWith("/embed/")) ||
+                            host == "player.bilibili.com" ||
                             host.endsWith("googlevideo.com") ||
-                            host.endsWith("bilibili.com") ||
-                            host.endsWith("hdslb.com") ||
-                            host.endsWith("b23.tv")
-                        if (allowed) return false
-                        request?.url?.toString()?.let { ClashDeepLinkLauncher.openExternalUrl(context, it) }
+                            host.endsWith("hdslb.com")
+                        if (stayInside) return false
+                        ClashDeepLinkLauncher.openExternalUrl(context, uri.toString())
                         return true
                     }
                 }
-                loadUrl(embedUrl)
+                loadDataWithBaseURL(
+                    playerBaseUrl,
+                    buildLockedPlayerHtml(embedUrl),
+                    "text/html",
+                    "utf-8",
+                    null,
+                )
             }
         }
     }
@@ -719,7 +1025,6 @@ private fun ExactVideoPlayerCard(
         }
     }
 
-    // Native HTML5 Fullscreen Dialog (triggered by player's own ⛶ button)
     val customView = customFullscreenView
     if (customView != null) {
         Dialog(
@@ -743,7 +1048,6 @@ private fun ExactVideoPlayerCard(
                     update = { container -> attachChildView(customView, container) },
                 )
                 FullscreenExitPill(
-                    langZh = langZh,
                     onExit = {
                         customViewCallback?.onCustomViewHidden()
                         customViewCallback = null
@@ -756,7 +1060,6 @@ private fun ExactVideoPlayerCard(
         }
     }
 
-    // Dedicated App-level Landscape Fullscreen Dialog (reparents existing WebView seamlessly)
     if (manualFullscreen && webView != null && customFullscreenView == null) {
         Dialog(
             onDismissRequest = {
@@ -777,7 +1080,6 @@ private fun ExactVideoPlayerCard(
                     update = { container -> attachChildView(webView, container) },
                 )
                 FullscreenExitPill(
-                    langZh = langZh,
                     onExit = {
                         manualFullscreen = false
                         setFullscreenSystemUi(activity, null, false)
@@ -794,19 +1096,21 @@ private fun ExactVideoPlayerCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_video),
+                contentDescription = null,
+                tint = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                modifier = Modifier.size(18.dp),
+            )
             Text(
-                text = if (isBase) {
-                    if (langZh) "原阵防守实测视频" else "Base Video Showcase"
-                } else {
-                    if (langZh) "原打法实测视频" else "Army Walkthrough"
-                },
+                text = stringResource(if (isBase) R.string.lib_base_video else R.string.lib_army_video),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = palette.textPrimary,
                 modifier = Modifier.weight(1f),
             )
             ClashBadge(
-                text = if (video.platform == "bilibili") "Bilibili" else "YouTube",
+                text = stringResource(if (video.platform == "bilibili") R.string.platform_bilibili else R.string.platform_youtube),
                 bgColor = ClashRoyalBlue.copy(alpha = 0.14f),
                 textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
             )
@@ -852,7 +1156,7 @@ private fun ExactVideoPlayerCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (langZh) "正在横屏全屏播放…" else "Playing in fullscreen…",
+                        text = stringResource(R.string.lib_playing_fullscreen),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.78f),
                     )
@@ -880,14 +1184,15 @@ private fun ExactVideoPlayerCard(
                             .background((if (palette.isDark) ClashGoldBright else ClashGold).copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "▶",
-                            fontSize = 22.sp,
-                            color = if (palette.isDark) ClashGoldBright else ClashGold,
+                        Icon(
+                            painter = painterResource(R.drawable.ic_play),
+                            contentDescription = null,
+                            tint = if (palette.isDark) ClashGoldBright else ClashGold,
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                     Text(
-                        text = if (langZh) "点击播放实测视频" else "Tap to play video",
+                        text = stringResource(R.string.lib_tap_play),
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textPrimary,
                         fontWeight = FontWeight.SemiBold,
@@ -909,19 +1214,21 @@ private fun ExactVideoPlayerCard(
                 compact = true,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(if (langZh) "⛶ 全屏横屏播放" else "⛶ Fullscreen")
+                Icon(painterResource(R.drawable.ic_fullscreen), contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(stringResource(R.string.lib_fullscreen_play))
             }
             ClashButton(
                 onClick = { ClashDeepLinkLauncher.openExternalUrl(context, video.watchUrl) },
                 tone = ClashButtonTone.OAK,
                 compact = true,
             ) {
+                Icon(painterResource(R.drawable.ic_external_link), contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
                 Text(
-                    text = if (video.platform == "bilibili") {
-                        if (langZh) "B站打开" else "Bilibili"
-                    } else {
-                        if (langZh) "YouTube打开" else "YouTube"
-                    },
+                    text = stringResource(
+                        if (video.platform == "bilibili") R.string.lib_open_bili else R.string.lib_open_yt,
+                    ),
                 )
             }
         }
@@ -942,11 +1249,12 @@ private fun ApplyDialogFullscreenEffect(activity: Activity?) {
 
 @Composable
 private fun FullscreenExitPill(
-    langZh: Boolean,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = modifier
             .statusBarsPadding()
             .padding(14.dp)
@@ -956,8 +1264,14 @@ private fun FullscreenExitPill(
             .clickable(onClick = onExit)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_close),
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(14.dp),
+        )
         Text(
-            text = if (langZh) "✕ 退出全屏" else "✕ Exit Fullscreen",
+            text = stringResource(R.string.lib_exit_fullscreen),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
@@ -970,9 +1284,10 @@ private fun ZoomableBaseImageCard(
     imageUrl: String?,
     fallbackImageUrl: String?,
     thLevel: Int,
+    village: String,
     region: String,
     category: String,
-    langZh: Boolean,
+    strings: CoreStrings,
 ) {
     val context = LocalContext.current
     val palette = ClashTheme.colors
@@ -1070,7 +1385,7 @@ private fun ZoomableBaseImageCard(
                                     color = if (palette.isDark) ClashGoldBright else ClashGold,
                                 )
                                 Text(
-                                    text = if (langZh) "加载高清阵型图…" else "Loading full preview…",
+                                    text = stringResource(R.string.lib_loading_hd),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textSecondary,
                                 )
@@ -1078,9 +1393,10 @@ private fun ZoomableBaseImageCard(
                         }
                         failed -> {
                             ClashBadge(
-                                text = if (langZh) "点击重试加载图片" else "Tap to retry image",
-                                bgColor = ClashCrimson.copy(alpha = 0.22f),
-                                textColor = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                                text = stringResource(R.string.lib_retry_image),
+                                bgColor = palette.cardInnerBg,
+                                textColor = palette.textSecondary,
+                                leadingIconRes = R.drawable.ic_info,
                                 modifier = Modifier.clickable { retryNonce += 1 },
                             )
                         }
@@ -1096,22 +1412,26 @@ private fun ZoomableBaseImageCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ClashBadge(
-                    text = if (langZh) "${thLevel}本" else "TH$thLevel",
+                    text = if (village == "builder") strings.bhShort(thLevel) else strings.thShort(thLevel),
                     bgColor = Color.Black.copy(alpha = 0.65f),
                     textColor = ClashGoldBright,
+                    leadingIconRes = R.drawable.ic_cat_building,
+                    assetName = if (village == "builder") GameIds.BUILDER_HALL.toString() else ArmyCatalog.townHallIcon(thLevel),
                 )
                 ClashBadge(
-                    text = if (region == "cn") (if (langZh) "国服" else "CN") else (if (langZh) "国际服" else "Global"),
+                    text = stringResource(if (region == "cn") R.string.lib_region_cn else R.string.lib_region_global),
                     bgColor = Color.Black.copy(alpha = 0.65f),
                     textColor = if (region == "cn") ClashEmeraldBright else ClashRoyalBlueBright,
+                    leadingIconRes = R.drawable.ic_globe,
                 )
             }
 
             if (scale > 1.05f) {
                 ClashBadge(
-                    text = if (langZh) "重置缩放" else "Reset Zoom",
+                    text = stringResource(R.string.lib_reset_zoom),
                     bgColor = Color.Black.copy(alpha = 0.72f),
                     textColor = Color.White,
+                    leadingIconRes = R.drawable.ic_reset,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(10.dp)
@@ -1122,7 +1442,7 @@ private fun ZoomableBaseImageCard(
                 )
             } else if (bmp != null) {
                 ClashBadge(
-                    text = if (langZh) "双指捏合放大 · ${detailCategoryLabel(category, langZh)}" else "Pinch to zoom",
+                    text = stringResource(R.string.lib_pinch_zoom, detailCategoryLabel(category)),
                     bgColor = Color.Black.copy(alpha = 0.56f),
                     textColor = Color.White,
                     modifier = Modifier
@@ -1134,14 +1454,16 @@ private fun ZoomableBaseImageCard(
     }
 }
 
-private fun detailCategoryLabel(raw: String, langZh: Boolean): String = when (raw) {
-    "war_anti3" -> if (langZh) "部落战防三" else "Anti-3 War"
-    "war_anti2" -> if (langZh) "部落战防二" else "Anti-2 War"
-    "cwl" -> if (langZh) "联赛阵" else "CWL"
-    "trophy" -> if (langZh) "冲杯阵" else "Trophy"
-    "farming" -> if (langZh) "护资源" else "Farming"
-    "hybrid" -> if (langZh) "万金油" else "Hybrid"
-    "progress" -> if (langZh) "种树阵" else "Progress"
+@Composable
+private fun detailCategoryLabel(raw: String): String = when (raw) {
+    "war_anti3" -> stringResource(R.string.lib_purpose_anti3)
+    "war_anti2" -> stringResource(R.string.lib_purpose_anti2)
+    "cwl" -> stringResource(R.string.lib_purpose_cwl)
+    "trophy" -> stringResource(R.string.lib_purpose_trophy)
+    "farming" -> stringResource(R.string.lib_purpose_farming)
+    "hybrid" -> stringResource(R.string.lib_purpose_hybrid)
+    "progress" -> stringResource(R.string.lib_purpose_progress)
+    "builder" -> stringResource(R.string.lib_village_bh)
     else -> raw
 }
 
@@ -1151,7 +1473,9 @@ private fun UnitTileGridSection(
     label: String,
     units: List<ParsedUnit>,
     catalog: ArmyCatalog,
-    langZh: Boolean,
+    names: NameMap,
+    extraNames: Map<String, String>,
+    resolvedLang: AppLanguage,
 ) {
     val palette = ClashTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1193,17 +1517,17 @@ private fun UnitTileGridSection(
                         ) {
                             Text(
                                 text = "×${u.count}",
-                                fontSize = 10.sp,
-                                lineHeight = 11.sp,
+                                fontSize = 11.5.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
                             )
                         }
                     }
                     Text(
-                        text = catalog.displayName(u.name, langZh),
-                        fontSize = 10.5.sp,
-                        lineHeight = 12.sp,
+                        text = catalog.displayName(u.name, names, extraNames, resolvedLang),
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1215,18 +1539,73 @@ private fun UnitTileGridSection(
 }
 
 private fun normalizeEmbedUrl(video: VideoDto): String {
+    if (video.platform != "youtube") return video.embedUrl
+    val vid = video.externalId.trim()
+    val startSec = video.startSec.coerceAtLeast(0)
+    val encodedOrigin = URLEncoder.encode(YOUTUBE_EMBED_ORIGIN, "UTF-8")
+    if (vid.isNotEmpty()) {
+        return "https://www.youtube.com/embed/$vid?start=$startSec&autoplay=1&playsinline=1&fs=1&rel=0&modestbranding=1&enablejsapi=1&origin=$encodedOrigin"
+    }
     val raw = video.embedUrl
-    if (video.platform != "youtube") return raw
     val sb = StringBuilder(raw)
     fun ensureParam(k: String, v: String) {
-        if (!raw.contains("$k=")) {
+        if (!sb.contains("$k=")) {
             sb.append(if (sb.contains("?")) "&" else "?").append("$k=$v")
         }
     }
     ensureParam("fs", "1")
     ensureParam("playsinline", "1")
     ensureParam("rel", "0")
+    ensureParam("enablejsapi", "1")
+    ensureParam("origin", encodedOrigin)
     return sb.toString()
+}
+
+private fun buildLockedPlayerHtml(embedUrl: String): String {
+    val safeSrc = embedUrl
+        .replace("&", "&amp;")
+        .replace("\"", "&quot;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+        <style>
+        html, body {
+          margin: 0;
+          padding: 0;
+          width: 100vw;
+          height: 100vh;
+          overflow: hidden;
+          position: fixed;
+          inset: 0;
+          background: #000000;
+          overscroll-behavior: none;
+          touch-action: manipulation;
+        }
+        iframe {
+          position: fixed;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          border: 0;
+          display: block;
+          background: #000000;
+        }
+        </style>
+        </head>
+        <body>
+        <iframe
+          src="$safeSrc"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen; web-share"
+          allowfullscreen>
+        </iframe>
+        </body>
+        </html>
+    """.trimIndent()
 }
 
 private fun formatTimeSec(sec: Int): String {

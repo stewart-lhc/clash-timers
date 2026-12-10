@@ -7,6 +7,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.abs
 
 private val FINISH_CLOCK_TODAY: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 private val FINISH_CLOCK_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT)
@@ -67,6 +68,259 @@ interface CoreStrings {
     }
     fun thShort(level: Int): String = if (isChinese) "${level}本" else "TH$level"
     fun bhShort(level: Int): String = if (isChinese) "${level}夜" else "BH$level"
+
+    fun boostPill(type: BoostType): String = when (type) {
+        BoostType.BUILDER_BITE -> bitePill
+        BoostType.STUDY_SOUP -> soupPill
+        BoostType.CLOCK_TOWER -> if (isChinese) "钟塔" else boostLabel(BoostType.CLOCK_TOWER)
+        else -> potionAddPill
+    }
+
+    fun formatDurationShort(seconds: Long): String = BoostWaste.formatDurationShort(seconds)
+
+    fun formatShortTimeLeft(seconds: Long): String {
+        val clamped = seconds.coerceAtLeast(1L)
+        val totalMin = (clamped + 59L) / 60L
+        val d = totalMin / (24 * 60)
+        val h = (totalMin / 60) % 24
+        val m = totalMin % 60
+        return when {
+            d > 0 -> "${d}d ${h}h"
+            h > 0 && m > 0 -> "${h}h ${m}m"
+            h > 0 -> "${h}h"
+            else -> "${m}m"
+        }
+    }
+
+    fun formatCompactNumber(value: Long): String {
+        val abs = abs(value)
+        val sign = if (value < 0) "-" else ""
+        return if (isChinese) {
+            when {
+                abs >= 100_000_000L -> String.format(Locale.US, "%s%.1f亿", sign, abs / 100_000_000.0)
+                abs >= 10_000L -> String.format(Locale.US, "%s%.1f万", sign, abs / 10_000.0)
+                else -> value.toString()
+            }
+        } else {
+            when {
+                abs >= 1_000_000_000L -> String.format(Locale.US, "%s%.1fB", sign, abs / 1_000_000_000.0)
+                abs >= 1_000_000L -> String.format(Locale.US, "%s%.1fM", sign, abs / 1_000_000.0)
+                abs >= 1_000L -> String.format(Locale.US, "%s%.1fK", sign, abs / 1_000.0)
+                else -> value.toString()
+            }
+        }
+    }
+
+    fun formatDateShort(epochSec: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val fmt = DateTimeFormatter.ofPattern(
+            if (isChinese) "MM-dd HH:mm" else "MMM d HH:mm",
+            if (isChinese) Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH,
+        )
+        return fmt.format(Instant.ofEpochSecond(epochSec).atZone(zone))
+    }
+
+    fun roleLabel(role: String?): String = when (role) {
+        "leader" -> if (isChinese) "首领" else "Leader"
+        "coLeader" -> if (isChinese) "副首领" else "Co-Leader"
+        "admin" -> if (isChinese) "长老" else "Elder"
+        "member" -> if (isChinese) "成员" else "Member"
+        else -> role.orEmpty()
+    }
+
+    fun clockExactLabel(): String = if (isChinese) "0 分钟（标准时间）" else "0m (exact)"
+
+    fun formatClockOffset(offsetSec: Long): String {
+        if (offsetSec == 0L) return clockExactLabel()
+        val sign = if (offsetSec > 0) "+" else "-"
+        val total = abs(offsetSec)
+        val mins = total / 60
+        val secs = total % 60
+        return when {
+            mins > 0 && secs > 0 -> "$sign${mins}${minUnitShort()} ${secs}${secUnitShort()}"
+            mins > 0 -> "$sign${mins}${minUnitShort()}"
+            else -> "$sign${secs}${secUnitShort()}"
+        }
+    }
+
+    fun minUnitShort(): String = if (isChinese) "分" else "m"
+    fun secUnitShort(): String = if (isChinese) "秒" else "s"
+
+    fun syncFailureCodeMessage(code: SyncFailureCode): String = when (code) {
+        SyncFailureCode.EMPTY_CLIPBOARD -> if (isChinese) "剪贴板为空，请先在游戏内复制村庄数据" else "Clipboard is empty — copy village data in Clash first."
+        SyncFailureCode.NOT_VILLAGE -> if (isChinese) "剪贴板内容不是《部落冲突》村庄数据" else "Clipboard does not contain Clash village data."
+        SyncFailureCode.OLDER_EXPORT -> if (isChinese) "剪贴板数据早于当前已同步记录" else "Copied data is older than your current village."
+        SyncFailureCode.PARSE_ERROR -> if (isChinese) "无法识别剪贴板内容，请在游戏内重新复制" else "Could not read copied village data — copy again in Clash."
+        SyncFailureCode.UNKNOWN -> if (isChinese) "无法导入村庄数据，请重试" else "Could not import village data — please try again."
+    }
+
+    fun syncUpToDateDescribe(tag: String): String =
+        if (isChinese) "数据已是最新，无需重复导入 ($tag)" else "Already up to date, no need to re-import ($tag)"
+
+    fun syncUpToDateToast(label: String?): String = if (isChinese) {
+        if (label != null) "$label 数据已是最新，无需重复导入" else "数据已是最新，无需重复导入"
+    } else {
+        if (label != null) "$label already up to date" else "Already up to date"
+    }
+
+    fun syncToastHeader(label: String?, isNewAccount: Boolean): String = when {
+        isNewAccount && label != null -> if (isChinese) "已新增账号 $label" else "Added $label"
+        label != null -> if (isChinese) "已同步 $label" else "Synced $label"
+        else -> if (isChinese) "已同步" else "Synced"
+    }
+
+    fun syncToastBusyNext(busy: Int, total: Int, nextRem: String?): String = buildString {
+        append(if (isChinese) " · $busy/${total}忙碌" else " · $busy/$total busy")
+        if (nextRem != null) {
+            append(if (isChinese) " · 下项完成 $nextRem" else " · next done $nextRem")
+        }
+    }
+
+    fun syncAccountSavedExtra(count: Int): String =
+        if (isChinese) " · 已保存 $count 个村庄" else " · $count villages saved"
+
+    fun villageNumbered(n: Int): String = if (isChinese) "村庄 $n" else "Village $n"
+
+    fun accountSuffixTh(thLevel: Int): String = " · ${thShort(thLevel)}"
+
+    fun warTypeShort(isCwl: Boolean, round: Int?): String = if (isCwl) {
+        if (round != null) {
+            if (isChinese) "联赛R$round" else "CWL R$round"
+        } else {
+            if (isChinese) "联赛" else "CWL"
+        }
+    } else {
+        if (isChinese) "部落战" else "War"
+    }
+
+    fun warAlertChip(war: String, rem: Int, tot: Int, time: String?): String =
+        if (time != null) "$war $rem/$tot · $time" else "$war $rem/$tot"
+
+    fun warAlertHeadPending(war: String): String =
+        if (isChinese) "$war 战斗日待出刀" else "$war attacks pending"
+
+    fun warAlertDetailRem(clanStars: Int, oppStars: Int, rem: Int, tot: Int): String =
+        if (isChinese) "${clanStars}★ vs ${oppStars}★ · 剩余 $rem/$tot 刀"
+        else "${clanStars}★ vs ${oppStars}★ · $rem/$tot attacks left"
+
+    fun warAlertChipPrep(war: String, time: String): String =
+        if (isChinese) "$war 准备中·$time" else "$war prep · $time"
+
+    fun warAlertHeadPrep(war: String): String =
+        if (isChinese) "$war 准备日" else "$war preparation"
+
+    fun warAlertDetailPrep(time: String, tot: Int): String =
+        if (isChinese) "$time 后开启战斗日（共 $tot 刀）" else "Battle starts in $time ($tot attacks)"
+
+    fun raidAlertChip(used: Int, tot: Int, time: String): String = "Raid $used/$tot · $time"
+
+    fun raidAlertHead(): String =
+        if (isChinese) "都城突袭周末未打满" else "Raid attacks left"
+
+    fun raidAlertDetail(used: Int, tot: Int, time: String): String =
+        if (isChinese) "已打 $used/$tot 刀 · 还剩 $time 结束" else "$used/$tot used · $time left"
+
+    fun wasteAlertChip(wall: String): String =
+        if (isChinese) "药水将空转 $wall" else "Boost idle $wall"
+
+    fun wasteAlertHead(): String =
+        if (isChinese) "防药水浪费提醒" else "Boost waste alert"
+
+    fun wasteAlertDetail(name: String, wall: String): String =
+        if (isChinese) "$name 完工后将空转 $wall 加速" else "$name leaves $wall boost idle"
+
+    fun idleBuildersChip(n: Int): String =
+        if (isChinese) "${n}工人空闲" else "$n Builder free"
+
+    fun idleBuildersHead(n: Int): String =
+        if (isChinese) "有 $n 名建筑工人空闲" else "$n builder(s) idle"
+
+    fun idleBuildersDetail(): String =
+        if (isChinese) "请尽快安排新升级避免浪费时间" else "Start an upgrade to keep builders busy"
+
+    fun idleLabChip(): String = if (isChinese) "实验室空闲" else "$laboratoryName idle"
+    fun idleLabHead(): String = if (isChinese) "实验室未安排研究" else "$laboratoryName is idle"
+    fun idleLabDetail(): String = if (isChinese) "兵种/法术/攻城研究目前闲置" else "Start a new research"
+
+    fun idlePetChip(): String = if (isChinese) "战宠空闲" else "Pets idle"
+    fun idlePetHead(): String = if (isChinese) "战宠小屋空闲" else "$petHouseName is idle"
+    fun idlePetDetail(): String = if (isChinese) "可安排战宠升级" else "Start a pet upgrade"
+
+    fun helpersReadyChip(n: Int): String =
+        if (isChinese) "帮手就绪($n)" else "Helpers ready ($n)"
+
+    fun helpersReadyHead(n: Int): String =
+        if (isChinese) "$n 个村庄帮手已就绪" else "$n helper(s) ready"
+
+    fun collisionChip(gap: String): String =
+        if (isChinese) "工人错峰·差$gap" else "Builders close · $gap"
+
+    fun collisionHead(): String =
+        if (isChinese) "工人完工时间相近" else "Builders finish close together"
+
+    fun collisionDetail(first: String, second: String, gap: String): String =
+        if (isChinese) "$first 与 $second 间隔仅 $gap，注意预留资源" else "$first & $second finish within $gap"
+
+    fun goldPassChip(time: String): String =
+        if (isChinese) "月卡余$time" else "Gold Pass · $time"
+
+    fun goldPassHead(): String =
+        if (isChinese) "黄金令牌赛季即将结束" else "Gold Pass ending soon"
+
+    fun goldPassDetail(time: String): String =
+        if (isChinese) "还剩 $time，记得领取奖励并消耗资源库" else "Ends in $time — claim rewards & spend bank"
+
+    fun traderChip(time: String): String =
+        if (isChinese) "商人刷新·$time" else "Trader · $time"
+
+    fun traderHead(): String =
+        if (isChinese) "商人每周商店即将刷新" else "Trader resets soon"
+
+    fun traderDetail(time: String): String =
+        if (isChinese) "还剩 $time 刷新，可用突袭奖章兑换矿石/药水" else "Resets in $time — spend Raid Medals"
+
+    fun noticeAdvTitle(title: String, dur: String): String =
+        if (isChinese) "$title 将于 $dur 后完成" else "$title finishes in $dur"
+
+    fun noticeAdvBody(title: String, isNew: Boolean, targetLevel: Int): String = if (isChinese) {
+        if (isNew) "$title 即将建造完成" else "$title 即将升至 $targetLevel 级"
+    } else {
+        if (isNew) "$title is almost built." else "$title level $targetLevel completes soon."
+    }
+
+    fun noticeWasteTitle(title: String): String =
+        if (isChinese) "防药水浪费提醒: $title" else "Boost alert: $title"
+
+    fun noticeWasteText(wall: String, saved: String): String =
+        if (isChinese) "完成后仍有 $wall 加速将空转（约浪费 $saved 加速时长）"
+        else "$wall boost left idle after finish (~$saved saved)"
+
+    fun noticeWarTitle(war: String, rem: Int): String =
+        if (isChinese) "$war 催刀：剩余 $rem 刀" else "$war: $rem attack(s) left"
+
+    fun noticeWarText(clanStars: Int, oppStars: Int, time: String): String =
+        if (isChinese) "${clanStars}★ vs ${oppStars}★ · 还有 $time 结束"
+        else "${clanStars}★ vs ${oppStars}★ · Ends in $time"
+
+    fun noticeRaidTitle(rem: Int): String =
+        if (isChinese) "都城突袭提醒：还剩 $rem 刀" else "Raid Weekend: $rem attack(s) left"
+
+    fun noticeRaidText(used: Int, tot: Int, time: String): String =
+        if (isChinese) "本周已打 $used/$tot 刀 · 还有 $time 结束"
+        else "$used/$tot used · Ends in $time"
+
+    fun noticeGoldPassTitle(): String =
+        if (isChinese) "黄金令牌即将结束" else "Gold Pass ending soon"
+
+    fun noticeGoldPassText(time: String): String =
+        if (isChinese) "赛季还剩 $time 结束，别忘了领取奖励" else "Season ends in $time"
+
+    fun noticeTraderTitle(): String =
+        if (isChinese) "商人商店即将刷新" else "Trader weekly reset soon"
+
+    fun noticeTraderText(time: String): String =
+        if (isChinese) "还剩 $time 刷新，记得兑换突袭奖章物品" else "Resets in $time"
+
+    fun shortActionCta(): String = if (isChinese) "出刀 ›" else "GO ›"
 
     fun buildersLabel(busy: Int, total: Int): String
     fun syncedAgo(agoText: String): String
@@ -391,6 +645,8 @@ object ChineseCoreStrings : CoreStrings {
     override fun actionUnknown(action: String, arg: String): String = "未知操作 $action/$arg"
 }
 
+enum class SyncFailureCode { EMPTY_CLIPBOARD, NOT_VILLAGE, OLDER_EXPORT, PARSE_ERROR, UNKNOWN }
+
 /** Official per-locale Clash of Clans terms extracted directly from Supercell `translations.json`. */
 @Serializable
 data class OfficialGameTerms(
@@ -411,6 +667,24 @@ data class OfficialGameTerms(
     val boost_study_soup: String = "Study Soup",
     val boost_pet_potion: String = "Pet Potion",
     val boost_clock_tower: String = "Clock Tower",
+    val shiny_ore: String = "Shiny Ore",
+    val glowy_ore: String = "Glowy Ore",
+    val starry_ore: String = "Starry Ore",
+    val clan_wars: String = "Clan Wars",
+    val clan_war_league: String = "Clan War League",
+    val clan_games: String = "Clan Games",
+    val clan_capital: String = "Clan Capital",
+    val raid_medals: String = "Raid Medals",
+    val capital_gold: String = "Capital Gold",
+    val book_building: String = "Book of Building",
+    val book_fighting: String = "Book of Fighting",
+    val book_spells: String = "Book of Spells",
+    val book_heroes: String = "Book of Heroes",
+    val gold: String = "Gold",
+    val elixir: String = "Elixir",
+    val dark_elixir: String = "Dark Elixir",
+    val gems: String = "Gems",
+    val builder_base: String = "Builder Base",
 ) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -420,94 +694,195 @@ data class OfficialGameTerms(
     }
 }
 
+/** Per-locale compiled runtime strings loaded from `assets/i18n/core_strings.json`. */
+@Serializable
+data class CoreStringBundle(
+    val defaultPlayerName: String = "Chief",
+    val goblinPlus: String = " + Goblin",
+    val goblinTag: String = "GOBLIN",
+    val completed: String = "Completed",
+    val idle: String = "Idle",
+    val syncFailed: String = "Copy village data in Clash, then tap Sync",
+    val noData: String = "Copy village data in Clash, then tap Sync",
+    val buildersSummaryName: String = "Builders",
+    val newTag: String = "new",
+    val bbBuildersFmt: String = "BB BUILDERS {busy}/{total}",
+    val freeBadgeFmt: String = "{count} FREE",
+    val updatedAtFmt: String = "Updated {clock}",
+    val soonestTop3Fmt: String = "SOONEST 3 · {busy}/{total}",
+    val thShortFmt: String = "TH{lvl}",
+    val bhShortFmt: String = "BH{lvl}",
+    val buildersFmt: String = "BUILDERS {busy}/{total}",
+    val syncedAgoFmt: String = "synced {ago}",
+    val dayUnit: String = "d",
+    val hourUnit: String = "h",
+    val minUnit: String = "m",
+    val secUnit: String = "s",
+    val justNow: String = "just now",
+    val minAgoFmt: String = "{n}m ago",
+    val hourAgoFmt: String = "{n}h ago",
+    val dayAgoFmt: String = "{n}d ago",
+    val helperWorkingFmt: String = "{who}: {job}",
+    val helperWorkingNextFmt: String = "{who}: {job} · next {clock}",
+    val helperCooldownFmt: String = "{who}: {cd}",
+    val helperReadyFmt: String = "{who} ready",
+    val helperReadyTitleFmt: String = "{full} is ready",
+    val helperReadyBuilderText: String = "Assign it to an upgrade in Clash.",
+    val helperReadyLabText: String = "Assign it to a research in Clash.",
+    val noticeBuiltFmt: String = "{title} is built.",
+    val noticeLeveledFmt: String = "{title} reached level {lvl}.",
+    val noticeLabGoblinTitle: String = "Goblin Researcher done: {title}",
+    val noticeLabTitle: String = "Lab free",
+    val noticePetTitle: String = "Pet house free",
+    val noticeStarLabTitle: String = "Star Lab free",
+    val noticeBbBuilderTitle: String = "Builder Base free: {title}",
+    val noticeGoblinBuilderTitle: String = "Goblin Builder done: {title}",
+    val noticeBuilderTitle: String = "Builder free: {title}",
+    val fallbackBuilding: String = "New building",
+    val fallbackTrap: String = "New trap",
+    val fallbackHero: String = "New hero",
+    val fallbackGuardian: String = "New guardian",
+    val fallbackTroop: String = "New troop",
+    val fallbackSpell: String = "New spell",
+    val fallbackSiege: String = "New siege machine",
+    val fallbackPet: String = "New pet",
+    val fallbackModuleFmt: String = "{def} module",
+    val kindBuilding: String = "Building",
+    val kindModule: String = "Crafted defense",
+    val kindTrap: String = "Trap",
+    val kindHero: String = "Hero",
+    val kindGuardian: String = "Guardian",
+    val kindTroop: String = "Troop",
+    val kindSpell: String = "Spell",
+    val kindSiege: String = "Siege machine",
+    val kindPet: String = "Pet",
+    val unknownItemFmt: String = "New item (#{id})",
+    val syncSummaryBase: String = "Synced{th} · {jobs} · Laboratory: {lab}{goblinLab} · Pet House: {pet}",
+    val syncSummaryBuilderJob: String = "{n} builder job",
+    val syncSummaryBuilderJobs: String = "{n} builder jobs",
+    val syncSummaryGoblinLab: String = " + Goblin: {lab}",
+    val syncSummaryBoostLeft: String = " · {boost} {rem} left",
+    val syncFailEmpty: String = "Clipboard is empty — copy village data in Clash first.",
+    val syncFailNotVillage: String = "Clipboard does not contain Clash village data.",
+    val syncFailOlder: String = "Copied data is older than your current village.",
+    val syncFailParse: String = "Could not read copied village data — copy again in Clash.",
+    val syncFailUnknown: String = "Could not import village data — please try again.",
+    val syncUpToDate: String = "Already up to date",
+    val syncUpToDateLabel: String = "{label} is already up to date",
+    val syncToastAdded: String = "Added village",
+    val syncToastAddedLabel: String = "Added {label}",
+    val syncToastSynced: String = "Synced",
+    val syncToastSyncedLabel: String = "Synced {label}",
+    val syncToastBusy: String = " · {busy}/{total} busy",
+    val syncToastNextDone: String = " · next done {rem}",
+    val syncAccountSaved: String = " · {count} villages saved",
+    val villageNumberedFmt: String = "Village {n}",
+    val actionBoostAdd: String = "{boost} +1h",
+    val actionBoostAddIgnored: String = "{boost} +1h (ignored)",
+    val actionBoostUndo: String = "Undo {boost}",
+    val actionBoostUndoEmpty: String = "Undo {boost} (empty)",
+    val actionHelperUnchanged: String = "Helper unchanged",
+    val actionHelperUnlinked: String = "{helper} unlinked from {job}",
+    val actionHelperLinked: String = "{helper} linked to {job}",
+    val actionHelperMovedFrom: String = "{helper} linked to {job} (from {prev})",
+    val actionUnknown: String = "{action}/{arg}",
+    val warTypeCwl: String = "CWL",
+    val warTypeCwlRound: String = "CWL R{r}",
+    val warTypeRegular: String = "War",
+    val warAlertChipRem: String = "{war} {rem}/{tot}",
+    val warAlertChipRemTime: String = "{war} {rem}/{tot} · {time}",
+    val warAlertHeadPending: String = "{war} attacks pending",
+    val warAlertDetailRem: String = "{clanStars}★ vs {oppStars}★ · {rem}/{tot} attacks left",
+    val warAlertChipPrep: String = "{war} prep · {time}",
+    val warAlertHeadPrep: String = "{war} preparation",
+    val warAlertDetailPrep: String = "Battle starts in {time} ({tot} attacks)",
+    val raidAlertChip: String = "Raid {used}/{tot} · {time}",
+    val raidAlertHead: String = "Raid attacks left",
+    val raidAlertDetail: String = "{used}/{tot} used · {time} left",
+    val wasteAlertChip: String = "Boost idle {wall}",
+    val wasteAlertHead: String = "Boost waste alert",
+    val wasteAlertDetail: String = "{name} leaves {wall} boost idle",
+    val idleBuildersChip: String = "{n} Builder free",
+    val idleBuildersHead: String = "{n} builder(s) idle",
+    val idleBuildersDetail: String = "Start an upgrade to keep builders busy",
+    val idleLabChip: String = "Laboratory idle",
+    val idleLabHead: String = "Laboratory is idle",
+    val idleLabDetail: String = "Start a new research",
+    val idlePetChip: String = "Pets idle",
+    val idlePetHead: String = "Pet House is idle",
+    val idlePetDetail: String = "Start a pet upgrade",
+    val helpersReadyChip: String = "Helpers ready ({n})",
+    val helpersReadyHead: String = "{n} helper(s) ready",
+    val collisionChip: String = "Builders close · {gap}",
+    val collisionHead: String = "Builders finish close together",
+    val collisionDetail: String = "{first} & {second} finish within {gap}",
+    val goldPassChip: String = "Gold Pass · {time}",
+    val goldPassHead: String = "Gold Pass ending soon",
+    val goldPassDetail: String = "Ends in {time} — claim rewards & spend bank",
+    val traderChip: String = "Trader · {time}",
+    val traderHead: String = "Trader resets soon",
+    val traderDetail: String = "Resets in {time} — spend Raid Medals",
+    val noticeAdvTitle: String = "{title} finishes in {dur}",
+    val noticeAdvBuilt: String = "{title} is almost built.",
+    val noticeAdvLevel: String = "{title} level {lvl} completes soon.",
+    val noticeWasteTitle: String = "Boost alert: {title}",
+    val noticeWasteText: String = "{wall} boost left idle after finish (~{saved} saved)",
+    val noticeWarTitle: String = "{war}: {rem} attack(s) left",
+    val noticeWarText: String = "{clanStars}★ vs {oppStars}★ · Ends in {time}",
+    val noticeRaidTitle: String = "Raid Weekend: {rem} attack(s) left",
+    val noticeRaidText: String = "{used}/{tot} used · Ends in {time}",
+    val noticeGoldPassTitle: String = "Gold Pass ending soon",
+    val noticeGoldPassText: String = "Season ends in {time}",
+    val noticeTraderTitle: String = "Trader resets soon",
+    val noticeTraderText: String = "Resets in {time}",
+    val roleLeader: String = "Leader",
+    val roleCoLeader: String = "Co-Leader",
+    val roleElder: String = "Elder",
+    val roleMember: String = "Member",
+    val clockExact: String = "0m (exact)",
+    val datePattern: String = "MMM d HH:mm",
+    val finishPattern: String = "EEE d MMM HH:mm:ss",
+) {
+    fun fmt(template: String, vararg pairs: Pair<String, Any>): String {
+        var out = template
+        for ((k, v) in pairs) {
+            out = out.replace("{$k}", v.toString())
+        }
+        return out
+    }
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        fun parseAll(text: String): Map<String, CoreStringBundle> =
+            runCatching { json.decodeFromString<Map<String, CoreStringBundle>>(text) }.getOrDefault(emptyMap())
+    }
+}
+
 /**
  * Core strings implementation supporting all 22 official Clash of Clans languages using exact
- * Supercell official names from [OfficialGameTerms] and concise locale formatting.
+ * Supercell official names from [OfficialGameTerms] and compiled [CoreStringBundle] templates.
  */
 class LocalizedCoreStrings(
     val language: AppLanguage,
     val locale: Locale,
     val terms: OfficialGameTerms,
+    val bundle: CoreStringBundle = CoreStringBundle(),
 ) : CoreStrings {
     private val code = language.cocCode ?: "EN"
 
     override val isChinese: Boolean = language == AppLanguage.ZH_CN || language == AppLanguage.ZH_TW
-    override val defaultPlayerName: String = when (code) {
-        "CN" -> "首领"
-        "CNT" -> "首領"
-        "JP" -> "チーフ"
-        "KR" -> "대장님"
-        "DE" -> "Anführer"
-        "FR" -> "Chef"
-        "ES" -> "Jefe"
-        "IT" -> "Capo"
-        "PT" -> "Chefe"
-        "RU" -> "Вождь"
-        "TR" -> "Şef"
-        else -> "Chief"
-    }
-    override val goblinPlus: String = " + ${terms.goblin}"
-    override val goblinTag: String = terms.goblin.uppercase(locale)
-    override val completed: String = when (code) {
-        "CNT" -> "已完成"
-        "JP" -> "完了"
-        "KR" -> "완료"
-        "DE" -> "Fertig"
-        "FR" -> "Terminé"
-        "ES" -> "Completado"
-        "IT" -> "Completato"
-        "PT" -> "Concluído"
-        "RU" -> "Готово"
-        "TR" -> "Tamamlandı"
-        "AR" -> "مكتمل"
-        "VI" -> "Xong"
-        "TH" -> "เสร็จแล้ว"
-        else -> "Completed"
-    }
-    override val idle: String = when (code) {
-        "CNT" -> "閒置"
-        "JP" -> "空き"
-        "KR" -> "대기"
-        "DE" -> "Frei"
-        "FR" -> "Libre"
-        "ES" -> "Libre"
-        "IT" -> "Libero"
-        "PT" -> "Livre"
-        "RU" -> "Свободно"
-        "TR" -> "Boşta"
-        "AR" -> "متاح"
-        "VI" -> "Rảnh"
-        "TH" -> "ว่าง"
-        else -> "Idle"
-    }
-    override val syncFailed: String = when (code) {
-        "CNT" -> "同步失敗 — 請在遊戲內複製後點同步"
-        "JP" -> "同期失敗 — ゲーム内でコピーして同期をタップ"
-        "KR" -> "동기화 실패 — 복사 후 동기화를 탭하세요"
-        else -> "Sync failed — copy in Clash and tap Sync"
-    }
-    override val noData: String = when (code) {
-        "CNT" -> "請在遊戲內匯出複製村莊資料後點同步"
-        "JP" -> "クラクラで村データをコピーして同期をタップ"
-        "KR" -> "클래시에서 마을 데이터 복사 후 동기화를 탭하세요"
-        else -> "Copy village data in Clash, then tap Sync"
-    }
+    override val defaultPlayerName: String = bundle.defaultPlayerName
+    override val goblinPlus: String = bundle.goblinPlus
+    override val goblinTag: String = bundle.goblinTag
+    override val completed: String = bundle.completed
+    override val idle: String = bundle.idle
+    override val syncFailed: String = bundle.syncFailed
+    override val noData: String = bundle.noData
     override val laboratoryName: String = terms.laboratory
     override val petHouseName: String = terms.pet_house
     override val starLabSection: String = terms.star_laboratory
-    override val buildersSummaryName: String = when (code) {
-        "CNT" -> "建築工人"
-        "JP" -> "大工"
-        "KR" -> "장인"
-        "DE" -> "Bauarbeiter"
-        "FR" -> "Ouvriers"
-        "ES" -> "Constructores"
-        "IT" -> "Costruttori"
-        "PT" -> "Construtores"
-        "RU" -> "Строители"
-        "TR" -> "İnşaatçılar"
-        else -> "Builders"
-    }
+    override val buildersSummaryName: String = bundle.buildersSummaryName
     override val buildersSection: String = buildersSummaryName.uppercase(locale)
     override val labSection: String = terms.laboratory.uppercase(locale)
     override val petsSection: String = terms.pet_house.uppercase(locale)
@@ -515,91 +890,120 @@ class LocalizedCoreStrings(
     override val soupPill: String = terms.boost_study_soup
     override val potionAddPill: String = "+1"
     override val finishClockFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE HH:mm", locale)
+    override val newTag: String = bundle.newTag
 
-    override val newTag: String = when (code) {
-        "CNT", "CN" -> "新"
-        "JP" -> "新"
-        "KR" -> "신규"
-        "DE" -> "Neu"
-        "FR" -> "Nouveau"
-        "ES" -> "Nuevo"
-        "RU" -> "Новое"
-        else -> "new"
-    }
+    override fun thShort(level: Int): String = bundle.fmt(bundle.thShortFmt, "lvl" to level)
+    override fun bhShort(level: Int): String = bundle.fmt(bundle.bhShortFmt, "lvl" to level)
+    override fun buildersLabel(busy: Int, total: Int): String =
+        bundle.fmt(bundle.buildersFmt, "busy" to busy, "total" to total)
 
-    override fun thShort(level: Int): String = if (isChinese) "${level}本" else "TH$level"
-    override fun bhShort(level: Int): String = if (isChinese) "${level}夜" else "BH$level"
-    override fun buildersLabel(busy: Int, total: Int): String = "$buildersSection $busy/$total"
     override fun bbBuildersLabel(busy: Int, total: Int): String =
-        if (code == "CNT") "建築大師工人 $busy/$total" else "${terms.builder_hall} $busy/$total"
+        bundle.fmt(bundle.bbBuildersFmt, "busy" to busy, "total" to total)
 
-    override fun freeBadge(count: Int): String = "$count ${idle.uppercase(locale)}"
-    override fun updatedAtLabel(clock: String): String = when (code) {
-        "CNT" -> "更新於 $clock"
-        "JP" -> "更新 $clock"
-        "KR" -> "업데이트 $clock"
-        "DE" -> "Aktualisiert $clock"
-        "FR" -> "Mis à jour $clock"
-        "ES" -> "Actualizado $clock"
-        "RU" -> "Обновлено $clock"
-        else -> "Updated $clock"
-    }
+    override fun freeBadge(count: Int): String = bundle.fmt(bundle.freeBadgeFmt, "count" to count)
+    override fun updatedAtLabel(clock: String): String = bundle.fmt(bundle.updatedAtFmt, "clock" to clock)
+    override fun soonestTop3(busy: Int, total: Int): String =
+        bundle.fmt(bundle.soonestTop3Fmt, "busy" to busy, "total" to total)
 
-    override fun soonestTop3(busy: Int, total: Int): String = when (code) {
-        "CNT" -> "即將完成 Top3 · $busy/$total"
-        "JP" -> "間もなく完了 Top3 · $busy/$total"
-        "KR" -> "완료 임박 Top3 · $busy/$total"
-        else -> "TOP 3 · $busy/$total"
-    }
-
-    override fun syncedAgo(agoText: String): String = when (code) {
-        "CNT" -> "同步於$agoText"
-        "JP" -> "$agoText に同期"
-        "KR" -> "동기화: $agoText"
-        else -> "synced $agoText"
-    }
+    override fun syncedAgo(agoText: String): String = bundle.fmt(bundle.syncedAgoFmt, "ago" to agoText)
 
     override fun formatRemaining(seconds: Long): String {
         val minutes = (seconds + 59) / 60
         val d = minutes / (24 * 60)
         val h = (minutes / 60) % 24
         val m = minutes % 60
-        if (code == "CNT") {
-            return when {
-                d > 0 -> "${d}天${h}小時"
-                h > 0 -> "${h}小時${m}分"
-                else -> "${m}分"
-            }
-        }
         return when {
-            d > 0 -> "${d}d ${h}h"
-            h > 0 -> "${h}h ${m}m"
-            else -> "${m}m"
+            d > 0 -> "$d${bundle.dayUnit} $h${bundle.hourUnit}"
+            h > 0 -> "$h${bundle.hourUnit} $m${bundle.minUnit}"
+            else -> "$m${bundle.minUnit}"
+        }
+    }
+
+    override fun formatDurationShort(seconds: Long): String {
+        val totalMin = ((seconds.coerceAtLeast(1) + 59) / 60)
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return when {
+            h > 0 && m > 0 -> "$h${bundle.hourUnit} $m${bundle.minUnit}"
+            h > 0 -> "$h${bundle.hourUnit}"
+            else -> "$m${bundle.minUnit}"
+        }
+    }
+
+    override fun formatShortTimeLeft(seconds: Long): String {
+        val clamped = seconds.coerceAtLeast(1L)
+        val totalMin = (clamped + 59L) / 60L
+        val d = totalMin / (24 * 60)
+        val h = (totalMin / 60) % 24
+        val m = totalMin % 60
+        return when {
+            d > 0 -> "$d${bundle.dayUnit}$h${bundle.hourUnit}"
+            h > 0 && m > 0 -> "$h${bundle.hourUnit}$m${bundle.minUnit}"
+            h > 0 -> "$h${bundle.hourUnit}"
+            else -> "$m${bundle.minUnit}"
         }
     }
 
     override fun formatAgo(seconds: Long): String {
         val s = seconds.coerceAtLeast(0)
-        if (code == "CNT") {
-            return when {
-                s < 60 -> "剛剛"
-                s < 3600 -> "${s / 60}分鐘前"
-                s < 2 * 86400 -> "${s / 3600}小時前"
-                else -> "${s / 86400}天前"
-            }
-        }
         return when {
-            s < 60 -> "just now"
-            s < 3600 -> "${s / 60}m ago"
-            s < 2 * 86400 -> "${s / 3600}h ago"
-            else -> "${s / 86400}d ago"
+            s < 60 -> bundle.justNow
+            s < 3600 -> bundle.fmt(bundle.minAgoFmt, "n" to (s / 60))
+            s < 2 * 86400 -> bundle.fmt(bundle.hourAgoFmt, "n" to (s / 3600))
+            else -> bundle.fmt(bundle.dayAgoFmt, "n" to (s / 86400))
         }
     }
 
     override fun formatCooldown(seconds: Long): String {
         val s = seconds.coerceAtLeast(1)
-        return if (s > 3600) "${(s + 3599) / 3600}h" else "${(s + 59) / 60}m"
+        return if (s > 3600) "${(s + 3599) / 3600}${bundle.hourUnit}" else "${(s + 59) / 60}${bundle.minUnit}"
     }
+
+    override fun formatCompactNumber(value: Long): String {
+        val abs = abs(value)
+        val sign = if (value < 0) "-" else ""
+        return when (code) {
+            "CN", "CNT" -> when {
+                abs >= 100_000_000L -> String.format(locale, "%s%.1f億", sign, abs / 100_000_000.0)
+                abs >= 10_000L -> String.format(locale, "%s%.1f萬", sign, abs / 10_000.0)
+                else -> value.toString()
+            }
+            "JP" -> when {
+                abs >= 100_000_000L -> String.format(locale, "%s%.1f億", sign, abs / 100_000_000.0)
+                abs >= 10_000L -> String.format(locale, "%s%.1f万", sign, abs / 10_000.0)
+                else -> value.toString()
+            }
+            "KR" -> when {
+                abs >= 100_000_000L -> String.format(locale, "%s%.1f억", sign, abs / 100_000_000.0)
+                abs >= 10_000L -> String.format(locale, "%s%.1f만", sign, abs / 10_000.0)
+                else -> value.toString()
+            }
+            else -> when {
+                abs >= 1_000_000_000L -> String.format(Locale.US, "%s%.1fB", sign, abs / 1_000_000_000.0)
+                abs >= 1_000_000L -> String.format(Locale.US, "%s%.1fM", sign, abs / 1_000_000.0)
+                abs >= 1_000L -> String.format(Locale.US, "%s%.1fK", sign, abs / 1_000.0)
+                else -> value.toString()
+            }
+        }
+    }
+
+    override fun formatDateShort(epochSec: Long, zone: ZoneId): String = runCatching {
+        DateTimeFormatter.ofPattern(bundle.datePattern, locale).format(Instant.ofEpochSecond(epochSec).atZone(zone))
+    }.getOrElse {
+        DateTimeFormatter.ofPattern("MM-dd HH:mm", locale).format(Instant.ofEpochSecond(epochSec).atZone(zone))
+    }
+
+    override fun roleLabel(role: String?): String = when (role) {
+        "leader" -> bundle.roleLeader
+        "coLeader" -> bundle.roleCoLeader
+        "admin" -> bundle.roleElder
+        "member" -> bundle.roleMember
+        else -> role.orEmpty()
+    }
+
+    override fun minUnitShort(): String = bundle.minUnit
+    override fun secUnitShort(): String = bundle.secUnit
+    override fun clockExactLabel(): String = bundle.clockExact
 
     override fun helperShortName(kind: HelperKind): String = helperFullName(kind)
 
@@ -624,48 +1028,252 @@ class LocalizedCoreStrings(
         BoostType.CLOCK_TOWER -> terms.boost_clock_tower
     }
 
-    override fun helperWorking(shortName: String, jobTitle: String, nextClock: String?): String =
-        if (nextClock != null) "$shortName: $jobTitle · $nextClock" else "$shortName: $jobTitle"
+    override fun boostPill(type: BoostType): String = when (type) {
+        BoostType.BUILDER_BITE -> bitePill
+        BoostType.STUDY_SOUP -> soupPill
+        BoostType.CLOCK_TOWER -> terms.boost_clock_tower
+        else -> potionAddPill
+    }
 
-    override fun helperCooldown(shortName: String, cooldownText: String): String = "$shortName: $cooldownText"
-    override fun helperReady(shortName: String): String = "$shortName ($idle)"
-    override fun helperReadyTitle(kind: HelperKind): String = "${helperFullName(kind)} · $idle"
-    override fun helperReadyText(kind: HelperKind): String = terms.town_hall
+    override fun helperWorking(shortName: String, jobTitle: String, nextClock: String?): String =
+        if (nextClock != null) {
+            bundle.fmt(bundle.helperWorkingNextFmt, "who" to shortName, "job" to jobTitle, "clock" to nextClock)
+        } else {
+            bundle.fmt(bundle.helperWorkingFmt, "who" to shortName, "job" to jobTitle)
+        }
+
+    override fun helperCooldown(shortName: String, cooldownText: String): String =
+        bundle.fmt(bundle.helperCooldownFmt, "who" to shortName, "cd" to cooldownText)
+
+    override fun helperReady(shortName: String): String =
+        bundle.fmt(bundle.helperReadyFmt, "who" to shortName)
+
+    override fun helperReadyTitle(kind: HelperKind): String =
+        bundle.fmt(bundle.helperReadyTitleFmt, "full" to helperFullName(kind))
+
+    override fun helperReadyText(kind: HelperKind): String =
+        if (kind == HelperKind.APPRENTICE) bundle.helperReadyBuilderText else bundle.helperReadyLabText
 
     override fun upgradeNotice(job: Job, title: String): Pair<String, String> {
-        val heading = when {
-            job.category == JobCategory.LAB -> "${terms.laboratory}: $title"
-            job.category == JobCategory.PET -> "${terms.pet_house}: $title"
-            job.category == JobCategory.BB_LAB -> "${terms.star_laboratory}: $title"
-            job.category == JobCategory.BB_BUILDER -> "${terms.builder_hall}: $title"
-            else -> "${buildersSummaryName}: $title"
+        val text = if (job.isNewBuilding) {
+            bundle.fmt(bundle.noticeBuiltFmt, "title" to title)
+        } else {
+            bundle.fmt(bundle.noticeLeveledFmt, "title" to title, "lvl" to job.targetLevel)
         }
-        val text = if (job.isNewBuilding) "$title · $completed" else "$title → Lv.${job.targetLevel} · $completed"
+        val heading = when {
+            job.category == JobCategory.LAB && job.isGoblin -> bundle.fmt(bundle.noticeLabGoblinTitle, "title" to title)
+            job.category == JobCategory.LAB -> bundle.noticeLabTitle
+            job.category == JobCategory.PET -> bundle.noticePetTitle
+            job.category == JobCategory.BB_LAB -> bundle.noticeStarLabTitle
+            job.category == JobCategory.BB_BUILDER -> bundle.fmt(bundle.noticeBbBuilderTitle, "title" to title)
+            job.isGoblin -> bundle.fmt(bundle.noticeGoblinBuilderTitle, "title" to title)
+            else -> bundle.fmt(bundle.noticeBuilderTitle, "title" to title)
+        }
         return heading to text
     }
 
-    override fun fallbackName(kind: ItemKind): String = EnglishCoreStrings.fallbackName(kind)
-    override fun fallbackModuleName(defenseName: String): String = "$defenseName (+)"
-    override fun kindLabel(kind: ItemKind): String = EnglishCoreStrings.kindLabel(kind)
-    override fun unknownItemWithId(id: Int): String = "#$id"
+    override fun fallbackName(kind: ItemKind): String = when (kind) {
+        ItemKind.BUILDING, ItemKind.MODULE -> bundle.fallbackBuilding
+        ItemKind.TRAP -> bundle.fallbackTrap
+        ItemKind.HERO -> bundle.fallbackHero
+        ItemKind.GUARDIAN -> bundle.fallbackGuardian
+        ItemKind.TROOP -> bundle.fallbackTroop
+        ItemKind.SPELL -> bundle.fallbackSpell
+        ItemKind.SIEGE_MACHINE -> bundle.fallbackSiege
+        ItemKind.PET -> bundle.fallbackPet
+    }
 
-    override fun syncSuccessSummary(export: VillageExport, names: NameMap): String =
-        EnglishCoreStrings.syncSuccessSummary(export, names)
+    override fun fallbackModuleName(defenseName: String): String =
+        bundle.fmt(bundle.fallbackModuleFmt, "def" to defenseName)
 
-    override fun syncFailureSummary(reason: String): String = "$syncFailed: $reason"
+    override fun kindLabel(kind: ItemKind): String = when (kind) {
+        ItemKind.BUILDING -> bundle.kindBuilding
+        ItemKind.MODULE -> bundle.kindModule
+        ItemKind.TRAP -> bundle.kindTrap
+        ItemKind.HERO -> bundle.kindHero
+        ItemKind.GUARDIAN -> bundle.kindGuardian
+        ItemKind.TROOP -> bundle.kindTroop
+        ItemKind.SPELL -> bundle.kindSpell
+        ItemKind.SIEGE_MACHINE -> bundle.kindSiege
+        ItemKind.PET -> bundle.kindPet
+    }
 
-    override fun actionBoostAdd(type: BoostType, ignored: Boolean): String =
-        "${boostLabel(type)} +1h" + if (ignored) " (ignored)" else ""
+    override fun unknownItemWithId(id: Int): String = bundle.fmt(bundle.unknownItemFmt, "id" to id)
 
-    override fun actionBoostUndo(type: BoostType, nothingToUndo: Boolean): String =
-        "${boostLabel(type)} undo" + if (nothingToUndo) " (empty)" else ""
+    override fun syncSuccessSummary(export: VillageExport, names: NameMap): String {
+        val thPart = export.townHallLevel?.let { " ${thShort(it)}" }.orEmpty()
+        val regularCount = export.regularBuilderJobs.size
+        val jobsTpl = if (regularCount == 1) bundle.syncSummaryBuilderJob else bundle.syncSummaryBuilderJobs
+        val jobsPart = bundle.fmt(jobsTpl, "n" to regularCount) +
+            if (export.builderJobs.any { it.isGoblin }) goblinPlus else ""
+        val labPart = export.labJob?.let { names.label(it, this) } ?: idle
+        val goblinLabPart = export.goblinLabJob?.let {
+            bundle.fmt(bundle.syncSummaryGoblinLab, "lab" to names.label(it, this))
+        }.orEmpty()
+        val petPart = export.petJob?.let { names.label(it, this) } ?: idle
+        val base = bundle.fmt(
+            bundle.syncSummaryBase,
+            "th" to thPart,
+            "jobs" to jobsPart,
+            "lab" to labPart,
+            "goblinLab" to goblinLabPart,
+            "pet" to petPart,
+        )
+        return buildString {
+            append(base)
+            export.builderBoostRemaining?.let {
+                append(bundle.fmt(bundle.syncSummaryBoostLeft, "boost" to terms.boost_builder_potion, "rem" to formatRemaining(it)))
+            }
+            export.labBoostRemaining?.let {
+                append(bundle.fmt(bundle.syncSummaryBoostLeft, "boost" to terms.boost_research_potion, "rem" to formatRemaining(it)))
+            }
+            export.petBoostRemaining?.let {
+                append(bundle.fmt(bundle.syncSummaryBoostLeft, "boost" to terms.boost_pet_potion, "rem" to formatRemaining(it)))
+            }
+        }
+    }
 
-    override fun actionHelperChangedNothing(): String = "Helper unchanged"
+    override fun syncFailureSummary(reason: String): String = noData
+
+    override fun syncFailureCodeMessage(code: SyncFailureCode): String = when (code) {
+        SyncFailureCode.EMPTY_CLIPBOARD -> bundle.syncFailEmpty
+        SyncFailureCode.NOT_VILLAGE -> bundle.syncFailNotVillage
+        SyncFailureCode.OLDER_EXPORT -> bundle.syncFailOlder
+        SyncFailureCode.PARSE_ERROR -> bundle.syncFailParse
+        SyncFailureCode.UNKNOWN -> bundle.syncFailUnknown
+    }
+
+    override fun syncUpToDateDescribe(tag: String): String = bundle.syncUpToDate
+    override fun syncUpToDateToast(label: String?): String =
+        if (label != null) bundle.fmt(bundle.syncUpToDateLabel, "label" to label) else bundle.syncUpToDate
+
+    override fun syncToastHeader(label: String?, isNewAccount: Boolean): String = when {
+        isNewAccount && label != null -> bundle.fmt(bundle.syncToastAddedLabel, "label" to label)
+        isNewAccount -> bundle.syncToastAdded
+        label != null -> bundle.fmt(bundle.syncToastSyncedLabel, "label" to label)
+        else -> bundle.syncToastSynced
+    }
+
+    override fun syncToastBusyNext(busy: Int, total: Int, nextRem: String?): String = buildString {
+        append(bundle.fmt(bundle.syncToastBusy, "busy" to busy, "total" to total))
+        if (nextRem != null) {
+            append(bundle.fmt(bundle.syncToastNextDone, "rem" to nextRem))
+        }
+    }
+
+    override fun syncAccountSavedExtra(count: Int): String =
+        bundle.fmt(bundle.syncAccountSaved, "count" to count)
+
+    override fun villageNumbered(n: Int): String = bundle.fmt(bundle.villageNumberedFmt, "n" to n)
+
+    override fun actionBoostAdd(type: BoostType, ignored: Boolean): String = bundle.fmt(
+        if (ignored) bundle.actionBoostAddIgnored else bundle.actionBoostAdd,
+        "boost" to boostLabel(type),
+    )
+
+    override fun actionBoostUndo(type: BoostType, nothingToUndo: Boolean): String = bundle.fmt(
+        if (nothingToUndo) bundle.actionBoostUndoEmpty else bundle.actionBoostUndo,
+        "boost" to boostLabel(type),
+    )
+
+    override fun actionHelperChangedNothing(): String = bundle.actionHelperUnchanged
     override fun actionHelperUnlinked(helperName: String, jobLabel: String?): String =
-        "$helperName - ${jobLabel ?: "?"}"
+        bundle.fmt(bundle.actionHelperUnlinked, "helper" to helperName, "job" to (jobLabel ?: "?"))
 
     override fun actionHelperLinked(helperName: String, jobLabel: String, movedFrom: String?): String =
-        "$helperName -> $jobLabel"
+        if (movedFrom != null) {
+            bundle.fmt(bundle.actionHelperMovedFrom, "helper" to helperName, "job" to jobLabel, "prev" to movedFrom)
+        } else {
+            bundle.fmt(bundle.actionHelperLinked, "helper" to helperName, "job" to jobLabel)
+        }
 
-    override fun actionUnknown(action: String, arg: String): String = "$action/$arg"
+    override fun actionUnknown(action: String, arg: String): String =
+        bundle.fmt(bundle.actionUnknown, "action" to action, "arg" to arg)
+
+    override fun warTypeShort(isCwl: Boolean, round: Int?): String = when {
+        isCwl && round != null -> bundle.fmt(bundle.warTypeCwlRound, "r" to round)
+        isCwl -> bundle.warTypeCwl
+        else -> bundle.warTypeRegular
+    }
+
+    override fun warAlertChip(war: String, rem: Int, tot: Int, time: String?): String = if (time != null) {
+        bundle.fmt(bundle.warAlertChipRemTime, "war" to war, "rem" to rem, "tot" to tot, "time" to time)
+    } else {
+        bundle.fmt(bundle.warAlertChipRem, "war" to war, "rem" to rem, "tot" to tot)
+    }
+
+    override fun warAlertHeadPending(war: String): String = bundle.fmt(bundle.warAlertHeadPending, "war" to war)
+    override fun warAlertDetailRem(clanStars: Int, oppStars: Int, rem: Int, tot: Int): String =
+        bundle.fmt(bundle.warAlertDetailRem, "clanStars" to clanStars, "oppStars" to oppStars, "rem" to rem, "tot" to tot)
+
+    override fun warAlertChipPrep(war: String, time: String): String =
+        bundle.fmt(bundle.warAlertChipPrep, "war" to war, "time" to time)
+
+    override fun warAlertHeadPrep(war: String): String = bundle.fmt(bundle.warAlertHeadPrep, "war" to war)
+    override fun warAlertDetailPrep(time: String, tot: Int): String =
+        bundle.fmt(bundle.warAlertDetailPrep, "time" to time, "tot" to tot)
+
+    override fun raidAlertChip(used: Int, tot: Int, time: String): String =
+        bundle.fmt(bundle.raidAlertChip, "used" to used, "tot" to tot, "time" to time)
+
+    override fun raidAlertHead(): String = bundle.raidAlertHead
+    override fun raidAlertDetail(used: Int, tot: Int, time: String): String =
+        bundle.fmt(bundle.raidAlertDetail, "used" to used, "tot" to tot, "time" to time)
+
+    override fun wasteAlertChip(wall: String): String = bundle.fmt(bundle.wasteAlertChip, "wall" to wall)
+    override fun wasteAlertHead(): String = bundle.wasteAlertHead
+    override fun wasteAlertDetail(name: String, wall: String): String =
+        bundle.fmt(bundle.wasteAlertDetail, "name" to name, "wall" to wall)
+
+    override fun idleBuildersChip(n: Int): String = bundle.fmt(bundle.idleBuildersChip, "n" to n)
+    override fun idleBuildersHead(n: Int): String = bundle.fmt(bundle.idleBuildersHead, "n" to n)
+    override fun idleBuildersDetail(): String = bundle.idleBuildersDetail
+    override fun idleLabChip(): String = bundle.idleLabChip
+    override fun idleLabHead(): String = bundle.idleLabHead
+    override fun idleLabDetail(): String = bundle.idleLabDetail
+    override fun idlePetChip(): String = bundle.idlePetChip
+    override fun idlePetHead(): String = bundle.idlePetHead
+    override fun idlePetDetail(): String = bundle.idlePetDetail
+    override fun helpersReadyChip(n: Int): String = bundle.fmt(bundle.helpersReadyChip, "n" to n)
+    override fun helpersReadyHead(n: Int): String = bundle.fmt(bundle.helpersReadyHead, "n" to n)
+    override fun collisionChip(gap: String): String = bundle.fmt(bundle.collisionChip, "gap" to gap)
+    override fun collisionHead(): String = bundle.collisionHead
+    override fun collisionDetail(first: String, second: String, gap: String): String =
+        bundle.fmt(bundle.collisionDetail, "first" to first, "second" to second, "gap" to gap)
+
+    override fun goldPassChip(time: String): String = bundle.fmt(bundle.goldPassChip, "time" to time)
+    override fun goldPassHead(): String = bundle.goldPassHead
+    override fun goldPassDetail(time: String): String = bundle.fmt(bundle.goldPassDetail, "time" to time)
+    override fun traderChip(time: String): String = bundle.fmt(bundle.traderChip, "time" to time)
+    override fun traderHead(): String = bundle.traderHead
+    override fun traderDetail(time: String): String = bundle.fmt(bundle.traderDetail, "time" to time)
+
+    override fun noticeAdvTitle(title: String, dur: String): String =
+        bundle.fmt(bundle.noticeAdvTitle, "title" to title, "dur" to dur)
+
+    override fun noticeAdvBody(title: String, isNew: Boolean, targetLevel: Int): String = if (isNew) {
+        bundle.fmt(bundle.noticeAdvBuilt, "title" to title)
+    } else {
+        bundle.fmt(bundle.noticeAdvLevel, "title" to title, "lvl" to targetLevel)
+    }
+
+    override fun noticeWasteTitle(title: String): String = bundle.fmt(bundle.noticeWasteTitle, "title" to title)
+    override fun noticeWasteText(wall: String, saved: String): String =
+        bundle.fmt(bundle.noticeWasteText, "wall" to wall, "saved" to saved)
+
+    override fun noticeWarTitle(war: String, rem: Int): String =
+        bundle.fmt(bundle.noticeWarTitle, "war" to war, "rem" to rem)
+
+    override fun noticeWarText(clanStars: Int, oppStars: Int, time: String): String =
+        bundle.fmt(bundle.noticeWarText, "clanStars" to clanStars, "oppStars" to oppStars, "time" to time)
+
+    override fun noticeRaidTitle(rem: Int): String = bundle.fmt(bundle.noticeRaidTitle, "rem" to rem)
+    override fun noticeRaidText(used: Int, tot: Int, time: String): String =
+        bundle.fmt(bundle.noticeRaidText, "used" to used, "tot" to tot, "time" to time)
+
+    override fun noticeGoldPassTitle(): String = bundle.noticeGoldPassTitle
+    override fun noticeGoldPassText(time: String): String = bundle.fmt(bundle.noticeGoldPassText, "time" to time)
+    override fun noticeTraderTitle(): String = bundle.noticeTraderTitle
+    override fun noticeTraderText(time: String): String = bundle.fmt(bundle.noticeTraderText, "time" to time)
+    override fun shortActionCta(): String = "›"
 }

@@ -203,7 +203,7 @@ class WidgetRenderer(private val context: Context) {
         v.setTextColor(R.id.alert_row_title, textColor)
         v.setTextViewText(R.id.alert_row_sub, alert.detail)
         v.setTextColor(R.id.alert_row_sub, subColor)
-        v.setTextViewText(R.id.alert_row_cta, if (LocaleController.isChinese(context)) "出刀 ›" else "GO ›")
+        v.setTextViewText(R.id.alert_row_cta, LocaleController.coreStrings(context).shortActionCta())
         v.setTextColor(R.id.alert_row_cta, textColor)
         val startTab = if (alert.target == AlertTarget.WAR || alert.target == AlertTarget.RAID) "WAR" else "DASHBOARD"
         if (useFillInIntent) {
@@ -567,7 +567,7 @@ class WidgetIcons private constructor(private val context: Context) {
         runCatching { context.assets.list("icons")?.toSet() }.getOrNull() ?: emptySet()
     }
 
-    private val cache = LruCache<String, Bitmap>(180)
+    private val cache = LruCache<String, Bitmap>(320)
 
     /** Icons the player picked on the "Unknown items" screen: `files/user_icons/<id>.webp`. */
     private val userDir: File get() = File(context.filesDir, USER_DIR)

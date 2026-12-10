@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "🗺️ Product Roadmap (EN / 中文产品路线图)"
+    url: "https://github.com/stewart-lhc/clash-timers/blob/main/ROADMAP.md"
+    about: "See shipped features, v1.6/v1.7 priorities, and vote with 👍 on open ideas"
+  - name: "⬇️ Download Latest APK (下载最新版安装包)"
+    url: "https://github.com/stewart-lhc/clash-timers/releases/latest"
+    about: "Get the latest signed CC Buddy Android APK"

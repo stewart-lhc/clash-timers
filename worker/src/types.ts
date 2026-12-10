@@ -418,6 +418,46 @@ export interface OnlineCwlMemberStat {
   attacksPossible: number;
 }
 
+export interface OnlineCwlPlayerRound {
+  round: number;
+  state: string;
+  opponentName: string;
+  opponentTag: string | null;
+  mapPosition: number;
+  attacked: boolean;
+  stars: number;
+  destruction: number;
+  defenderTag: string | null;
+  defenderName: string | null;
+  defenderTownHall: number | null;
+  defenderMapPosition: number | null;
+  defenseStars: number | null;
+  defenseDestruction: number | null;
+  defenseAttackerTownHall: number | null;
+}
+
+export interface OnlineCwlPlayerStats {
+  tag: string;
+  name: string;
+  townHallLevel: number;
+  rankInClan: number;
+  rosterSize: number;
+  stars: number;
+  destruction: number;
+  avgStars: number;
+  avgDestruction: number;
+  attacksUsed: number;
+  attacksPossible: number;
+  triples: number;
+  twoStars: number;
+  oneStars: number;
+  zeroStars: number;
+  defensesTaken: number;
+  defenseStarsConceded: number;
+  avgDefenseDestruction: number;
+  rounds: OnlineCwlPlayerRound[];
+}
+
 export interface OnlineWarSnapshot {
   warType: "regular" | "cwl" | "none";
   state: string;
@@ -450,6 +490,7 @@ export interface OnlineWarSnapshot {
   cwlSeason: string | null;
   cwlStandings: OnlineCwlStanding[];
   cwlBonusCandidates: OnlineCwlMemberStat[];
+  cwlPlayerStats?: OnlineCwlPlayerStats | null;
 }
 
 export interface OnlineRaidDistrict {

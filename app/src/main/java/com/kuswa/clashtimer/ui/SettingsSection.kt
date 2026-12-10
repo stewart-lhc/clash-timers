@@ -1,6 +1,7 @@
 package com.kuswa.clashtimer.ui
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,15 +50,22 @@ import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.AppSettings
+import com.kuswa.clashtimer.core.BackupCodec
+import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.JobCategory
 import com.kuswa.clashtimer.core.NotificationPrefs
 import com.kuswa.clashtimer.core.OnlineSettings
+import com.kuswa.clashtimer.core.PersonalAssetBackup
+import com.kuswa.clashtimer.core.PersonalVault
 import com.kuswa.clashtimer.core.UserItems
+import com.kuswa.clashtimer.core.VillageChronicleStore
 import com.kuswa.clashtimer.core.VillageExport
+import com.kuswa.clashtimer.core.containsVerifiedTag
+import com.kuswa.clashtimer.data.ArmyCatalog
+import com.kuswa.clashtimer.data.ClashDeepLinkLauncher
 import com.kuswa.clashtimer.data.LocaleController
-import com.kuswa.clashtimer.data.OnlineSyncManager
 import com.kuswa.clashtimer.notify.Notifier
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
@@ -64,6 +73,7 @@ import com.kuswa.clashtimer.ui.theme.ClashCrimsonBright
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
 import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashGold
+import com.kuswa.clashtimer.ui.theme.ClashGoldBright
 import com.kuswa.clashtimer.ui.theme.ClashRoyalBlue
 import com.kuswa.clashtimer.ui.theme.ClashTheme
 import kotlinx.coroutines.launch
@@ -72,27 +82,31 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsSection(
     settings: AppSettings,
+    strings: CoreStrings,
     export: VillageExport?,
     now: Long,
+    refreshNonce: Int = 0,
     onChange: ((AppSettings) -> AppSettings) -> Unit,
-    timeOffsetSec: Long = 0L,
-    onSetTimeOffset: ((Long) -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") timeOffsetSec: Long = 0L,
+    @Suppress("UNUSED_PARAMETER") onSetTimeOffset: (Long) -> Unit = {},
     accounts: Accounts = Accounts(),
     userItems: UserItems = UserItems(),
-    onRefreshAllOnline: (() -> Unit)? = null,
     widgetCount: Int = 0,
     onOpenWidgets: (() -> Unit)? = null,
+    vault: PersonalVault = PersonalVault(),
+    chronicles: VillageChronicleStore = VillageChronicleStore(),
+    verifiedTags: Set<String> = emptySet(),
+    onExportBackup: (suspend () -> PersonalAssetBackup)? = null,
+    onImportBackup: (suspend (PersonalAssetBackup) -> Unit)? = null,
+    onMarkTagVerified: (suspend (String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val palette = ClashTheme.colors
     val scope = rememberCoroutineScope()
-    val strings = remember(context) { LocaleController.coreStrings(context) }
-    val zh = strings.isChinese
 
     var permissionTick by remember { mutableIntStateOf(0) }
     var showGuide by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
-    var refreshingAll by remember { mutableStateOf(false) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
     val notificationsAllowed = remember(now, permissionTick) { Notifier.allowed(context) }
 
@@ -108,6 +122,8 @@ fun SettingsSection(
                     compact = true,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(stringResource(R.string.btn_cancel))
                 }
             },
@@ -124,6 +140,7 @@ fun SettingsSection(
                     ClashRadioTile(
                         label = label,
                         selected = selected,
+                        leadingIconRes = R.drawable.ic_globe,
                         onClick = {
                             showLanguagePicker = false
                             if (!selected) onChange { it.copy(language = lang) }
@@ -234,6 +251,8 @@ fun SettingsSection(
                     )
                 }
                 ClashButton(onClick = { showLanguagePicker = true }, tone = ClashButtonTone.OAK, compact = true) {
+                    Icon(painterResource(R.drawable.ic_globe), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(stringResource(R.string.btn_change))
                 }
             }
@@ -246,44 +265,19 @@ fun SettingsSection(
                     style = MaterialTheme.typography.labelLarge,
                     color = palette.textSecondary,
                 )
-                ClashSegmentedBar(
+                SegmentedIconPillBar(
                     items = listOf(
-                        CountdownStyle.TIME_LEFT to stringResource(R.string.time_style_left_short),
-                        CountdownStyle.FINISH_TIME to stringResource(R.string.time_style_finish_short),
-                        CountdownStyle.BOTH to stringResource(R.string.time_style_both_short),
+                        SegmentedTabItem(CountdownStyle.TIME_LEFT, stringResource(R.string.time_style_left_short), R.drawable.ic_clock),
+                        SegmentedTabItem(CountdownStyle.FINISH_TIME, stringResource(R.string.time_style_finish_short), R.drawable.ic_calendar),
+                        SegmentedTabItem(CountdownStyle.BOTH, stringResource(R.string.time_style_both_short), R.drawable.ic_info),
                     ),
                     selected = settings.countdownStyle,
                     onSelect = { style -> onChange { it.copy(countdownStyle = style) } },
                 )
             }
-
-            ClashDivider()
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = if (zh) "月卡减免加成" else "Gold Pass Boost",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textPrimary,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(0, 10, 15, 20).forEach { pct ->
-                        ClashChoiceChip(
-                            selected = settings.goldPassBoostPct == pct,
-                            onClick = { onChange { it.copy(goldPassBoostPct = pct) } },
-                            label = if (pct == 0) (if (zh) "无" else "None") else "$pct%",
-                            activeTone = ClashButtonTone.GOLD,
-                        )
-                    }
-                }
-            }
         }
 
-        // Card 2: Online Sync (clean player controls only)
+        // Card 2: Online Sync (pull down page to refresh)
         val os = settings.online
         fun onlinePrefs(f: (OnlineSettings) -> OnlineSettings) = onChange { it.copy(online = f(it.online)) }
         val onlineBadge = if (os.enabled) {
@@ -301,7 +295,11 @@ fun SettingsSection(
                 badgeText = onlineBadge.first,
                 badgeColor = onlineBadge.second,
             )
-            SwitchRow(stringResource(R.string.setting_online_switch), os.enabled) { on ->
+            SwitchRow(
+                label = stringResource(R.string.setting_online_switch),
+                checked = os.enabled,
+                iconRes = R.drawable.ic_sync,
+            ) { on ->
                 onlinePrefs { it.copy(enabled = on) }
             }
             if (os.enabled) {
@@ -324,25 +322,10 @@ fun SettingsSection(
                                 onClick = { onlinePrefs { it.copy(refreshIntervalMin = mins) } },
                                 label = stringResource(R.string.setting_online_refresh_min, mins),
                                 activeTone = ClashButtonTone.ROYAL_BLUE,
+                                leadingIconRes = R.drawable.ic_clock,
                             )
                         }
                     }
-                }
-                ClashButton(
-                    onClick = {
-                        refreshingAll = true
-                        scope.launch {
-                            OnlineSyncManager.refreshAllStale(context, force = true)
-                            onRefreshAllOnline?.invoke()
-                            refreshingAll = false
-                        }
-                    },
-                    enabled = !refreshingAll && accounts.byTag.isNotEmpty(),
-                    tone = ClashButtonTone.GOLD,
-                    compact = true,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (refreshingAll) stringResource(R.string.btn_refreshing_online) else stringResource(R.string.setting_online_refresh_all))
                 }
             }
             Text(stringResource(R.string.setting_online_cn_note), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
@@ -354,7 +337,7 @@ fun SettingsSection(
                 title = stringResource(R.string.setting_notifications_title),
                 accentColor = ClashAmberWarn,
                 assetName = "clock",
-                fallbackIconRes = R.drawable.ic_clock,
+                fallbackIconRes = R.drawable.ic_bell,
                 badgeText = if (notificationsAllowed) stringResource(R.string.notif_status_enabled) else stringResource(R.string.notif_status_blocked),
                 badgeColor = if (notificationsAllowed) {
                     if (palette.isDark) ClashEmeraldBright else ClashEmerald
@@ -362,7 +345,11 @@ fun SettingsSection(
                     if (palette.isDark) ClashCrimsonBright else ClashCrimson
                 },
             )
-            SwitchRow(stringResource(R.string.setting_notifications_switch), settings.notificationsEnabled) { on ->
+            SwitchRow(
+                label = stringResource(R.string.setting_notifications_switch),
+                checked = settings.notificationsEnabled,
+                iconRes = R.drawable.ic_bell,
+            ) { on ->
                 onChange { it.copy(notificationsEnabled = on) }
                 if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Notifier.allowed(context)) {
                     askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -386,6 +373,7 @@ fun SettingsSection(
                         onClick = { notifPrefs { it.copy(advanceReminderMin = mins) } },
                         label = if (mins == 0) stringResource(R.string.setting_off) else stringResource(R.string.setting_lead_min, mins),
                         activeTone = ClashButtonTone.GOLD,
+                        leadingIconRes = if (mins == 0) R.drawable.ic_close else R.drawable.ic_clock,
                     )
                 }
             }
@@ -397,11 +385,12 @@ fun SettingsSection(
             )
             fun nextLead(cur: Int) = leadOptions[(leadOptions.indexOf(cur).let { if (it < 0) 0 else (it + 1) % leadOptions.size })]
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-                for ((cat, labelRes) in listOf(
-                    JobCategory.BUILDER to R.string.setting_cat_builders,
-                    JobCategory.LAB to R.string.setting_cat_lab,
-                    JobCategory.PET to R.string.setting_cat_pets,
+                for ((cat, spec) in listOf(
+                    JobCategory.BUILDER to Triple(R.string.setting_cat_builders, R.drawable.ic_cat_building, GameIds.BUILDERS_HUT.toString()),
+                    JobCategory.LAB to Triple(R.string.setting_cat_lab, R.drawable.ic_cat_spell, GameIds.LABORATORY.toString()),
+                    JobCategory.PET to Triple(R.string.setting_cat_pets, R.drawable.ic_cat_pet, GameIds.PET_HOUSE.toString()),
                 )) {
+                    val (labelRes, catIcon, catAsset) = spec
                     val label = stringResource(labelRes)
                     val cur = np.advanceReminderByCategory[cat]
                     val hasOverride = cur != null
@@ -421,7 +410,14 @@ fun SettingsSection(
                             }
                         },
                     ) {
-                        val v = cur?.let { "${it}m" } ?: stringResource(R.string.setting_auto_default)
+                        val v = cur?.let { stringResource(R.string.setting_lead_min, it) } ?: stringResource(R.string.setting_auto_default)
+                        AssetArtworkIcon(
+                            assetName = catAsset,
+                            fallbackRes = catIcon,
+                            size = 16.dp,
+                            tintFallback = palette.textPrimary,
+                        )
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             "$label: $v",
                             style = MaterialTheme.typography.labelSmall,
@@ -434,7 +430,12 @@ fun SettingsSection(
             }
 
             ClashDivider()
-            SwitchRow(stringResource(R.string.setting_waste_switch), np.boostWasteWarningEnabled) { on ->
+            SwitchRow(
+                label = stringResource(R.string.setting_waste_switch),
+                checked = np.boostWasteWarningEnabled,
+                iconRes = R.drawable.ic_flame,
+                assetName = "builder_potion",
+            ) { on ->
                 notifPrefs { it.copy(boostWasteWarningEnabled = on) }
             }
             if (np.boostWasteWarningEnabled) {
@@ -455,7 +456,7 @@ fun SettingsSection(
                             ClashChoiceChip(
                                 selected = np.boostWasteLeadMin == m,
                                 onClick = { notifPrefs { it.copy(boostWasteLeadMin = m) } },
-                                label = "${m}m",
+                                label = stringResource(R.string.setting_lead_min, m),
                                 activeTone = ClashButtonTone.EMERALD,
                             )
                         }
@@ -464,7 +465,12 @@ fun SettingsSection(
             }
 
             ClashDivider()
-            SwitchRow(stringResource(R.string.setting_war_switch), np.warReminderEnabled) { on ->
+            SwitchRow(
+                label = stringResource(R.string.setting_war_switch),
+                checked = np.warReminderEnabled,
+                iconRes = R.drawable.ic_sword,
+                assetName = ArmyCatalog.ICON_CLAN_WAR,
+            ) { on ->
                 notifPrefs { it.copy(warReminderEnabled = on) }
             }
             if (np.warReminderEnabled) {
@@ -493,7 +499,12 @@ fun SettingsSection(
             }
 
             ClashDivider()
-            SwitchRow(stringResource(R.string.setting_raid_switch), np.raidReminderEnabled) { on ->
+            SwitchRow(
+                label = stringResource(R.string.setting_raid_switch),
+                checked = np.raidReminderEnabled,
+                iconRes = R.drawable.ic_trophy,
+                assetName = ArmyCatalog.ICON_RAID_ATTACK,
+            ) { on ->
                 notifPrefs { it.copy(raidReminderEnabled = on) }
             }
             if (np.raidReminderEnabled) {
@@ -523,15 +534,21 @@ fun SettingsSection(
 
             ClashDivider()
             SwitchRow(
-                label = if (zh) "月卡季末 24 小时提醒" else "Gold Pass 24h end reminder",
+                label = stringResource(R.string.setting_gold_pass_reminder),
                 checked = np.goldPassReminderEnabled,
-                onChange = { checked -> notifPrefs { it.copy(goldPassReminderEnabled = checked) } },
-            )
+                iconRes = R.drawable.ic_calendar,
+                assetName = ArmyCatalog.ICON_GOLD_PASS,
+            ) { checked ->
+                notifPrefs { it.copy(goldPassReminderEnabled = checked) }
+            }
             SwitchRow(
-                label = if (zh) "商人每周刷新 6 小时提醒" else "Trader weekly reset reminder (6h)",
+                label = stringResource(R.string.setting_trader_reminder),
                 checked = np.traderReminderEnabled,
-                onChange = { checked -> notifPrefs { it.copy(traderReminderEnabled = checked) } },
-            )
+                iconRes = R.drawable.ic_gem,
+                assetName = ArmyCatalog.ICON_TRADER,
+            ) { checked ->
+                notifPrefs { it.copy(traderReminderEnabled = checked) }
+            }
 
             if (settings.notificationsEnabled && !notificationsAllowed) {
                 Column(
@@ -554,6 +571,8 @@ fun SettingsSection(
                                 tone = ClashButtonTone.GOLD,
                                 compact = true,
                             ) {
+                                Icon(painterResource(R.drawable.ic_bell), contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(5.dp))
                                 Text(stringResource(R.string.btn_allow))
                             }
                         }
@@ -562,6 +581,8 @@ fun SettingsSection(
                             tone = ClashButtonTone.OAK,
                             compact = true,
                         ) {
+                            Icon(painterResource(R.drawable.ic_tools), contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(stringResource(R.string.btn_open_settings))
                         }
                     }
@@ -574,6 +595,8 @@ fun SettingsSection(
                 compact = true,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                Icon(painterResource(R.drawable.ic_tools), contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.btn_app_settings))
             }
         }
@@ -591,6 +614,12 @@ fun SettingsSection(
                         tone = ClashButtonTone.OAK,
                         compact = true,
                     ) {
+                        Icon(
+                            painter = painterResource(if (showGuide) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
                         Text(stringResource(if (showGuide) R.string.btn_hide else R.string.btn_show))
                     }
                 },
@@ -610,9 +639,218 @@ fun SettingsSection(
             },
             user = userItems,
             onlineSettings = settings.online,
+            refreshNonce = refreshNonce,
         )
 
+        if (onExportBackup != null && onImportBackup != null) {
+            BackupAndVerificationCard(
+                accounts = accounts,
+                settings = settings,
+                vault = vault,
+                chronicles = chronicles,
+                verifiedTags = verifiedTags,
+                onExportBackup = onExportBackup,
+                onImportBackup = onImportBackup,
+                onMarkTagVerified = onMarkTagVerified,
+            )
+        }
+
         AboutSection()
+    }
+}
+
+@Composable
+private fun BackupAndVerificationCard(
+    accounts: Accounts,
+    settings: AppSettings,
+    vault: PersonalVault,
+    chronicles: VillageChronicleStore,
+    verifiedTags: Set<String>,
+    onExportBackup: suspend () -> PersonalAssetBackup,
+    onImportBackup: suspend (PersonalAssetBackup) -> Unit,
+    onMarkTagVerified: (suspend (String) -> Unit)?,
+) {
+    val context = LocalContext.current
+    val palette = ClashTheme.colors
+    val scope = rememberCoroutineScope()
+
+    val totalChronicleDays = remember(chronicles) {
+        chronicles.byTag.values.sumOf { it.snapshots.size }
+    }
+    val activeTag = accounts.current ?: accounts.currentState.export?.tag
+    val isCurrentVerified = verifiedTags.containsVerifiedTag(activeTag)
+
+    var statusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showRestoreDialog by remember { mutableStateOf(false) }
+    var restoreInput by remember { mutableStateOf("") }
+    var showVerifyDialog by remember { mutableStateOf(false) }
+
+    val exportedFmt = stringResource(R.string.backup_copied_msg)
+    val restoreOkMsg = stringResource(R.string.backup_restore_ok)
+    val restoreFailMsg = stringResource(R.string.backup_restore_invalid)
+
+    if (showRestoreDialog) {
+        ClashDialog(
+            onDismissRequest = { showRestoreDialog = false },
+            title = stringResource(R.string.backup_restore_btn),
+            confirmButton = {
+                ClashButton(
+                    onClick = {
+                        val parsed = BackupCodec.decodeFromCode(restoreInput)
+                        parsed.fold(
+                            onSuccess = { bundle ->
+                                scope.launch {
+                                    onImportBackup(bundle)
+                                    statusBanner = true to restoreOkMsg
+                                    restoreInput = ""
+                                    showRestoreDialog = false
+                                }
+                            },
+                            onFailure = {
+                                statusBanner = false to restoreFailMsg
+                            },
+                        )
+                    },
+                    enabled = restoreInput.isNotBlank(),
+                    tone = ClashButtonTone.GOLD,
+                    compact = true,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.backup_restore_confirm))
+                }
+            },
+            dismissButton = {
+                ClashButton(
+                    onClick = { showRestoreDialog = false },
+                    tone = ClashButtonTone.OAK,
+                    compact = true,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.backup_restore_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+                ClashButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                        if (!clip.isNullOrBlank()) restoreInput = clip
+                    },
+                    tone = ClashButtonTone.OAK,
+                    compact = true,
+                ) {
+                    Text(stringResource(R.string.vault_paste_clipboard))
+                }
+                ClashTextField(
+                    value = restoreInput,
+                    onValueChange = { restoreInput = it },
+                    placeholder = BackupCodec.PREFIX + "...",
+                    singleLine = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    if (showVerifyDialog && activeTag != null && onMarkTagVerified != null) {
+        VerifyPlayerTokenDialog(
+            playerTag = activeTag,
+            onlineSettings = settings.online,
+            onMarkVerified = onMarkTagVerified,
+            onResult = { ok, message -> statusBanner = ok to message },
+            onDismiss = { showVerifyDialog = false },
+        )
+    }
+
+    ClashCard {
+        SectionHeaderRow(
+            title = stringResource(R.string.backup_card_title),
+            accentColor = ClashEmerald,
+            assetName = ArmyCatalog.ICON_BOOK_EVERYTHING,
+            fallbackIconRes = R.drawable.ic_bookmark,
+            badgeText = if (isCurrentVerified) stringResource(R.string.verify_badge_done) else null,
+            badgeColor = ClashEmerald,
+        )
+        Text(
+            text = stringResource(R.string.backup_summary_fmt, vault.items.size, totalChronicleDays, verifiedTags.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+
+        if (statusBanner != null) {
+            val (ok, msg) = statusBanner!!
+            val tone = if (ok) (if (palette.isDark) ClashEmeraldBright else ClashEmerald)
+            else (if (palette.isDark) ClashCrimsonBright else ClashCrimson)
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = tone,
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            ClashButton(
+                onClick = {
+                    scope.launch {
+                        val bundle = onExportBackup()
+                        val code = BackupCodec.encodeToCode(bundle)
+                        ClashDeepLinkLauncher.copyToClipboard(context, "CCBuddy Backup", code)
+                        statusBanner = true to "$exportedFmt (${code.length} chars)"
+                    }
+                },
+                tone = ClashButtonTone.GOLD,
+                compact = true,
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(stringResource(R.string.backup_copy_btn), maxLines = 1)
+            }
+            ClashButton(
+                onClick = { showRestoreDialog = true },
+                tone = ClashButtonTone.OAK,
+                compact = true,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.backup_restore_btn), maxLines = 1)
+            }
+        }
+
+        if (activeTag != null && onMarkTagVerified != null) {
+            ClashDivider()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.verify_row_title, activeTag),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.textPrimary,
+                    )
+                    Text(
+                        text = stringResource(if (isCurrentVerified) R.string.verify_row_done_desc else R.string.verify_row_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                    )
+                }
+                ClashButton(
+                    onClick = { showVerifyDialog = true },
+                    tone = if (isCurrentVerified) ClashButtonTone.OAK else ClashButtonTone.EMERALD,
+                    compact = true,
+                ) {
+                    Text(stringResource(if (isCurrentVerified) R.string.verify_recheck_btn else R.string.verify_btn), maxLines = 1)
+                }
+            }
+        }
     }
 }
 
@@ -636,7 +874,7 @@ private fun SettingsGuideRow(iconRes: Int, title: String, desc: String) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = if (palette.isDark) com.kuswa.clashtimer.ui.theme.ClashGoldBright else ClashGold,
+                tint = if (palette.isDark) ClashGoldBright else ClashGold,
                 modifier = Modifier.size(17.dp),
             )
         }
@@ -648,7 +886,13 @@ private fun SettingsGuideRow(iconRes: Int, title: String, desc: String) {
 }
 
 @Composable
-fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    @DrawableRes iconRes: Int? = null,
+    assetName: String? = null,
+    onChange: (Boolean) -> Unit,
+) {
     val palette = ClashTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -659,6 +903,21 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (assetName != null) {
+            AssetArtworkIcon(
+                assetName = assetName,
+                fallbackRes = iconRes ?: R.drawable.ic_info,
+                size = 20.dp,
+                tintFallback = if (checked) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textSecondary,
+            )
+        } else if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (checked) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         Text(
             text = label,
             modifier = Modifier.weight(1f),

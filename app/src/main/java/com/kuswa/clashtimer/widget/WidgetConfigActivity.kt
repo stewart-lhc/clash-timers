@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,7 +69,8 @@ import com.kuswa.clashtimer.ui.ClashCheckboxTile
 import com.kuswa.clashtimer.ui.ClashOutlinedText
 import com.kuswa.clashtimer.ui.ClashRadioTile
 import com.kuswa.clashtimer.ui.SectionHeaderRow
-import com.kuswa.clashtimer.ui.SegmentedPillBar
+import com.kuswa.clashtimer.ui.SegmentedIconPillBar
+import com.kuswa.clashtimer.ui.SegmentedTabItem
 import com.kuswa.clashtimer.ui.VisualWidgetPreviewCard
 import com.kuswa.clashtimer.ui.theme.ClashDisplayFont
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
@@ -198,7 +203,6 @@ private fun WidgetConfigScreen(
     var selectedTheme by remember(storedConfig) { mutableStateOf(storedConfig.themeStyle) }
 
     val strings = remember(context) { LocaleController.coreStrings(context) }
-    val zh = strings.isChinese
     val names = remember(userItems, context) { Names.get(context, LocaleController.resolvedLanguage(context)).withUser(userItems.names) }
 
     val tagsToPreview = if (useAllAccounts) {
@@ -256,7 +260,6 @@ private fun WidgetConfigScreen(
                 model = previewModel,
                 themeStyle = selectedTheme,
                 countdownStyle = settings.countdownStyle,
-                zh = zh,
                 availableAccountsCount = tagsToPreview.size,
                 previewModels = previewModels,
                 onSelectPreviewAccount = { manualPreviewTag = it },
@@ -274,6 +277,7 @@ private fun WidgetConfigScreen(
                 label = stringResource(R.string.config_accounts_all),
                 selected = useAllAccounts,
                 onClick = { useAllAccounts = true },
+                leadingIconRes = R.drawable.ic_globe,
             )
             accounts.orderedTags.forEach { tag ->
                 val appState = accounts.byTag[tag] ?: return@forEach
@@ -309,12 +313,13 @@ private fun WidgetConfigScreen(
             SectionHeaderRow(
                 title = stringResource(R.string.config_theme_title),
                 accentColor = ClashGold,
+                fallbackIconRes = R.drawable.ic_coc_nav_widgets,
             )
-            SegmentedPillBar(
+            SegmentedIconPillBar(
                 items = listOf(
-                    WidgetThemeStyle.CLASSIC_WOOD to stringResource(R.string.theme_classic_wood),
-                    WidgetThemeStyle.DARK_SLATE to stringResource(R.string.theme_dark_slate),
-                    WidgetThemeStyle.COMPACT_TOP3 to stringResource(R.string.theme_compact_top3),
+                    SegmentedTabItem(WidgetThemeStyle.CLASSIC_WOOD, stringResource(R.string.theme_classic_wood), R.drawable.ic_cat_building),
+                    SegmentedTabItem(WidgetThemeStyle.DARK_SLATE, stringResource(R.string.theme_dark_slate), R.drawable.ic_shield),
+                    SegmentedTabItem(WidgetThemeStyle.COMPACT_TOP3, stringResource(R.string.theme_compact_top3), R.drawable.ic_star_filled),
                 ),
                 selected = selectedTheme,
                 onSelect = { selectedTheme = it },
@@ -324,6 +329,8 @@ private fun WidgetConfigScreen(
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             ClashButton(onClick = onCancel, tone = ClashButtonTone.OAK, modifier = Modifier.weight(1f)) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.btn_cancel))
             }
             ClashButton(
@@ -348,6 +355,8 @@ private fun WidgetConfigScreen(
                 tone = ClashButtonTone.GOLD,
                 modifier = Modifier.weight(1f),
             ) {
+                Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.btn_save_refresh))
             }
         }

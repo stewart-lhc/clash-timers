@@ -250,6 +250,212 @@ async function loadVideosByIds(
   return map;
 }
 
+function buildArmyHaystack(army: {
+  titleEn: string;
+  titleZh: string;
+  coreUnits: string[];
+  parsedArmy: ParsedArmy | null;
+}): string {
+  const tokens: string[] = [army.titleEn, army.titleZh, ...army.coreUnits];
+  const p = army.parsedArmy;
+  if (p) {
+    if (p.archetypeKey) tokens.push(p.archetypeKey.replace(/_/g, " "));
+    if (p.style) tokens.push(p.style.replace(/_/g, " "));
+    for (const u of p.troops ?? []) tokens.push(u.name);
+    for (const u of p.spells ?? []) tokens.push(u.name);
+    for (const u of p.sieges ?? []) tokens.push(u.name);
+    for (const u of p.ccTroops ?? []) tokens.push(u.name);
+    for (const u of p.ccSpells ?? []) tokens.push(u.name);
+    for (const h of p.heroes ?? []) {
+      tokens.push(h.name);
+      if (h.petName) tokens.push(h.petName);
+      for (const eq of h.equipmentNames ?? []) tokens.push(eq);
+    }
+  }
+  return tokens.join(" ").toLowerCase();
+}
+
+interface ArmyFamilyMatcher {
+  key: string;
+  videoRegex: RegExp;
+  armyRegex: RegExp;
+}
+
+const ARMY_VIDEO_FAMILIES: ArmyFamilyMatcher[] = [
+  {
+    key: "electro_dragon",
+    videoRegex: /\b(?:electro\s*dragons?|e-?drags?)\b/i,
+    armyRegex: /electro\s*dragon|edrag|雷电飞龙|电龙/i,
+  },
+  {
+    key: "dragon_duke",
+    videoRegex: /\bdragon\s*duke\b/i,
+    armyRegex: /dragon\s*duke|飞龙公爵/i,
+  },
+  {
+    key: "root_rider",
+    videoRegex: /\b(?:root\s*riders?|rr)\b/i,
+    armyRegex: /root\s*rider|根蔓/i,
+  },
+  {
+    key: "yeti",
+    videoRegex: /\b(?:super\s*)?yetis?\b/i,
+    armyRegex: /yeti|大雪怪|雪怪/i,
+  },
+  {
+    key: "lalo",
+    videoRegex: /\b(?:la\s*lo|lava\s*loon|lava\s*hound)\b/i,
+    armyRegex: /lava\s*hound|ice\s*hound|lalo|lavaloon|熔岩猎犬|寒冰猎犬|狗球/i,
+  },
+  {
+    key: "rocket_balloon",
+    videoRegex: /\brocket\s*(?:balloons?|loons?)\b/i,
+    armyRegex: /rocket\s*balloon|火箭气球/i,
+  },
+  {
+    key: "thrower",
+    videoRegex: /\bthrowers?\b/i,
+    armyRegex: /thrower|巨矛投手/i,
+  },
+  {
+    key: "hybrid",
+    videoRegex: /\b(?:hybrid|miners?|hog\s*riders?)\b/i,
+    armyRegex: /hybrid|miner|hog\s*rider|矿工|野猪/i,
+  },
+  {
+    key: "witch",
+    videoRegex: /\b(?:super\s*)?witch(?:es)?\b/i,
+    armyRegex: /witch|女巫/i,
+  },
+  {
+    key: "barch",
+    videoRegex: /\b(?:super\s*)?(?:barch|barbarians?)\b/i,
+    armyRegex: /barch|barbarian|野蛮人/i,
+  },
+  {
+    key: "valkyrie",
+    videoRegex: /\bvalk(?:yrie)?s?\b/i,
+    armyRegex: /valkyrie|瓦基丽/i,
+  },
+  {
+    key: "bowler",
+    videoRegex: /\b(?:super\s*)?bowlers?\b/i,
+    armyRegex: /bowler|巨石投手|蓝胖/i,
+  },
+  {
+    key: "furnace",
+    videoRegex: /\bfurnace\b/i,
+    armyRegex: /furnace|熔炉/i,
+  },
+  {
+    key: "fireball",
+    videoRegex: /\bfireball\b/i,
+    armyRegex: /fireball|火球/i,
+  },
+  {
+    key: "goblin",
+    videoRegex: /\b(?:sneaky\s*)?goblins?\b/i,
+    armyRegex: /goblin|哥布林/i,
+  },
+  {
+    key: "pekka",
+    videoRegex: /\bp\.?e\.?k\.?k\.?a\.?\b/i,
+    armyRegex: /p\.?e\.?k\.?k\.?a|pekka|皮卡/i,
+  },
+  {
+    key: "queen_charge",
+    videoRegex: /\b(?:queen\s*(?:charge|walk)|qc)\b/i,
+    armyRegex: /queen\s*charge|healer|天女|天使/i,
+  },
+  {
+    key: "warden_charge",
+    videoRegex: /\bwarden\s*(?:charge|walk)\b/i,
+    armyRegex: /warden\s*charge|warden\s*walk|healer|天咏|天使/i,
+  },
+];
+
+function extractVideoFamilies(videoTitle: string): string[] {
+  const matched: string[] = [];
+  for (const matcher of ARMY_VIDEO_FAMILIES) {
+    if (matcher.videoRegex.test(videoTitle)) {
+      matched.push(matcher.key);
+    }
+  }
+  // Check generic dragon/hydra on a scrubbed title so "Electro Dragon", "Dragon Duke", and "Baby Dragon" don't false-trigger.
+  const scrubbedDragonTitle = videoTitle
+    .replace(/\belectro\s*dragons?\b/gi, " ")
+    .replace(/\bdragon\s*dukes?\b/gi, " ")
+    .replace(/\bbaby\s*dragons?\b/gi, " ");
+  if (/\b(?:hydra|super\s*dragons?|dragon\s*riders?|dragons?|drags?)\b/i.test(scrubbedDragonTitle)) {
+    matched.push("dragon");
+  }
+  return matched;
+}
+
+function armyHasFamily(armyHaystack: string, familyKey: string): boolean {
+  if (familyKey === "dragon") {
+    return /\b(?:dragon|super\s*dragon|dragon\s*rider|hydra)\b|飞龙|水龙|龙骑士/i.test(armyHaystack);
+  }
+  const matcher = ARMY_VIDEO_FAMILIES.find((m) => m.key === familyKey);
+  return matcher ? matcher.armyRegex.test(armyHaystack) : false;
+}
+
+export function isArmyVideoAligned(
+  army: {
+    thLevel: number;
+    titleEn: string;
+    titleZh: string;
+    coreUnits: string[];
+    parsedArmy: ParsedArmy | null;
+    sourceName: string;
+  },
+  video: {
+    title: string;
+    startSec: number;
+    thLevel?: number | null;
+  },
+): boolean {
+  const videoTitle = (video.title ?? "").trim();
+  if (!videoTitle) return false;
+
+  // Rule 1: Town Hall mismatch (only when video title explicitly names TH level(s))
+  const thMatches = [...videoTitle.matchAll(/\bth\s*(\d{1,2})\b/gi)]
+    .map((m) => Number(m[1]))
+    .filter((n) => Number.isFinite(n) && n >= 4 && n <= 30);
+  if (thMatches.length > 0 && !thMatches.includes(army.thLevel)) {
+    return false;
+  }
+
+  const armyHaystack = buildArmyHaystack(army);
+  const videoFamilies = extractVideoFamilies(videoTitle);
+  const matchingFamilies = videoFamilies.filter((fk) => armyHasFamily(armyHaystack, fk));
+
+  // Rule 2: Multi-army compilation video at startSec=0 must explicitly name a matching army family
+  const isCompilationTitle =
+    /\b(?:top\s*\d+|best\s*\d+|\d+\s+(?:best\s+)?(?:th\s*\d+\s+)?(?:armies|attack\s+strateg(?:y|ies)|strategies)|these\s+\d+|you\s+only\s+need\s+these\s+\d+)\b/i.test(
+      videoTitle,
+    );
+  if (video.startSec <= 0 && isCompilationTitle && matchingFamilies.length === 0) {
+    return false;
+  }
+
+  // Rule 3: When video title specifies troop/strategy families, at least one must exist in the army
+  if (videoFamilies.length > 0 && matchingFamilies.length === 0) {
+    return false;
+  }
+
+  // Rule 4: Blueprint roundup generic titles (e.g. "Copy TH18 Army Link") shouldn't carry unrelated video without matching family
+  if (
+    army.sourceName === "blueprint" &&
+    videoFamilies.length === 0 &&
+    /\b(?:copy\b.*army\s*link|triple\s+any\s+base|top\s+\d+)\b/i.test(army.titleEn)
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 function resolveVideosForItem(
   byId: Map<string, RawVideoRow>,
   exactVideoId: string | null,
@@ -343,13 +549,29 @@ function mapArmyRow(
 ): LibraryArmyDto {
   const parsedArmy = safeParsedArmy(row.parsed_army_json);
   const archetypeKey = parsedArmy?.archetypeKey ?? row.style;
-  const { primaryVideo, altVideo, videoMatchType } = resolveVideosForItem(
-    byId,
-    row.video_id,
-    row.video_start_sec,
-  );
   const rawTags = safeJsonArray(row.tags_json);
-  const hasExactVideo = Boolean(row.video_id && row.video_id.trim());
+  const coreUnits = safeJsonArray(row.core_units_json);
+  const resolved = resolveVideosForItem(byId, row.video_id, row.video_start_sec);
+  const videoAligned =
+    resolved.primaryVideo !== null &&
+    isArmyVideoAligned(
+      {
+        thLevel: row.th_level,
+        titleEn: row.title_en,
+        titleZh: row.title_zh,
+        coreUnits,
+        parsedArmy,
+        sourceName: row.source_name,
+      },
+      {
+        title: resolved.primaryVideo.title,
+        startSec: resolved.primaryVideo.startSec,
+      },
+    );
+  const primaryVideo = videoAligned ? resolved.primaryVideo : null;
+  const altVideo = videoAligned ? resolved.altVideo : null;
+  const videoMatchType: "exact" | "none" = primaryVideo ? resolved.videoMatchType : "none";
+  const hasExactVideo = Boolean(primaryVideo);
   const qualityTier = computeQualityTier("army", row.source_name, hasExactVideo, row.upvotes, row.copy_count);
   const sourceLabel = formatSourceLabelZh(row.source_name, row.region);
   const tags = enrichArmyTagsZh({
@@ -372,7 +594,7 @@ function mapArmyRow(
     scenario: row.scenario,
     difficulty: row.difficulty,
     tags,
-    coreUnits: safeJsonArray(row.core_units_json),
+    coreUnits,
     titleZh: row.title_zh,
     titleEn: row.title_en,
     summaryZh,
@@ -635,6 +857,7 @@ export async function handleListArmies(url: URL, env: WorkerEnv): Promise<Respon
         ? `${hasExactVideoExpr} DESC, published_at DESC, upvotes DESC`
         : `(upvotes + copy_count * 2 + CASE WHEN video_id IS NOT NULL AND video_id != '' THEN 40 ELSE 0 END + CAST(MAX(0, published_at - 1767225600) / 86400 AS INTEGER)) DESC, published_at DESC`;
 
+  const fetchLimit = hasVideo ? Math.min(120, limit * 4) : limit;
   const countRow = await db
     .prepare(`SELECT COUNT(*) AS cnt FROM army_comps WHERE ${whereSql}`)
     .bind(...params)
@@ -648,19 +871,44 @@ export async function handleListArmies(url: URL, env: WorkerEnv): Promise<Respon
        ORDER BY ${orderSql}
        LIMIT ? OFFSET ?`,
     )
-    .bind(...params, limit, offset)
+    .bind(...params, fetchLimit, offset)
     .all<RawArmyRow>();
 
   const rows = rowsRes.results ?? [];
   const byId = await loadVideosByIds(db, rows.map((r) => r.video_id));
-  const items = rows.map((row) => mapArmyRow(row, byId, lang));
-  const total = Number(countRow?.cnt ?? items.length);
+  const rawTotal = Number(countRow?.cnt ?? rows.length);
 
+  if (hasVideo) {
+    const kept: LibraryArmyDto[] = [];
+    let consumed = 0;
+    for (let i = 0; i < rows.length; i += 1) {
+      consumed = i + 1;
+      const mapped = mapArmyRow(rows[i]!, byId, lang);
+      if (mapped.primaryVideo !== null) {
+        kept.push(mapped);
+        if (kept.length >= limit) break;
+      }
+    }
+    const nextOffset = offset + consumed;
+    const moreRowsExist = nextOffset < rawTotal && rows.length > consumed ? true : rows.length >= fetchLimit && nextOffset < rawTotal;
+    return jsonRes(
+      {
+        items: kept,
+        total: rawTotal,
+        hasMore: moreRowsExist,
+        nextOffset,
+      },
+      200,
+      { "Cache-Control": "public, max-age=300" },
+    );
+  }
+
+  const items = rows.map((row) => mapArmyRow(row, byId, lang));
   return jsonRes(
     {
       items,
-      total,
-      hasMore: offset + items.length < total,
+      total: rawTotal,
+      hasMore: offset + items.length < rawTotal,
       nextOffset: offset + items.length,
     },
     200,

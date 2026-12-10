@@ -1,0 +1,36 @@
+name: "📦 Unknown Game Item / 上报游戏新物品"
+description: "Report a new building, troop, spell, hero, or pet ID after a CoC update / 上报版本更新后未识别的新物品 ID"
+title: "[Game Data]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If CC Buddy displays `New building`, `New squad`, etc., open **Settings → Unknown items** to find the numeric ID and submit it here.
+        如果软件中出现「新建筑 / 新兵种」等占位名称，请在 **设置 → 未知物品** 中查看数字 ID 并填表提交。
+  - type: input
+    id: item_id
+    attributes:
+      label: "Numeric Item ID / 物品数字 ID"
+      placeholder: "e.g., 1000123"
+    validations:
+      required: true
+  - type: input
+    id: item_name
+    attributes:
+      label: "In-Game Name (ZH / EN) / 游戏内准确名称"
+      placeholder: "e.g., Multi-Gear Tower / 多功能改装塔"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: "Category / 物品分类"
+      options:
+        - "Building or Trap / 建筑或陷阱"
+        - "Troop or Siege / 兵种或攻城机器"
+        - "Spell / 法术"
+        - "Hero, Pet or Equipment / 英雄、战宠或装备"
+        - "Builder Base / 夜世界"
+    validations:
+      required: true

@@ -1,174 +1,180 @@
-# Clash Timers
+<div align="center">
 
-[![Latest release](https://img.shields.io/github/v/release/Kuswaa/clash-timers)](https://github.com/Kuswaa/clash-timers/releases/latest)
+**English** | [简体中文](README.zh-CN.md)
+
+[Download APK](https://github.com/stewart-lhc/clash-timers/releases/latest) · [Features](#everything-in-your-command-center) · [Quick Start](#60-second-quick-start) · [Roadmap](ROADMAP.md) · [Suggest a Feature](https://github.com/stewart-lhc/clash-timers/issues/new/choose)
+
+</div>
+
+<p align="center">
+  <img src="./assets/readme/hero-en.png" width="100%" alt="CC Buddy: Clash of Clans Command Center and live Android home-screen widget">
+</p>
+
+<div align="center">
+
+[![Download Latest APK](https://img.shields.io/badge/Download_Latest_APK-Get_Free_APK-5FA343?style=for-the-badge&logo=android&logoColor=white)](https://github.com/stewart-lhc/clash-timers/releases/latest)
+[![Product Roadmap](https://img.shields.io/badge/Product_Roadmap-See_Whats_Next-E6BF5C?style=for-the-badge&logo=roadmap&logoColor=black)](ROADMAP.md)
+[![Vote or Suggest Feature](https://img.shields.io/badge/Shape_the_App-Open_an_Issue-4C86C6?style=for-the-badge&logo=github&logoColor=white)](https://github.com/stewart-lhc/clash-timers/issues/new/choose)
+
+[![Latest Release](https://img.shields.io/github/v/release/stewart-lhc/clash-timers?color=E6BF5C&label=Release)](https://github.com/stewart-lhc/clash-timers/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/stewart-lhc/clash-timers?style=social)](https://github.com/stewart-lhc/clash-timers/stargazers)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
-[![License: MIT](https://img.shields.io/github/license/Kuswaa/clash-timers)](LICENSE)
+![22 Languages](https://img.shields.io/badge/Languages-22_Official_CoC-7AB1EC)
+[![License: MIT](https://img.shields.io/github/license/stewart-lhc/clash-timers)](LICENSE)
 
-A home screen widget for Android that shows your Clash of Clans builder, laboratory and pet house timers at a glance. It works fully offline: no account, no server, no ads and no internet permission.
+</div>
+
+> **Unofficial fan project** — not affiliated with or endorsed by Supercell. If CC Buddy saves your builders or war hits, please give the repo a **⭐ Star** to help more Chiefs discover it!
+
+---
+
+## Live Proof on Your Home Screen
+
+No need to open Clash of Clans just to check when a builder finishes, whether your Lab is idle, or how much boost time is left. Everything ticks live on your launcher and updates immediately when you stack potions, snacks, or helpers.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/hero.png" width="380" alt="CC Buddy home-screen widget showing Home Builders, Goblin Builder, Lab, Pet House, and Helpers">
+      <br/><sub><b>Live Widget View</b> — Builders, Goblin Builder, Lab, Pets &amp; Helper status</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/potion-active.png" width="380" alt="CC Buddy widget with Builder Potion active and countdowns accelerated">
+      <br/><sub><b>Instant Boost Stacking</b> — Tap Builder Potion, Study Soup, or Bite and watch every timer update</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Everything in Your Command Center
 
 <p align="center">
-  <img src="docs/screenshots/hero.png" alt="The Clash Timers widget showing builder, lab and pet upgrades with live countdowns" width="420">
+  <img src="./assets/readme/command-center-en.svg" width="100%" alt="CC Buddy 6 core modules: Timers and 4 Helpers, War CWL and Raid Radar, Maxing and Ore Planners, Base and Army Library, Home-Screen Widgets, and 5 Shareable Posters">
 </p>
 
-> This is an unofficial fan project and is not endorsed by Supercell. See the [disclaimer](#disclaimer).
+- **Real Finish Times & 4 Helpers**: Tracks Home Builders, Laboratory, Pet House, Builder Base (Master Builder + O.T.T.O), Goblin Builder & Goblin Researcher, plus **Builder's Apprentice, Lab Assistant, Alchemist, and Prospector** — calculating actual finish times including upcoming helper sessions and stacked **Potions / Builder Bite / Study Soup**.
+- **Scroll-Free Priority Radar**: Urgent actions float right to the top of both the app and widget — remaining **War / CWL attacks**, **Capital Raid Weekend attacks** (`5` base + `1` bonus), **Boost waste alerts**, idle Builders/Lab/Pets, and cooled-down Helpers.
+- **War, CWL & Capital Raid Hub**: Multi-account duty matrix at a glance, live Regular War & CWL round scoreboard, unattacked clanmate list, CWL standings & bonus-medal candidate ranking, Clan Games progress, and War Log.
+- **Full Village Maxing & Strategic Planners**: Per-category completion % (Defenses, Traps, Buildings, Walls, Heroes, Equipment, Lab, Pets, Builder Base), **Hero Equipment Ore Planner**, **Magic Books Value Advisor**, **Achievement Gem Helper**, **ZapQuake Spell Calculator**, **Events Calendar**, **Village Chronicle** streaks, and **ClashKing Legend Insights**.
+- **Tactical Base & Army Library + Personal Vault**: Browse curated Town Hall & Builder Hall layouts and army compositions with **1-tap in-game copy links** (plus CN server short-code support), **Army Readiness Checker** against your synced levels, and your own **Personal Vault** with win/loss tracking.
+- **Three Desktop Widget Themes**: Switch between **Classic Wood**, **Obsidian**, and **One-Page Brief** (`COMPACT_TOP3`), complete with a pinned priority strip, bottom multi-account quick tabs, and exact alarm updates.
+- **5 Clash-Styled Share Posters (with Privacy Mask & QR)**: Export high-res posters for **Village Resume**, **War Reminder**, **CWL Standings & Bonus**, **Legend Day Report**, and **Base/Army Tactics** — with one-tap player-tag masking (`#••••••`) and an embedded GitHub QR code.
+- **22 Official Clash Languages**: Maps 1:1 to official Supercell item names across English, 简体中文, 繁體中文, 日本語, 한국어, Français, Deutsch, Español, and 14 more languages.
 
-## Features
+---
 
-- **Every timer in one widget:** all your builders, the Goblin Builder and Goblin Researcher during events, the laboratory and the pet house, with progress bars and icons.
-- **Live countdowns or finish times:** times tick every second on the home screen, without opening the app. In Settings you can show the finish time instead (`Thu 18:36`), or both (`1d 4h · Thu 18:36`).
-- **Real finish times:** the in-game timer ignores helpers you haven't used yet. Clash Timers includes the coming Builder's Apprentice and Lab Assistant sessions, so you see when an upgrade will really finish.
-- **Potions and snacks:** tap to add a Builder Potion, Research Potion, Pet Potion, Builder Bite or Study Soup, and every countdown updates straight away. Boosts stack the same way they do in the game. Tap `−` to undo. Potions running in the game are picked up from the export.
-- **Helpers:** tap `+` on a row to put the Apprentice or Lab Assistant on that upgrade. The bottom line shows what each helper is doing, its cooldown, or that it's ready again.
-- **Notifications:** get told the moment a builder, the lab or the pet house is free, or a helper is ready. Tapping the notification opens Clash of Clans.
-- **Sync from the game:** add the **Clash Sync** tile to Quick Settings, then copy the data in Clash, pull down the notification shade and tap the tile.
-- **Several villages:** each village is saved separately, so syncing a second account doesn't overwrite the first. The widget shows the village you synced last.
-- **New game items:** things from a game update that the app doesn't know yet show as `New building`, `New squad` and so on. In the app's **Unknown items** section you can give them a name and an image.
-- **Any size:** at 4×5 you see everything; resize it smaller and the rows shrink, down to one line per section.
-- **Adjustable:** if Supercell rebalances something, you can change potion strength, helper savings, the helper interval and the builder count in Settings.
+## How Sync Works
 
 <p align="center">
-  <img src="docs/screenshots/potion-active.png" alt="The widget with a Builder Potion running: the potion button shows the time left and the builder countdowns are shorter" width="420">
+  <img src="./assets/readme/sync-flow-en.svg" width="100%" alt="Three-step workflow: copy export in Clash of Clans, 1-tap sync anywhere, live offline widget plus optional live war sync">
 </p>
 
-## Install
+1. **Copy**: In Clash of Clans, open **Settings → More Settings → Data Export → Copy**.
+2. **Sync**: Tap **Sync** on the widget, tap the **Clash Sync** Quick Settings tile, or share the copied text directly to **CC Buddy** via Android System Share.
+3. **Track**: Each village tag is saved separately, so switching between main and mini accounts never overwrites anything. All timers run **100% locally** from the export timestamp.
 
-Clash Timers isn't on the Play Store, so you install the APK yourself.
+---
 
-1. On your phone, download `ClashTimers-<version>.apk` from the [latest release](https://github.com/Kuswaa/clash-timers/releases/latest).
-2. Open the file. If Android asks, allow installs from your browser or file manager.
-3. Optional: compare the file's SHA-256 checksum with the one in the release notes.
+## 60-Second Quick Start
 
-Requires Android 8.0 or newer.
+1. **Download the APK**: Grab the latest signed `CCBuddy-<version>.apk` from [**GitHub Releases**](https://github.com/stewart-lhc/clash-timers/releases/latest) (requires Android 8.0+).
+2. **Install & Open Once**: Allow installs from your browser/file manager if prompted, then open CC Buddy to choose your language and Chief display name.
+3. **Add the Widget**: Long-press your home screen → **Widgets** → **CC Buddy** (recommended `4×5`, also scales down smoothly).
+4. **Sync Your First Village**: Copy your **Data Export** in Clash of Clans, tap **Sync** on the widget (or add the **Clash Sync** Quick Settings tile so you can sync without leaving the game).
+5. *(Optional)* **Enable Live War & Library Sync**: In **Settings → Online Sync**, enable live API enrichment for real-time War/CWL scoreboards, Raid Weekend tracking, and Legend League stats.
 
-## Setup
+---
 
-1. **Open the app once.** It asks for the name to show on the widget. If you skip this, it shows "Chief".
-2. **Add the widget.** Long-press your home screen, choose **Widgets**, find **Clash Timers** and place it. The default size is 4×5.
-3. **Sync your village.** In Clash of Clans, go to **Settings → Data Export → Copy**. Go back to your home screen and tap **Sync** on the widget.
-4. **Allow notifications** if you want finish alerts. You can turn them on under **Settings → Notifications** in the app.
-5. **Optional: add the Clash Sync tile.** Pull down the notification shade, edit the Quick Settings tiles and drag **Clash Sync** in. Then you can sync without leaving the game.
+## Privacy & Offline-First Architecture
 
-### Battery and auto-start
+- **Zero Supercell Login, Zero Ads, Zero Tracking**: CC Buddy never asks for your Supercell ID, email, or password, and contains no ad networks or analytics SDKs.
+- **Offline-First Core**: Every upgrade timer, helper cooldown, potion calculation, and home-screen widget works **100% offline** using only the official JSON you choose to copy.
+- **Optional Network Access**: `INTERNET` is used **only** when you opt into live War/CWL/Raid/Legend stats or online Base/Army Library previews via the [`ccbuddy-api`](worker/) proxy (built for public Supercell Clash API endpoints).
+- **Local-Only Storage & No Cloud Backup**: Village exports, settings, and crash logs stay in private app storage on your device (`allowBackup="false"`). You can export/import portable backups manually via **Local Backup**.
 
-Many phones stop background apps to save battery, which can make notifications arrive late or stop after a reboot. To prevent that, open the app, go to **Settings → App settings (battery, auto-start)**, and then:
+---
 
-- Set battery use to **Unrestricted** (some phones call it **No restrictions**).
-- Turn on **Auto-start** if your phone has it. Tecno, Infinix, Xiaomi, Oppo, Vivo and others often do.
+## 🗺️ Product Roadmap & Community Direction
 
-## How sync works
+CC Buddy is actively shaped by players. You can inspect upcoming milestones in [**ROADMAP.md**](ROADMAP.md) ([中文路线图](ROADMAP.zh-CN.md)) and vote with **👍** or propose new ideas directly in [**GitHub Issues**](https://github.com/stewart-lhc/clash-timers/issues/new/choose).
 
-The game doesn't offer a live connection, so the widget works from the **village data export** you copy in the game.
+| Stage | Status | Key Focus |
+| :--- | :--- | :--- |
+| **v1.5.0** | ✅ Shipped | Full Village Maxing %, Ore Planner, CWL Bonus & War Log, ZapQuake, Events Calendar, ClashKing Insights |
+| **v1.6.0** | ✅ Shipped | 5 Share Posters + GitHub QR Referral, Village Chronicle, Personal Vault, Local Backup, Verified Tags |
+| **v1.7.0** | 🎯 Community Voted | Smart Builder Schedule Optimizer, 1-Tap Text War Briefings, Equipment Ore Simulator, Compact 2×2 Mini-Widget |
+| **v2.0+** | 🔭 Open for Proposals | In-App Release Checker, Wear OS Glance Tile, Bring-Your-Own-Cloud (WebDAV) Sync |
 
-1. **Copy:** the export is a block of text the game puts on your clipboard. It lists your upgrades and how much time each had left when you copied it.
-2. **Sync:** when you tap Sync (on the widget, the Clash Sync tile or in the app), the app reads the clipboard once, checks that it's a village export and saves the timers under that village's tag. It doesn't read the clipboard at any other time. Android 12 and newer may show a "pasted from clipboard" message, which is normal.
-3. **Countdown:** the export records when it was copied, so timers stay correct even if you sync a while later. From then on the app works out the remaining time on the phone.
+---
 
-Sync again whenever you start a new upgrade or change something in the game. The widget can't see the game by itself.
+## Reference & Troubleshooting
 
-## Privacy
+<details>
+<summary><b>🔋 Battery & Auto-Start Tips (keep finish alerts on time)</b></summary>
 
-**The app has no internet permission**, so it can't send anything anywhere. You can check this in the [manifest](app/src/main/AndroidManifest.xml).
+Many Android OEMs kill background alarms to save battery. Open **Settings → App settings (battery, auto-start)** inside CC Buddy and configure:
+- Set battery optimization to **Unrestricted** / **No restrictions**.
+- Enable **Auto-start** if available (Xiaomi / HyperOS, OPPO / ColorOS, vivo / OriginOS, Tecno, Infinix, Samsung Sleeping Apps).
 
-- There's no account, analytics, ads or tracking.
-- It only reads the clipboard when you tap Sync.
-- Your village data, settings and the names and images you add are stored in the app's private storage on your phone.
-- Crash reports stay on your phone too. You choose whether to copy one and share it.
-- The app opts out of Android backups and device-to-device transfers, so its data isn't copied to Google or to a new phone.
+</details>
 
-| Permission | Why it's needed |
-|---|---|
-| Exact alarms (`USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM`) | Update the widget at the exact moment a timer finishes |
-| Notifications (`POST_NOTIFICATIONS`) | Tell you when a builder, the lab or the pet house is free, or a helper is ready |
-| Run at startup (`RECEIVE_BOOT_COMPLETED`) | Set the alarms again after a reboot |
+<details>
+<summary><b>🔐 Android Permissions Explained</b></summary>
 
-## FAQ
+| Permission | Why It Is Used |
+| :--- | :--- |
+| `USE_EXACT_ALARM` / `SCHEDULE_EXACT_ALARM` | Refresh widget countdowns and finish alerts at the exact second |
+| `POST_NOTIFICATIONS` | Notify when Builders, Lab, Pets, Helpers, War, or Raid attacks need attention |
+| `RECEIVE_BOOT_COMPLETED` | Re-register timer alarms automatically after a phone reboot |
+| `INTERNET` / `ACCESS_NETWORK_STATE` | *Optional* live War/CWL/Player API & Tactical Library image/data fetching |
 
-**Why does the widget show a shorter time than the game?**
-The game's timer doesn't count helper sessions that haven't happened yet. The widget does, so it shows the predicted finish. The next helper session is exact. Later ones are a best case, because a session only starts once you're in the game. Each sync corrects the prediction.
+</details>
 
-**Sync failed. What should I do?**
-Copy the data again in the game (**Settings → Data Export → Copy**) and tap Sync straight away. Sync fails if the clipboard holds something else, or if the export is older than the one already saved.
+<details>
+<summary><b>❓ Frequently Asked Questions</b></summary>
 
-**The widget's countdowns don't tick on my launcher.**
-Some launchers don't draw live countdowns properly. Turn off **Live seconds countdown** in the app and the widget shows times like `1d 20h` instead.
+- **Why does the widget show a shorter finish time than the game?**
+  The in-game timer ignores helper sessions you have not triggered yet. CC Buddy factors in upcoming Builder's Apprentice & Lab Assistant cycles so you see the realistic finish time. Each sync recalibrates the prediction.
+- **Sync failed — what should I do?**
+  Copy your village export again in CoC (**Settings → More Settings → Data Export → Copy**) and tap Sync immediately. Sync rejects non-export clipboard text or exports older than your latest saved snapshot.
+- **A row shows `New building` or `New squad`.**
+  A fresh Supercell game update added a new item ID. You can name it immediately under **Settings → Unknown items**, and submit the ID via the [Unknown Item Issue form](https://github.com/stewart-lhc/clash-timers/issues/new?template=unknown_item.yml) so the next release includes its official name & icon.
+- **Can this get my account banned?**
+  CC Buddy never automates gameplay, hooks the game client, or logs into your account. It reads only the official Data Export text and public API endpoints.
 
-**Notifications arrive late or not at all.**
-Follow the [battery and auto-start](#battery-and-auto-start) steps, and check that notifications are on in the app's Settings.
+</details>
 
-**A row says `New building` or `New squad`.**
-That's something new from a game update which the app doesn't have a name for yet. Open the app's **Unknown items** section: you can type its name and pick an image for it there, and the widget uses them straight away. It would also help if you [open an issue](https://github.com/Kuswaa/clash-timers/issues/new/choose) with the number shown there, so the next version knows it.
+<details>
+<summary><b>🛠️ Building from Source & Project Layout</b></summary>
 
-**I play two accounts.**
-Each village is saved separately. Sync the account you want to see; the widget shows the one you synced last, and notifications keep coming for both.
-
-**Does it support the Builder Base?**
-No, only the home village.
-
-**Can this get my account banned?**
-The app doesn't connect to the game or change it, and it doesn't automate anything. It only reads the text that the game's own export button copies. It's still an unofficial app, and Supercell's rules are theirs to decide.
-
-**The app crashed. How do I report it?**
-Open the app, find **Last crash**, tap **Copy** and paste the report into a [bug report](https://github.com/Kuswaa/clash-timers/issues/new/choose).
-
-## Building from source
-
-You'll need:
-
-- [Android Studio](https://developer.android.com/studio), or the Android SDK with platform 37 installed.
-- JDK 25. Android Studio's bundled JDK works, and Gradle downloads one if it can't find it.
-
-Android Studio finds the SDK by itself. If you only use the command line, set `ANDROID_HOME` to your SDK folder first.
+Requirements: Android Studio (or Android SDK platform 37) + JDK 25.
 
 ```sh
-git clone https://github.com/Kuswaa/clash-timers.git
+git clone https://github.com/stewart-lhc/clash-timers.git
 cd clash-timers
-./gradlew :app:testDebugUnitTest   # run the unit tests
-./gradlew assembleDebug            # debug build you can install right away
+./gradlew :app:testDebugUnitTest   # run unit tests
+./gradlew assembleDebug            # build debug APK
+./gradlew archiveRelease           # build signed release APK -> CCBuddy-<version>.apk
 ```
 
-### Release build
-
-```sh
-./gradlew assembleRelease
-```
-
-Android only installs signed APKs. Without a keystore this produces `app-release-unsigned.apk`, so create your own:
-
-```sh
-keytool -genkeypair -v -keystore my-release.jks -alias mykey -keyalg RSA -keysize 4096 -validity 18250
-```
-
-Then put its details in `~/.android-signing/clashtimers/keystore.properties`:
-
-```properties
-storeFile=/absolute/path/to/my-release.jks
-storePassword=your-store-password
-keyAlias=mykey
-keyPassword=your-key-password
-```
-
-To keep this file somewhere else, pass `-PclashtimersSigning=/path/to/keystore.properties`. Never commit your keystore or this file.
-
-The signed APK is written to `app/build/outputs/apk/release/`. Android won't install it over the official release because the signatures differ, so uninstall that version first.
-
-### Project layout
+Release signing uses `~/.android-signing/clashtimers/keystore.properties` (never committed). Keep R8 disabled (`optimization.enable = false`) for Android 10 compatibility.
 
 | Path | Contents |
-|---|---|
-| `app/src/main/java/.../core` | Export parser, timer engine and widget model (plain Kotlin, unit tested) |
-| `app/src/main/java/.../widget` | The RemoteViews widget |
-| `app/src/main/java/.../sync` | Reading the clipboard and saving the result |
-| `app/src/test/resources/fixtures` | Anonymized village exports used by the tests |
-| `tools/` | Node scripts that regenerate the names, upgrade times and icons from [clash-of-clans-data](https://github.com/chiefpansancolt/clash-of-clans-data) |
+| :--- | :--- |
+| `app/src/main/java/.../core` | Export parser, piecewise timer math, maxing/ore planners, share card models |
+| `app/src/main/java/.../widget` | `RemoteViews` desktop widget themes, priority strip & exact alarms |
+| `app/src/main/java/.../share` | Canvas poster renderer for all 5 Clash share cards + QR footer |
+| `app/src/main/java/.../ui` | 5-tab Jetpack Compose command center UI |
+| `worker/` | Optional Cloudflare Worker proxy (`ccbuddy-api`) for Supercell API |
+| `tools/` | Asset generators (`gen_share_art.py`, `gen_github_qr.py`, `build_i18n.py`) |
 
-This is a solo project, so pull requests aren't accepted, but bug reports and ideas are very welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+</details>
 
-## License
+---
 
-The code is under the [MIT License](LICENSE). That doesn't cover the game art and data, or the font. See [NOTICE](NOTICE) for details.
+## Credits, License & Disclaimer
 
-## Disclaimer
-
-This material is unofficial and is not endorsed by Supercell. For more information see Supercell's Fan Content Policy: [www.supercell.com/fan-content-policy](https://www.supercell.com/fan-content-policy).
-
-Clash of Clans names and images are the property of Supercell.
+- Originally forked from and grateful to [**Kuswaa/clash-timers**](https://github.com/Kuswaa/clash-timers) for the clean offline timer foundation.
+- Source code is licensed under the [**MIT License**](LICENSE). Game art, icons, and font attributions are documented in [**NOTICE**](NOTICE).
+- *This content is not affiliated with, endorsed, sponsored, or specifically approved by Supercell and Supercell is not responsible for it. For more information see Supercell's Fan Content Policy: [www.supercell.com/fan-content-policy](https://www.supercell.com/fan-content-policy).*

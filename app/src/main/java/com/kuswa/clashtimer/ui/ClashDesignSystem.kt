@@ -252,6 +252,13 @@ fun ClashSectionRibbon(
     ) {
         if (assetName != null && fallbackIconRes != null) {
             AssetArtworkIcon(assetName = assetName, fallbackRes = fallbackIconRes, size = 20.dp)
+        } else if (fallbackIconRes != null) {
+            Icon(
+                painter = painterResource(fallbackIconRes),
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(18.dp),
+            )
         }
         Text(
             text = title,
@@ -285,15 +292,33 @@ fun ClashBadge(
     textColor: Color,
     modifier: Modifier = Modifier,
     borderColor: Color? = null,
+    @DrawableRes leadingIconRes: Int? = null,
+    assetName: String? = null,
 ) {
     val shape = RoundedCornerShape(6.dp)
-    Box(
+    Row(
         modifier = modifier
             .clip(shape)
             .background(bgColor)
             .padding(horizontal = 7.dp, vertical = 2.5.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (assetName != null) {
+            AssetArtworkIcon(
+                assetName = assetName,
+                fallbackRes = leadingIconRes ?: com.kuswa.clashtimer.R.drawable.ic_info,
+                size = 14.dp,
+                tintFallback = textColor,
+            )
+        } else if (leadingIconRes != null) {
+            Icon(
+                painter = painterResource(leadingIconRes),
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(12.dp),
+            )
+        }
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
@@ -386,6 +411,9 @@ fun ClashChoiceChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     activeTone: ClashButtonTone = ClashButtonTone.GOLD,
+    @DrawableRes leadingIconRes: Int? = null,
+    assetName: String? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
     val palette = ClashTheme.colors
     val shape = RoundedCornerShape(8.dp)
@@ -402,21 +430,60 @@ fun ClashChoiceChip(
         palette.slotBg to palette.textSecondary
     }
 
-    Box(
+    Row(
         modifier = modifier
             .clip(shape)
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+            .padding(
+                start = 11.dp,
+                end = if (onRemove != null) 6.dp else 11.dp,
+                top = 6.dp,
+                bottom = 6.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        if (assetName != null) {
+            AssetArtworkIcon(
+                assetName = assetName,
+                fallbackRes = leadingIconRes ?: com.kuswa.clashtimer.R.drawable.ic_cat_troop,
+                size = 16.dp,
+                tintFallback = txt,
+            )
+        } else if (leadingIconRes != null) {
+            Icon(
+                painter = painterResource(leadingIconRes),
+                contentDescription = null,
+                tint = txt,
+                modifier = Modifier.size(14.dp),
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = txt,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        if (onRemove != null) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(txt.copy(alpha = 0.14f))
+                    .clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(com.kuswa.clashtimer.R.drawable.ic_close),
+                    contentDescription = null,
+                    tint = txt,
+                    modifier = Modifier.size(11.dp),
+                )
+            }
+        }
     }
 }
 
@@ -430,6 +497,7 @@ fun ClashRadioTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    @DrawableRes leadingIconRes: Int? = null,
 ) {
     val palette = ClashTheme.colors
     val accent = if (palette.isDark) ClashGoldBright else ClashGold
@@ -458,6 +526,14 @@ fun ClashRadioTile(
                         .background(accent),
                 )
             }
+        }
+        if (leadingIconRes != null) {
+            Icon(
+                painter = painterResource(leadingIconRes),
+                contentDescription = null,
+                tint = if (selected) accent else palette.textSecondary,
+                modifier = Modifier.size(16.dp),
+            )
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -561,11 +637,37 @@ fun ClashMiniIconBtn(
 }
 
 /**
- * Clean flat segmented bar matching Obsidian Command style.
+ * Segmented tab descriptor pairing a clear icon with a concise label.
+ */
+data class SegmentedTabItem<T>(
+    val value: T,
+    val label: String,
+    @DrawableRes val iconRes: Int? = null,
+    val assetName: String? = null,
+)
+
+/**
+ * Clean flat segmented bar matching Obsidian Command style, supporting icon + label tabs.
  */
 @Composable
 fun <T> ClashSegmentedBar(
     items: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ClashSegmentedBar(
+        tabItems = items.map { SegmentedTabItem(it.first, it.second) },
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+    )
+}
+
+@Composable
+@JvmName("ClashSegmentedTabBar")
+fun <T> ClashSegmentedBar(
+    tabItems: List<SegmentedTabItem<T>>,
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
@@ -582,24 +684,82 @@ fun <T> ClashSegmentedBar(
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        for ((value, label) in items) {
-            val isSelected = value == selected
-            Box(
+        for (item in tabItems) {
+            val isSelected = item.value == selected
+            val contentTint = if (isSelected) activeText else palette.textSecondary
+            Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(7.dp))
                     .background(if (isSelected) activeBg else Color.Transparent)
-                    .clickable { if (!isSelected) onSelect(value) }
+                    .clickable { if (!isSelected) onSelect(item.value) }
                     .padding(vertical = 7.dp, horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
             ) {
+                if (item.assetName != null && item.iconRes != null) {
+                    AssetArtworkIcon(
+                        assetName = item.assetName,
+                        fallbackRes = item.iconRes,
+                        size = 14.dp,
+                        tintFallback = contentTint,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                } else if (item.iconRes != null) {
+                    Icon(
+                        painter = painterResource(item.iconRes),
+                        contentDescription = null,
+                        tint = contentTint,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(
-                    text = label,
+                    text = item.label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) activeText else palette.textSecondary,
+                    color = contentTint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Calm neutral guidance banner used when server data could not be loaded after automatic retries.
+ */
+@Composable
+fun FriendlyNetworkNoticeCard(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+) {
+    val palette = ClashTheme.colors
+    val accent = if (palette.isDark) ClashGoldBright else ClashGold
+    ClashPanelCard(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                painter = painterResource(com.kuswa.clashtimer.R.drawable.ic_info),
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                )
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
                 )
             }
         }

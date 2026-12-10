@@ -245,7 +245,10 @@ class Export3Test {
             "Synced TH18 · 6 builder jobs + Goblin · lab: Baby Dragon → 12 · pet: Angry Jelly → 10 · builder potion 2m left",
             o.describe(names),
         )
-        assertEquals("Sync failed: Clipboard is empty", SyncLogic.apply(AppState(), "").describe(names))
+        assertEquals(
+            "Clipboard is empty — copy village data in Clash first.",
+            SyncLogic.apply(AppState(), "").describe(names),
+        )
     }
 
     @Test fun syncLogKeepsNewestFirstAndCaps() {

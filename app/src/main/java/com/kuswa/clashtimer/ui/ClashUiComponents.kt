@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,12 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AlertSeverity
-import com.kuswa.clashtimer.core.BoostWaste
 import com.kuswa.clashtimer.core.Countdown
 import com.kuswa.clashtimer.core.CountdownStyle
 import com.kuswa.clashtimer.core.FallbackIcon
 import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.OnlineAccountSnapshot
+import com.kuswa.clashtimer.core.OnlineSettings
 import com.kuswa.clashtimer.core.PriorityAlerts
 import com.kuswa.clashtimer.core.RowButton
 import com.kuswa.clashtimer.core.RowKind
@@ -61,6 +62,7 @@ import com.kuswa.clashtimer.core.WidgetModel
 import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetRow
 import com.kuswa.clashtimer.core.WidgetThemeStyle
+import com.kuswa.clashtimer.data.OnlineApiClient
 import com.kuswa.clashtimer.data.RemoteImageCache
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
 import com.kuswa.clashtimer.ui.theme.ClashCrimsonBright
@@ -78,6 +80,7 @@ import com.kuswa.clashtimer.ui.theme.ClashWoodBottom
 import com.kuswa.clashtimer.ui.theme.ClashWoodTop
 import com.kuswa.clashtimer.widget.WidgetIcons
 import com.kuswa.clashtimer.widget.WidgetRenderer
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -123,6 +126,8 @@ fun MicroPill(
     textColor: Color,
     modifier: Modifier = Modifier,
     borderColor: Color? = null,
+    @DrawableRes iconRes: Int? = null,
+    assetName: String? = null,
 ) {
     ClashBadge(
         text = text,
@@ -130,7 +135,160 @@ fun MicroPill(
         textColor = textColor,
         modifier = modifier,
         borderColor = borderColor,
+        leadingIconRes = iconRes,
+        assetName = assetName,
     )
+}
+
+/**
+ * Multi-color Clash official player verification seal. Uses [Image] directly so the emerald/gold
+ * rosette and white checkmark are never flattened by monochrome icon tinting.
+ */
+@Composable
+fun VerifiedSealIcon(
+    size: Dp = 15.dp,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    Image(
+        painter = painterResource(R.drawable.ic_verified_badge),
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size),
+    )
+}
+
+@Composable
+fun VerifiedPillBadge(
+    zh: Boolean,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val palette = ClashTheme.colors
+    val emeraldText = if (palette.isDark) ClashEmeraldBright else ClashEmerald
+    val goldBorder = if (palette.isDark) ClashGoldBright else ClashGold
+    val bg = ClashEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+    val border = goldBorder.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+    val label = if (compact) {
+        if (zh) "已认证" else "Verified"
+    } else {
+        if (zh) "官方认证" else "Verified"
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(0.8.dp, border, RoundedCornerShape(999.dp))
+            .padding(
+                horizontal = if (compact) 6.dp else 8.dp,
+                vertical = if (compact) 2.dp else 3.dp,
+            ),
+    ) {
+        VerifiedSealIcon(size = if (compact) 12.dp else 14.dp)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = if (compact) 10.sp else 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = emeraldText,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+fun VerifyPlayerTokenDialog(
+    playerTag: String,
+    onlineSettings: OnlineSettings,
+    onMarkVerified: suspend (String) -> Unit,
+    onResult: (ok: Boolean, message: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = ClashTheme.colors
+    val scope = rememberCoroutineScope()
+    var tokenInput by remember { mutableStateOf("") }
+    var verifying by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val verifyOkMsg = stringResource(R.string.verify_success_msg)
+    val verifyFailMsg = stringResource(R.string.verify_failed_msg)
+
+    ClashDialog(
+        onDismissRequest = { if (!verifying) onDismiss() },
+        title = stringResource(R.string.verify_dialog_title),
+        confirmButton = {
+            ClashButton(
+                onClick = {
+                    errorMsg = null
+                    verifying = true
+                    scope.launch {
+                        val res = OnlineApiClient.verifyPlayerToken(playerTag, tokenInput, onlineSettings)
+                        verifying = false
+                        res.fold(
+                            onSuccess = { valid ->
+                                if (valid) {
+                                    onMarkVerified(playerTag)
+                                    tokenInput = ""
+                                    onResult(true, verifyOkMsg)
+                                    onDismiss()
+                                } else {
+                                    errorMsg = verifyFailMsg
+                                    onResult(false, verifyFailMsg)
+                                }
+                            },
+                            onFailure = {
+                                errorMsg = verifyFailMsg
+                                onResult(false, verifyFailMsg)
+                            },
+                        )
+                    }
+                },
+                enabled = tokenInput.isNotBlank() && !verifying,
+                tone = ClashButtonTone.EMERALD,
+                compact = true,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(if (verifying) R.string.verify_checking else R.string.verify_submit))
+            }
+        },
+        dismissButton = {
+            ClashButton(
+                onClick = onDismiss,
+                enabled = !verifying,
+                tone = ClashButtonTone.OAK,
+                compact = true,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.btn_cancel))
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.verify_dialog_desc, playerTag),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+            )
+            ClashTextField(
+                value = tokenInput,
+                onValueChange = {
+                    tokenInput = it
+                    errorMsg = null
+                },
+                placeholder = stringResource(R.string.verify_token_placeholder),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (errorMsg != null) {
+                Text(
+                    text = errorMsg!!,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -252,13 +410,28 @@ fun <T> SegmentedPillBar(
     )
 }
 
+@Composable
+fun <T> SegmentedIconPillBar(
+    items: List<SegmentedTabItem<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ClashSegmentedBar(
+        tabItems = items,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+    )
+}
+
 /**
  * Hairline-structured borderless upgrade job row matching Obsidian Command clarity.
  */
 @Composable
 fun UpgradeJobRow(
     row: WidgetRow,
-    zh: Boolean,
+    @Suppress("UNUSED_PARAMETER") zh: Boolean = false,
     accentColor: Color,
 ) {
     val palette = ClashTheme.colors
@@ -322,9 +495,10 @@ fun UpgradeJobRow(
                     }
                     if (row.helperRecurrent) {
                         MicroPill(
-                            text = if (zh) "循环" else "RECUR",
+                            text = stringResource(R.string.recur_tag),
                             bgColor = ClashGold.copy(alpha = 0.16f),
                             textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                            iconRes = R.drawable.ic_recurrent,
                         )
                     }
                 }
@@ -400,8 +574,8 @@ fun UpgradeJobRow(
         }
 
         if (isRunning && waste != null) {
-            val wallStr = BoostWaste.formatDurationShort(waste.wastedWallSec)
-            val savedStr = BoostWaste.formatDurationShort(waste.wastedSavedSec)
+            val wallStr = row.strings.formatDurationShort(waste.wastedWallSec)
+            val savedStr = row.strings.formatDurationShort(waste.wastedSavedSec)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -432,7 +606,7 @@ fun VisualWidgetPreviewCard(
     model: WidgetModel,
     themeStyle: WidgetThemeStyle,
     countdownStyle: CountdownStyle,
-    zh: Boolean,
+    @Suppress("UNUSED_PARAMETER") zh: Boolean = false,
     availableAccountsCount: Int = 1,
     previewModels: List<WidgetModel> = emptyList(),
     onSelectPreviewAccount: ((String) -> Unit)? = null,

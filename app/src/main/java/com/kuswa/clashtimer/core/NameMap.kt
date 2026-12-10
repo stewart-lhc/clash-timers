@@ -38,7 +38,7 @@ class NameMap(
 
     /** Widget label: `Wizard Tower → 17`, `Super Wizard Tower (new)`, `Cake-A-Pult Damage → 8`. */
     fun label(job: Job, strings: CoreStrings = EnglishCoreStrings): String =
-        if (job.isNewBuilding) "${title(job, strings)} (${if (strings.isChinese) "新" else "new"})"
+        if (job.isNewBuilding) "${title(job, strings)} (${strings.newTag})"
         else "${title(job, strings)} → ${job.targetLevel}"
 
     /** The name part of [label]: `Wizard Tower`, `Cake-A-Pult Damage` (crafted defense + module). */

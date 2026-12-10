@@ -72,6 +72,8 @@ data class AppSettings(
     val online: OnlineSettings = OnlineSettings(),
     /** Gold Pass builder/research/cost boost percentage (0, 10, 15, or 20). */
     val goldPassBoostPct: Int = 0,
+    /** Additional pinned clan tags for inspecting CWL/War when fighting in another clan. */
+    val extraWarClans: List<PinnedWarClan> = emptyList(),
 ) {
     /** The name the widget shows: [playerName], or [DEFAULT_PLAYER_NAME] if it is missing or blank. */
     val displayName: String get() = displayName(EnglishCoreStrings)
@@ -110,6 +112,12 @@ data class AppSettings(
                 ?: AppSettings()
     }
 }
+
+@Serializable
+data class PinnedWarClan(
+    val tag: String,
+    val name: String = "",
+)
 
 /**
  * Recent sync attempts and breadcrumbs, newest first, shown on the launcher screen because most

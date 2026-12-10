@@ -55,11 +55,8 @@ object Notifier {
             ),
             Triple(
                 NoticeChannel.EVENT_REMINDER.id,
-                if (context.resources.configuration.locales[0]?.language == "zh") "活动与商人提醒" else "Events & Trader",
-                NotificationManager.IMPORTANCE_DEFAULT to (
-                    if (context.resources.configuration.locales[0]?.language == "zh") "月卡结束与商人每周刷新提醒"
-                    else "Gold Pass ending and weekly Trader reset alerts"
-                ),
+                context.getString(R.string.notif_channel_events_name),
+                NotificationManager.IMPORTANCE_DEFAULT to context.getString(R.string.notif_channel_events_desc),
             ),
         )
         for ((id, name, impDesc) in specs) {

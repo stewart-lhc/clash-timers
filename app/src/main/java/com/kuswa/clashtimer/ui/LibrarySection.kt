@@ -20,14 +20,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +50,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,20 +58,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.Accounts
+import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.AppState
 import com.kuswa.clashtimer.core.ArmyCompItem
 import com.kuswa.clashtimer.core.ArmyReadinessChecker
 import com.kuswa.clashtimer.core.BaseLayoutItem
+import com.kuswa.clashtimer.core.CoreStrings
 import com.kuswa.clashtimer.core.GameCatalog
-import com.kuswa.clashtimer.core.VillageExport
-import com.kuswa.clashtimer.data.GameCatalogLoader
+import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.LibraryFavorites
 import com.kuswa.clashtimer.core.LibraryMetaResponse
+import com.kuswa.clashtimer.core.NameMap
 import com.kuswa.clashtimer.core.OnlinePlayer
+import com.kuswa.clashtimer.core.PersonalVault
+import com.kuswa.clashtimer.core.PersonalVaultItem
 import com.kuswa.clashtimer.core.ReadinessLevel
+import com.kuswa.clashtimer.core.VillageExport
 import com.kuswa.clashtimer.data.ArmyCatalog
 import com.kuswa.clashtimer.data.ClashDeepLinkLauncher
+import com.kuswa.clashtimer.data.GameCatalogLoader
 import com.kuswa.clashtimer.data.LibraryApiClient
 import com.kuswa.clashtimer.data.RemoteImageCache
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
@@ -85,7 +96,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-private enum class LibrarySubTab { BASES, ARMIES, SAVED }
+enum class LibrarySubTab { BASES, ARMIES, SAVED }
 
 private data class DetailTarget(
     val base: BaseLayoutItem? = null,
@@ -93,15 +104,31 @@ private data class DetailTarget(
     val autoPlayVideo: Boolean = false,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibrarySection(
     accounts: Accounts,
     state: AppState?,
     settings: AppSettings,
     favorites: LibraryFavorites,
-    langZh: Boolean,
+    names: NameMap = NameMap(emptyMap()),
+    extraNames: Map<String, String> = emptyMap(),
+    resolvedLang: AppLanguage = AppLanguage.EN,
+    strings: CoreStrings,
+    subTab: LibrarySubTab,
+    onSelectSubTab: (LibrarySubTab) -> Unit,
+    listState: LazyListState,
     onToggleFavoriteBase: (BaseLayoutItem) -> Unit,
     onToggleFavoriteArmy: (ArmyCompItem) -> Unit,
+    vault: PersonalVault = PersonalVault(),
+    onUpsertVaultItem: (PersonalVaultItem) -> Unit = {},
+    onDeleteVaultItem: (String) -> Unit = {},
+    onRecordVaultWin: (String) -> Unit = {},
+    onRecordVaultLoss: (String) -> Unit = {},
+    onResetVaultRecord: (String) -> Unit = {},
+    onRecordFavWin: (String) -> Unit = {},
+    onRecordFavLoss: (String) -> Unit = {},
+    onSaveFavNote: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -114,9 +141,10 @@ fun LibrarySection(
     val gameCatalog = remember(context) { GameCatalogLoader.get(context) }
     val playerHomeTh = onlinePlayer?.townHallLevel ?: export?.townHallLevel
     val playerBuilderBh = onlinePlayer?.builderHallLevel ?: export?.builderHallLevel
-    val defaultRegion = remember(context, langZh) { ClashDeepLinkLauncher.defaultRegion(context, langZh) }
+    val useZhContent = resolvedLang == AppLanguage.ZH_CN || resolvedLang == AppLanguage.ZH_TW
+    val apiLangParam = if (useZhContent) "zh" else "en"
+    val defaultRegion = remember(context, useZhContent) { ClashDeepLinkLauncher.defaultRegion(context, useZhContent) }
 
-    var subTab by rememberSaveable { mutableStateOf(LibrarySubTab.BASES) }
     var filtersExpanded by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var debouncedQuery by remember { mutableStateOf("") }
@@ -125,7 +153,6 @@ fun LibrarySection(
         debouncedQuery = searchQuery.trim()
     }
 
-    // Track active account changes to auto-initialize TH filter once per account switch
     var lastAccountTag by rememberSaveable { mutableStateOf<String?>(null) }
     var baseVillage by rememberSaveable { mutableStateOf("home") }
     var baseRegion by rememberSaveable { mutableStateOf(defaultRegion) }
@@ -160,16 +187,17 @@ fun LibrarySection(
     var basesHasMore by remember { mutableStateOf(false) }
     var basesOffset by remember { mutableIntStateOf(0) }
     var basesLoading by remember { mutableStateOf(false) }
-    var basesError by remember { mutableStateOf<String?>(null) }
+    var basesFailed by remember { mutableStateOf(false) }
 
     var armies by remember { mutableStateOf<List<ArmyCompItem>>(emptyList()) }
     var armiesHasMore by remember { mutableStateOf(false) }
     var armiesOffset by remember { mutableIntStateOf(0) }
     var armiesLoading by remember { mutableStateOf(false) }
-    var armiesError by remember { mutableStateOf<String?>(null) }
+    var armiesFailed by remember { mutableStateOf(false) }
 
     var refreshNonce by remember { mutableIntStateOf(0) }
     var forceRefreshNext by remember { mutableStateOf(false) }
+    var pullRefreshing by remember { mutableStateOf(false) }
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
     var activeDetail by remember { mutableStateOf<DetailTarget?>(null) }
 
@@ -188,7 +216,6 @@ fun LibrarySection(
         ).onSuccess { meta = it }
     }
 
-    // Fetch Bases when on BASES tab or filters change
     LaunchedEffect(
         subTab,
         baseThFilter,
@@ -200,12 +227,12 @@ fun LibrarySection(
         debouncedQuery,
         baseHasVideo,
         baseSort,
-        langZh,
+        apiLangParam,
         refreshNonce,
     ) {
         if (subTab != LibrarySubTab.BASES) return@LaunchedEffect
         basesLoading = true
-        basesError = null
+        basesFailed = false
         val force = forceRefreshNext
         forceRefreshNext = false
         LibraryApiClient.fetchBases(
@@ -220,7 +247,7 @@ fun LibrarySection(
             q = debouncedQuery.takeIf { it.isNotEmpty() },
             hasVideo = baseHasVideo,
             sort = baseSort,
-            lang = if (langZh) "zh" else "en",
+            lang = apiLangParam,
             limit = 20,
             offset = 0,
             forceRefresh = force,
@@ -228,13 +255,14 @@ fun LibrarySection(
             bases = res.items
             basesHasMore = res.hasMore
             basesOffset = res.nextOffset
-        }.onFailure { err ->
-            basesError = err.message ?: "Network error"
+            basesFailed = false
+        }.onFailure {
+            basesFailed = true
         }
         basesLoading = false
+        pullRefreshing = false
     }
 
-    // Fetch Armies when on ARMIES tab or filters change
     LaunchedEffect(
         subTab,
         armyThFilter,
@@ -246,12 +274,12 @@ fun LibrarySection(
         debouncedQuery,
         armyHasVideo,
         armySort,
-        langZh,
+        apiLangParam,
         refreshNonce,
     ) {
         if (subTab != LibrarySubTab.ARMIES) return@LaunchedEffect
         armiesLoading = true
-        armiesError = null
+        armiesFailed = false
         val force = forceRefreshNext
         forceRefreshNext = false
         LibraryApiClient.fetchArmies(
@@ -266,7 +294,7 @@ fun LibrarySection(
             q = debouncedQuery.takeIf { it.isNotEmpty() },
             hasVideo = armyHasVideo,
             sort = armySort,
-            lang = if (langZh) "zh" else "en",
+            lang = apiLangParam,
             limit = 20,
             offset = 0,
             forceRefresh = force,
@@ -274,10 +302,12 @@ fun LibrarySection(
             armies = res.items
             armiesHasMore = res.hasMore
             armiesOffset = res.nextOffset
-        }.onFailure { err ->
-            armiesError = err.message ?: "Network error"
+            armiesFailed = false
+        }.onFailure {
+            armiesFailed = true
         }
         armiesLoading = false
+        pullRefreshing = false
     }
 
     activeDetail?.let { target ->
@@ -287,7 +317,10 @@ fun LibrarySection(
             onlinePlayer = onlinePlayer,
             export = export,
             gameCatalog = gameCatalog,
-            langZh = langZh,
+            names = names,
+            extraNames = extraNames,
+            resolvedLang = resolvedLang,
+            strings = strings,
             isFavorited = when {
                 target.base != null -> favorites.isBaseFavorited(target.base.id)
                 target.army != null -> favorites.isArmyFavorited(target.army.id)
@@ -321,757 +354,851 @@ fun LibrarySection(
         ).count { it }
     } else 0
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = pullRefreshing,
+        onRefresh = {
+            if (!pullRefreshing) {
+                pullRefreshing = true
+                forceRefreshNext = true
+                refreshNonce += 1
+                if (subTab == LibrarySubTab.SAVED) {
+                    scope.launch {
+                        LibraryApiClient.fetchMeta(context, settings.online, forceRefresh = true)
+                            .onSuccess { meta = it }
+                        pullRefreshing = false
+                    }
+                }
+            }
+        },
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val savedCount = favorites.baseIds.size + favorites.armyIds.size
-                val savedTitle = if (savedCount > 0) {
-                    "${stringResource(R.string.library_title_saved)} ($savedCount)"
-                } else {
-                    stringResource(R.string.library_title_saved)
-                }
-                ClashSegmentedBar(
-                    items = listOf(
-                        LibrarySubTab.BASES to stringResource(R.string.library_title_bases),
-                        LibrarySubTab.ARMIES to stringResource(R.string.library_title_armies),
-                        LibrarySubTab.SAVED to savedTitle,
-                    ),
-                    selected = subTab,
-                    onSelect = { subTab = it },
-                )
-
-                if (!feedbackBanner.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ClashEmerald.copy(alpha = 0.16f))
-                            .border(0.75.dp, ClashEmerald.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                    ) {
-                        Text(
-                            text = feedbackBanner!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (subTab != LibrarySubTab.SAVED) {
-            item(key = "filters") {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Single compact search + filter + refresh toolbar
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        CompactSearchBar(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = if (subTab == LibrarySubTab.BASES) {
-                                if (langZh) "搜索阵型、防三、作者…" else "Search bases, tags, author…"
-                            } else {
-                                if (langZh) "搜索配兵、根蔓、飞艇、龙…" else "Search armies, Root Rider…"
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        val filterActive = filtersExpanded || activeSecondaryCount > 0
-                        val filterLabel = when {
-                            activeSecondaryCount > 0 -> if (langZh) "筛选·$activeSecondaryCount" else "Filter·$activeSecondaryCount"
-                            else -> if (langZh) "筛选" else "Filter"
-                        }
-                        Box(
-                            modifier = Modifier
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (filterActive) {
-                                        (if (palette.isDark) ClashGoldBright else ClashGold).copy(alpha = 0.18f)
-                                    } else {
-                                        palette.cardBg
-                                    },
-                                )
-                                .border(
-                                    width = 0.75.dp,
-                                    color = if (filterActive) {
-                                        (if (palette.isDark) ClashGoldBright else ClashGold).copy(alpha = 0.5f)
-                                    } else {
-                                        palette.cardBorder
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                )
-                                .clickable { filtersExpanded = !filtersExpanded }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = filterLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (filterActive) FontWeight.Bold else FontWeight.Medium,
-                                color = if (filterActive) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textPrimary,
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.cardBg)
-                                .border(0.75.dp, palette.cardBorder, RoundedCornerShape(12.dp))
-                                .clickable {
-                                    forceRefreshNext = true
-                                    refreshNonce += 1
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "↻",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary,
-                            )
-                        }
+                    val savedCount = favorites.baseIds.size + favorites.armyIds.size
+                    val savedTitle = if (savedCount > 0) {
+                        "${stringResource(R.string.library_title_saved)} ($savedCount)"
+                    } else {
+                        stringResource(R.string.library_title_saved)
                     }
+                    SegmentedIconPillBar(
+                        items = listOf(
+                            SegmentedTabItem(LibrarySubTab.BASES, stringResource(R.string.library_title_bases), R.drawable.ic_cat_building, ArmyCatalog.townHallIcon(playerHomeTh)),
+                            SegmentedTabItem(LibrarySubTab.ARMIES, stringResource(R.string.library_title_armies), R.drawable.ic_sword, "1000006"),
+                            SegmentedTabItem(LibrarySubTab.SAVED, savedTitle, R.drawable.ic_star_filled),
+                        ),
+                        selected = subTab,
+                        onSelect = onSelectSubTab,
+                    )
 
-                    // Single sleek horizontal quick-filter rail
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (subTab == LibrarySubTab.BASES) {
-                            item {
-                                ClashChoiceChip(
-                                    label = if (langZh) "国服" else "CN",
-                                    selected = baseRegion == "cn",
-                                    onClick = { baseRegion = "cn" },
-                                    activeTone = ClashButtonTone.EMERALD,
-                                )
-                            }
-                            item {
-                                ClashChoiceChip(
-                                    label = if (langZh) "国际服" else "Global",
-                                    selected = baseRegion == "global",
-                                    onClick = { baseRegion = "global" },
-                                    activeTone = ClashButtonTone.ROYAL_BLUE,
-                                )
-                            }
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .height(16.dp)
-                                        .background(palette.cardBorder),
-                                )
-                            }
-                            item {
-                                ClashChoiceChip(
-                                    label = if (langZh) "★ 职业精选" else "★ Pro",
-                                    selected = baseProOnly,
-                                    onClick = { baseProOnly = !baseProOnly },
-                                    activeTone = ClashButtonTone.GOLD,
-                                )
-                            }
-                            item {
-                                ClashChoiceChip(
-                                    label = if (langZh) "有视频" else "Video",
-                                    selected = baseHasVideo,
-                                    onClick = { baseHasVideo = !baseHasVideo },
-                                    activeTone = ClashButtonTone.ROYAL_BLUE,
-                                )
-                            }
-                            val thOptions = if (baseVillage == "builder") {
-                                listOf(0, 10, 9, 8, 7, 6, 5, 4)
-                            } else {
-                                listOf(0, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4)
-                            }
-                            items(thOptions) { th ->
-                                val label = when {
-                                    th == 0 -> if (langZh) "全部" else "All"
-                                    baseVillage == "builder" -> if (langZh) "${th}夜" else "BH$th"
-                                    else -> if (langZh) "${th}本" else "TH$th"
-                                }
-                                ClashChoiceChip(
-                                    label = label,
-                                    selected = baseThFilter == th,
-                                    onClick = { baseThFilter = th },
-                                )
-                            }
-                        } else {
-                            item {
-                                ClashChoiceChip(
-                                    label = if (langZh) "★ 职业精选" else "★ Pro",
-                                    selected = armyProOnly,
-                                    onClick = { armyProOnly = !armyProOnly },
-                                    activeTone = ClashButtonTone.GOLD,
-                                )
-                            }
-                            item {
-                                ClashChoiceChip(
-                                    label = if (langZh) "有视频" else "Video",
-                                    selected = armyHasVideo,
-                                    onClick = { armyHasVideo = !armyHasVideo },
-                                    activeTone = ClashButtonTone.ROYAL_BLUE,
-                                )
-                            }
-                            val thOptions = listOf(0, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5)
-                            items(thOptions) { th ->
-                                ClashChoiceChip(
-                                    label = if (th == 0) (if (langZh) "全部" else "All") else (if (langZh) "${th}本" else "TH$th"),
-                                    selected = armyThFilter == th,
-                                    onClick = { armyThFilter = th },
-                                )
-                            }
-                        }
-                    }
-
-                    // Collapsible secondary filter drawer
-                    AnimatedVisibility(visible = filtersExpanded) {
-                        ClashCard(contentPadding = PaddingValues(12.dp)) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = if (langZh) "精细筛选" else "Advanced Filters",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary,
-                                )
-                                if (activeSecondaryCount > 0 || baseProOnly || armyProOnly || baseHasVideo || armyHasVideo) {
-                                    Text(
-                                        text = if (langZh) "重置筛选" else "Reset",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (palette.isDark) ClashGoldBright else ClashGold,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable {
-                                                if (subTab == LibrarySubTab.BASES) {
-                                                    baseVillage = "home"
-                                                    baseCategory = "all"
-                                                    baseTag = "all"
-                                                    baseProOnly = false
-                                                    baseHasVideo = false
-                                                    baseSort = "recommended"
-                                                } else {
-                                                    armyStyle = "all"
-                                                    armyScenario = "all"
-                                                    armyDifficulty = 0
-                                                    armyUnit = "all"
-                                                    armyProOnly = false
-                                                    armyHasVideo = false
-                                                    armySort = "recommended"
-                                                }
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-
-                            if (subTab == LibrarySubTab.BASES) {
-                                Text(
-                                    text = if (langZh) "村庄与排序" else "Village & Sort",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
-                                )
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "家乡" else "Home",
-                                            selected = baseVillage == "home",
-                                            onClick = {
-                                                baseVillage = "home"
-                                                baseThFilter = playerHomeTh ?: 0
-                                            },
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "夜世界" else "BH",
-                                            selected = baseVillage == "builder",
-                                            onClick = {
-                                                baseVillage = "builder"
-                                                baseThFilter = playerBuilderBh ?: 0
-                                            },
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "权威推荐" else "Recommended",
-                                            selected = baseSort == "recommended",
-                                            onClick = { baseSort = "recommended" },
-                                            activeTone = ClashButtonTone.GOLD,
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "最新" else "Newest",
-                                            selected = baseSort == "newest",
-                                            onClick = { baseSort = "newest" },
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "热门" else "Popular",
-                                            selected = baseSort == "hot",
-                                            onClick = { baseSort = "hot" },
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = if (langZh) "用途场景" else "Base Purpose",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
-                                )
-                                val categories = listOf(
-                                    "all" to (if (langZh) "全部场景" else "All Types"),
-                                    "war_anti3" to (if (langZh) "防三星" else "Anti-3"),
-                                    "war_anti2" to (if (langZh) "防二星" else "Anti-2"),
-                                    "cwl" to (if (langZh) "联赛" else "CWL"),
-                                    "trophy" to (if (langZh) "冲杯" else "Trophy"),
-                                    "farming" to (if (langZh) "护资源" else "Farming"),
-                                    "hybrid" to (if (langZh) "万金油" else "Hybrid"),
-                                    "progress" to (if (langZh) "种树" else "Progress"),
-                                )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(categories) { (key, label) ->
-                                        ClashChoiceChip(
-                                            label = label,
-                                            selected = baseCategory == key,
-                                            onClick = { baseCategory = key },
-                                            activeTone = ClashButtonTone.ROYAL_BLUE,
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = if (langZh) "战术特征" else "Tactical Traits",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
-                                )
-                                val tacticalTags = listOf(
-                                    "all" to (if (langZh) "全部特征" else "Any Trait"),
-                                    "防飞龙" to (if (langZh) "防飞龙" else "Anti-Dragon"),
-                                    "防根蔓" to (if (langZh) "防根蔓" else "Anti-Root"),
-                                    "防电龙" to (if (langZh) "防电龙" else "Anti-EDrag"),
-                                    "回字阵" to (if (langZh) "回字阵" else "Ring"),
-                                    "引导阵" to (if (langZh) "引导阵" else "Teaser"),
-                                    "孤岛阵" to (if (langZh) "孤岛阵" else "Island"),
-                                    "双毒塔" to (if (langZh) "双毒塔" else "Poison"),
-                                    "隐身塔" to (if (langZh) "隐身塔" else "Invis"),
-                                    "护黑水" to (if (langZh) "护黑水" else "Dark Elixir"),
-                                )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(tacticalTags) { (key, label) ->
-                                        ClashChoiceChip(
-                                            label = label,
-                                            selected = baseTag == key,
-                                            onClick = { baseTag = key },
-                                            activeTone = ClashButtonTone.EMERALD,
-                                        )
-                                    }
-                                }
-                            } else {
-                                Text(
-                                    text = if (langZh) "排序与场景" else "Sort & Scenario",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
-                                )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "权威推荐" else "Recommended",
-                                            selected = armySort == "recommended",
-                                            onClick = { armySort = "recommended" },
-                                            activeTone = ClashButtonTone.GOLD,
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "最新" else "Newest",
-                                            selected = armySort == "newest",
-                                            onClick = { armySort = "newest" },
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "最热" else "Popular",
-                                            selected = armySort == "hot",
-                                            onClick = { armySort = "hot" },
-                                        )
-                                    }
-                                    val scenarios = listOf(
-                                        "all" to (if (langZh) "全部场景" else "Any Mode"),
-                                        "war" to (if (langZh) "部落战" else "War"),
-                                        "trophy" to (if (langZh) "冲杯" else "Trophy"),
-                                        "farming" to (if (langZh) "打鱼" else "Farming"),
-                                    )
-                                    items(scenarios) { (key, label) ->
-                                        ClashChoiceChip(
-                                            label = label,
-                                            selected = armyScenario == key,
-                                            onClick = { armyScenario = key },
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = if (langZh) "进攻流派" else "Attack Style",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
-                                )
-                                val styles = listOf(
-                                    "all" to (if (langZh) "全部流派" else "All Styles"),
-                                    "air" to (if (langZh) "空军" else "Air"),
-                                    "spam" to (if (langZh) "平推" else "Spam"),
-                                    "smash" to (if (langZh) "推进" else "Smash"),
-                                    "blimp" to (if (langZh) "飞艇" else "Blimp"),
-                                    "queen_charge" to (if (langZh) "天女" else "Queen Charge"),
-                                    "hybrid" to (if (langZh) "矿猪" else "Hybrid"),
-                                    "ground" to (if (langZh) "地面" else "Ground"),
-                                    "farming" to (if (langZh) "打鱼" else "Farming"),
-                                )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(styles) { (key, label) ->
-                                        ClashChoiceChip(
-                                            label = label,
-                                            selected = armyStyle == key,
-                                            onClick = { armyStyle = key },
-                                            activeTone = ClashButtonTone.ROYAL_BLUE,
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = if (langZh) "核心兵种与上手难度" else "Core Unit & Difficulty",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
-                                )
-                                val units = listOf(
-                                    "all" to (if (langZh) "全部兵种" else "Any Unit"),
-                                    "Dragon" to (if (langZh) "飞龙" else "Dragon"),
-                                    "Root Rider" to (if (langZh) "根蔓" else "Root Rider"),
-                                    "Electro Dragon" to (if (langZh) "雷龙" else "EDrag"),
-                                    "Yeti" to (if (langZh) "雪怪" else "Yeti"),
-                                    "Thrower" to (if (langZh) "巨矛" else "Thrower"),
-                                    "Witch" to (if (langZh) "女巫" else "Witch"),
-                                    "Hog Rider" to (if (langZh) "野猪" else "Hog"),
-                                    "Miner" to (if (langZh) "矿工" else "Miner"),
-                                    "Balloon" to (if (langZh) "气球" else "Loon"),
-                                    "Goblin" to (if (langZh) "哥布林" else "Goblin"),
-                                    "P.E.K.K.A" to (if (langZh) "皮卡" else "PEKKA"),
-                                )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(units) { (key, label) ->
-                                        ClashChoiceChip(
-                                            label = label,
-                                            selected = armyUnit == key,
-                                            onClick = { armyUnit = key },
-                                            activeTone = ClashButtonTone.GOLD,
-                                        )
-                                    }
-                                }
-
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "全部难度" else "Any Diff",
-                                            selected = armyDifficulty == 0,
-                                            onClick = { armyDifficulty = 0 },
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "上手 ★" else "Easy ★",
-                                            selected = armyDifficulty == 1,
-                                            onClick = { armyDifficulty = 1 },
-                                            activeTone = ClashButtonTone.EMERALD,
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "常规 ★★" else "Med ★★",
-                                            selected = armyDifficulty == 2,
-                                            onClick = { armyDifficulty = 2 },
-                                            activeTone = ClashButtonTone.EMERALD,
-                                        )
-                                    }
-                                    item {
-                                        ClashChoiceChip(
-                                            label = if (langZh) "进阶 ★★★" else "Hard ★★★",
-                                            selected = armyDifficulty == 3,
-                                            onClick = { armyDifficulty = 3 },
-                                            activeTone = ClashButtonTone.EMERALD,
-                                        )
-                                    }
-                                }
-                            }
-
-                            meta?.let { m ->
-                                Text(
-                                    text = if (langZh) {
-                                        "库内 ${m.totalBases} 阵型（国服 ${m.cnBases} / 国际 ${m.globalBases}）· ${m.totalArmies} 配兵 · ${m.totalVideos} 原视频"
-                                    } else {
-                                        "${m.totalBases} bases (${m.cnBases} CN / ${m.globalBases} Global) · ${m.totalArmies} armies · ${m.totalVideos} videos"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textSecondary,
-                                )
-                            }
+                    if (!feedbackBanner.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ClashEmerald.copy(alpha = 0.16f))
+                                .border(0.75.dp, ClashEmerald.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = feedbackBanner!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
             }
-        }
 
-        when (subTab) {
-            LibrarySubTab.BASES -> {
-                if (basesLoading && bases.isEmpty()) {
-                    item(key = "bases_loading") { LoadingCard(langZh) }
-                } else if (basesError != null && bases.isEmpty()) {
-                    item(key = "bases_err") {
-                        ErrorRetryCard(
-                            error = basesError!!,
-                            langZh = langZh,
-                            onRetry = {
-                                forceRefreshNext = true
-                                refreshNonce += 1
-                            },
-                        )
-                    }
-                } else if (bases.isEmpty()) {
-                    item(key = "bases_empty") {
-                        ClashCard {
-                            Text(
-                                text = if (baseRegion == "cn") {
-                                    if (langZh) "国服暂未收录当前条件下的阵型（如低本/夜世界），国际服已有完整数据。" else "No CN bases match current filters; switch to Global to see more."
+            if (subTab != LibrarySubTab.SAVED) {
+                item(key = "filters") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            CompactSearchBar(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = if (subTab == LibrarySubTab.BASES) {
+                                    stringResource(R.string.lib_search_bases)
                                 } else {
-                                    if (langZh) "当前筛选下暂无阵型，试试放宽条件或重置筛选" else "No bases match current filters."
+                                    stringResource(R.string.lib_search_armies)
                                 },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary,
+                                modifier = Modifier.weight(1f),
                             )
-                            if (baseRegion == "cn") {
-                                ClashButton(
-                                    onClick = { baseRegion = "global" },
-                                    tone = ClashButtonTone.ROYAL_BLUE,
-                                    compact = true,
+
+                            val filterActive = filtersExpanded || activeSecondaryCount > 0
+                            val filterColor = if (filterActive) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textPrimary
+                            val filterLabel = if (activeSecondaryCount > 0) {
+                                stringResource(R.string.lib_filter_count, activeSecondaryCount)
+                            } else {
+                                stringResource(R.string.lib_filter)
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (filterActive) {
+                                            (if (palette.isDark) ClashGoldBright else ClashGold).copy(alpha = 0.18f)
+                                        } else {
+                                            palette.cardBg
+                                        },
+                                    )
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = if (filterActive) {
+                                            (if (palette.isDark) ClashGoldBright else ClashGold).copy(alpha = 0.5f)
+                                        } else {
+                                            palette.cardBorder
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                    .clickable { filtersExpanded = !filtersExpanded }
+                                    .padding(horizontal = 12.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_filter),
+                                    contentDescription = null,
+                                    tint = filterColor,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = filterLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (filterActive) FontWeight.Bold else FontWeight.Medium,
+                                    color = filterColor,
+                                )
+                            }
+                        }
+
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (subTab == LibrarySubTab.BASES) {
+                                item {
+                                    ClashChoiceChip(
+                                        label = stringResource(R.string.lib_region_cn),
+                                        selected = baseRegion == "cn",
+                                        onClick = { baseRegion = "cn" },
+                                        activeTone = ClashButtonTone.EMERALD,
+                                        leadingIconRes = R.drawable.ic_globe,
+                                    )
+                                }
+                                item {
+                                    ClashChoiceChip(
+                                        label = stringResource(R.string.lib_region_global),
+                                        selected = baseRegion == "global",
+                                        onClick = { baseRegion = "global" },
+                                        activeTone = ClashButtonTone.ROYAL_BLUE,
+                                        leadingIconRes = R.drawable.ic_globe,
+                                    )
+                                }
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .height(16.dp)
+                                            .background(palette.cardBorder),
+                                    )
+                                }
+                                item {
+                                    ClashChoiceChip(
+                                        label = stringResource(R.string.lib_pro_badge),
+                                        selected = baseProOnly,
+                                        onClick = { baseProOnly = !baseProOnly },
+                                        activeTone = ClashButtonTone.GOLD,
+                                        leadingIconRes = R.drawable.ic_trophy,
+                                        assetName = ArmyCatalog.ICON_TROPHY,
+                                    )
+                                }
+                                item {
+                                    ClashChoiceChip(
+                                        label = stringResource(R.string.lib_has_video),
+                                        selected = baseHasVideo,
+                                        onClick = { baseHasVideo = !baseHasVideo },
+                                        activeTone = ClashButtonTone.ROYAL_BLUE,
+                                        leadingIconRes = R.drawable.ic_play,
+                                    )
+                                }
+                                val thOptions = if (baseVillage == "builder") {
+                                    listOf(0, 10, 9, 8, 7, 6, 5, 4)
+                                } else {
+                                    listOf(0, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4)
+                                }
+                                items(thOptions) { th ->
+                                    val label = when {
+                                        th == 0 -> stringResource(R.string.lib_all)
+                                        baseVillage == "builder" -> strings.bhShort(th)
+                                        else -> strings.thShort(th)
+                                    }
+                                    ClashChoiceChip(
+                                        label = label,
+                                        selected = baseThFilter == th,
+                                        onClick = { baseThFilter = th },
+                                    )
+                                }
+                            } else {
+                                item {
+                                    ClashChoiceChip(
+                                        label = stringResource(R.string.lib_pro_badge),
+                                        selected = armyProOnly,
+                                        onClick = { armyProOnly = !armyProOnly },
+                                        activeTone = ClashButtonTone.GOLD,
+                                        leadingIconRes = R.drawable.ic_trophy,
+                                        assetName = ArmyCatalog.ICON_TROPHY,
+                                    )
+                                }
+                                item {
+                                    ClashChoiceChip(
+                                        label = stringResource(R.string.lib_has_video),
+                                        selected = armyHasVideo,
+                                        onClick = { armyHasVideo = !armyHasVideo },
+                                        activeTone = ClashButtonTone.ROYAL_BLUE,
+                                        leadingIconRes = R.drawable.ic_play,
+                                    )
+                                }
+                                val thOptions = listOf(0, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5)
+                                items(thOptions) { th ->
+                                    ClashChoiceChip(
+                                        label = if (th == 0) stringResource(R.string.lib_all) else strings.thShort(th),
+                                        selected = armyThFilter == th,
+                                        onClick = { armyThFilter = th },
+                                    )
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = filtersExpanded) {
+                            ClashCard(contentPadding = PaddingValues(12.dp)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text(if (langZh) "切换到国际服查看" else "Switch to Global")
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_filter),
+                                            contentDescription = null,
+                                            tint = palette.textPrimary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.lib_filter_advanced),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.textPrimary,
+                                        )
+                                    }
+                                    if (activeSecondaryCount > 0 || baseProOnly || armyProOnly || baseHasVideo || armyHasVideo) {
+                                        val resetColor = if (palette.isDark) ClashGoldBright else ClashGold
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable {
+                                                    if (subTab == LibrarySubTab.BASES) {
+                                                        baseVillage = "home"
+                                                        baseCategory = "all"
+                                                        baseTag = "all"
+                                                        baseProOnly = false
+                                                        baseHasVideo = false
+                                                        baseSort = "recommended"
+                                                    } else {
+                                                        armyStyle = "all"
+                                                        armyScenario = "all"
+                                                        armyDifficulty = 0
+                                                        armyUnit = "all"
+                                                        armyProOnly = false
+                                                        armyHasVideo = false
+                                                        armySort = "recommended"
+                                                    }
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_reset),
+                                                contentDescription = null,
+                                                tint = resetColor,
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.lib_filter_reset),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = resetColor,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (subTab == LibrarySubTab.BASES) {
+                                    Text(
+                                        text = stringResource(R.string.lib_village_sort),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_village_home),
+                                                selected = baseVillage == "home",
+                                                onClick = {
+                                                    baseVillage = "home"
+                                                    baseThFilter = playerHomeTh ?: 0
+                                                },
+                                                leadingIconRes = R.drawable.ic_cat_building,
+                                                assetName = ArmyCatalog.townHallIcon(playerHomeTh),
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_village_bh),
+                                                selected = baseVillage == "builder",
+                                                onClick = {
+                                                    baseVillage = "builder"
+                                                    baseThFilter = playerBuilderBh ?: 0
+                                                },
+                                                leadingIconRes = R.drawable.ic_cat_building,
+                                                assetName = GameIds.BUILDER_HALL.toString(),
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_sort_rec),
+                                                selected = baseSort == "recommended",
+                                                onClick = { baseSort = "recommended" },
+                                                activeTone = ClashButtonTone.GOLD,
+                                                leadingIconRes = R.drawable.ic_sort,
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_sort_new),
+                                                selected = baseSort == "newest",
+                                                onClick = { baseSort = "newest" },
+                                                leadingIconRes = R.drawable.ic_clock,
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_sort_hot),
+                                                selected = baseSort == "hot",
+                                                onClick = { baseSort = "hot" },
+                                                leadingIconRes = R.drawable.ic_flame,
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = stringResource(R.string.lib_base_purpose),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
+                                    val categories = listOf(
+                                        "all" to stringResource(R.string.lib_purpose_all),
+                                        "war_anti3" to stringResource(R.string.lib_purpose_anti3),
+                                        "war_anti2" to stringResource(R.string.lib_purpose_anti2),
+                                        "cwl" to stringResource(R.string.lib_purpose_cwl),
+                                        "trophy" to stringResource(R.string.lib_purpose_trophy),
+                                        "farming" to stringResource(R.string.lib_purpose_farming),
+                                        "hybrid" to stringResource(R.string.lib_purpose_hybrid),
+                                        "progress" to stringResource(R.string.lib_purpose_progress),
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(categories) { (key, label) ->
+                                            ClashChoiceChip(
+                                                label = label,
+                                                selected = baseCategory == key,
+                                                onClick = { baseCategory = key },
+                                                activeTone = ClashButtonTone.ROYAL_BLUE,
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = stringResource(R.string.lib_tactical_traits),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
+                                    val tacticalTags = listOf(
+                                        "all" to stringResource(R.string.lib_trait_all),
+                                        "防飞龙" to stringResource(R.string.lib_trait_antidragon),
+                                        "防根蔓" to stringResource(R.string.lib_trait_antiroot),
+                                        "防电龙" to stringResource(R.string.lib_trait_antiedrag),
+                                        "回字阵" to stringResource(R.string.lib_trait_ring),
+                                        "引导阵" to stringResource(R.string.lib_trait_teaser),
+                                        "孤岛阵" to stringResource(R.string.lib_trait_island),
+                                        "双毒塔" to stringResource(R.string.lib_trait_poison),
+                                        "隐身塔" to stringResource(R.string.lib_trait_invis),
+                                        "护黑水" to stringResource(R.string.lib_trait_de),
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(tacticalTags) { (key, label) ->
+                                            ClashChoiceChip(
+                                                label = label,
+                                                selected = baseTag == key,
+                                                onClick = { baseTag = key },
+                                                activeTone = ClashButtonTone.EMERALD,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = stringResource(R.string.lib_sort_scenario),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
+                                    val scenarios = listOf(
+                                        "all" to stringResource(R.string.lib_scenario_all),
+                                        "war" to stringResource(R.string.lib_scenario_war),
+                                        "trophy" to stringResource(R.string.lib_scenario_trophy),
+                                        "farming" to stringResource(R.string.lib_scenario_farming),
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_sort_rec),
+                                                selected = armySort == "recommended",
+                                                onClick = { armySort = "recommended" },
+                                                activeTone = ClashButtonTone.GOLD,
+                                                leadingIconRes = R.drawable.ic_sort,
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_sort_new),
+                                                selected = armySort == "newest",
+                                                onClick = { armySort = "newest" },
+                                                leadingIconRes = R.drawable.ic_clock,
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_sort_hot),
+                                                selected = armySort == "hot",
+                                                onClick = { armySort = "hot" },
+                                                leadingIconRes = R.drawable.ic_flame,
+                                            )
+                                        }
+                                        items(scenarios) { (key, label) ->
+                                            ClashChoiceChip(
+                                                label = label,
+                                                selected = armyScenario == key,
+                                                onClick = { armyScenario = key },
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = stringResource(R.string.lib_attack_style),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
+                                    val styles = listOf(
+                                        "all" to stringResource(R.string.lib_style_all),
+                                        "air" to stringResource(R.string.lib_style_air),
+                                        "spam" to stringResource(R.string.lib_style_spam),
+                                        "smash" to stringResource(R.string.lib_style_smash),
+                                        "blimp" to stringResource(R.string.lib_style_blimp),
+                                        "queen_charge" to stringResource(R.string.lib_style_qc),
+                                        "hybrid" to stringResource(R.string.lib_style_hybrid),
+                                        "ground" to stringResource(R.string.lib_style_ground),
+                                        "farming" to stringResource(R.string.lib_style_farming),
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(styles) { (key, label) ->
+                                            ClashChoiceChip(
+                                                label = label,
+                                                selected = armyStyle == key,
+                                                onClick = { armyStyle = key },
+                                                activeTone = ClashButtonTone.ROYAL_BLUE,
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = stringResource(R.string.lib_unit_diff),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
+                                    val unitKeys = listOf(
+                                        "all",
+                                        "Dragon",
+                                        "Root Rider",
+                                        "Electro Dragon",
+                                        "Yeti",
+                                        "Thrower",
+                                        "Witch",
+                                        "Hog Rider",
+                                        "Miner",
+                                        "Balloon",
+                                        "Goblin",
+                                        "P.E.K.K.A",
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(unitKeys) { key ->
+                                            val label = if (key == "all") {
+                                                stringResource(R.string.lib_any_unit)
+                                            } else {
+                                                catalog.displayName(key, names, extraNames, resolvedLang)
+                                            }
+                                            ClashChoiceChip(
+                                                label = label,
+                                                selected = armyUnit == key,
+                                                onClick = { armyUnit = key },
+                                                activeTone = ClashButtonTone.GOLD,
+                                                assetName = if (key == "all") null else catalog.iconFor(key),
+                                            )
+                                        }
+                                    }
+
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        item {
+                                            ClashChoiceChip(
+                                                label = stringResource(R.string.lib_any_diff),
+                                                selected = armyDifficulty == 0,
+                                                onClick = { armyDifficulty = 0 },
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = "${stringResource(R.string.lib_diff_easy)} ★",
+                                                selected = armyDifficulty == 1,
+                                                onClick = { armyDifficulty = 1 },
+                                                activeTone = ClashButtonTone.EMERALD,
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = "${stringResource(R.string.lib_diff_med)} ★★",
+                                                selected = armyDifficulty == 2,
+                                                onClick = { armyDifficulty = 2 },
+                                                activeTone = ClashButtonTone.EMERALD,
+                                            )
+                                        }
+                                        item {
+                                            ClashChoiceChip(
+                                                label = "${stringResource(R.string.lib_diff_hard)} ★★★",
+                                                selected = armyDifficulty == 3,
+                                                onClick = { armyDifficulty = 3 },
+                                                activeTone = ClashButtonTone.EMERALD,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                meta?.let { m ->
+                                    Text(
+                                        text = stringResource(
+                                            R.string.lib_meta_summary,
+                                            m.totalBases,
+                                            m.cnBases,
+                                            m.globalBases,
+                                            m.totalArmies,
+                                            m.totalVideos,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                    )
                                 }
                             }
                         }
                     }
-                } else {
-                    items(bases, key = { it.id }) { item ->
-                        BaseCard(
-                            item = item,
-                            langZh = langZh,
-                            isFavorited = favorites.isBaseFavorited(item.id),
-                            onOpenDetail = { autoVideo ->
-                                activeDetail = DetailTarget(base = item, autoPlayVideo = autoVideo)
-                            },
-                            onCopyLayout = {
-                                val res = ClashDeepLinkLauncher.copyAndOpenBase(context, item)
-                                feedbackBanner = res.localizedMessage(langZh)
-                                scope.launch {
-                                    LibraryApiClient.reportEvent(settings.online, "base", item.id, "copy")
-                                }
-                            },
-                            onToggleFavorite = { onToggleFavoriteBase(item) },
-                        )
-                    }
-                    if (basesHasMore) {
-                        item(key = "bases_more") {
-                            LoadMoreButton(
-                                loading = basesLoading,
-                                langZh = langZh,
-                                onClick = {
-                                    scope.launch {
-                                        basesLoading = true
-                                        LibraryApiClient.fetchBases(
-                                            context = context,
-                                            settings = settings.online,
-                                            th = baseThFilter.takeIf { it > 0 },
-                                            village = baseVillage,
-                                            region = baseRegion,
-                                            category = baseCategory.takeIf { it != "all" },
-                                            tag = baseTag.takeIf { it != "all" },
-                                            tier = if (baseProOnly) "pro" else null,
-                                            q = debouncedQuery.takeIf { it.isNotEmpty() },
-                                            hasVideo = baseHasVideo,
-                                            sort = baseSort,
-                                            lang = if (langZh) "zh" else "en",
-                                            limit = 20,
-                                            offset = basesOffset,
-                                        ).onSuccess { res ->
-                                            val existing = bases.map { it.id }.toSet()
-                                            bases = bases + res.items.filter { it.id !in existing }
-                                            basesHasMore = res.hasMore
-                                            basesOffset = res.nextOffset
-                                        }
-                                        basesLoading = false
-                                    }
-                                },
-                            )
-                        }
-                    }
                 }
             }
 
-            LibrarySubTab.ARMIES -> {
-                if (armiesLoading && armies.isEmpty()) {
-                    item(key = "armies_loading") { LoadingCard(langZh) }
-                } else if (armiesError != null && armies.isEmpty()) {
-                    item(key = "armies_err") {
-                        ErrorRetryCard(
-                            error = armiesError!!,
-                            langZh = langZh,
-                            onRetry = {
-                                forceRefreshNext = true
-                                refreshNonce += 1
-                            },
-                        )
-                    }
-                } else if (armies.isEmpty()) {
-                    item(key = "armies_empty") {
-                        EmptyStateCard(
-                            message = if (langZh) "当前筛选下暂无配兵方案，试试切换「全部」或放宽流派筛选" else "No armies match current filters.",
-                        )
-                    }
-                } else {
-                    items(armies, key = { it.id }) { item ->
-                        ArmyCard(
-                            item = item,
-                            onlinePlayer = onlinePlayer,
-                            export = export,
-                            catalog = catalog,
-                            gameCatalog = gameCatalog,
-                            langZh = langZh,
-                            isFavorited = favorites.isArmyFavorited(item.id),
-                            onOpenDetail = { autoVideo ->
-                                activeDetail = DetailTarget(army = item, autoPlayVideo = autoVideo)
-                            },
-                            onCopyArmy = {
-                                val res = ClashDeepLinkLauncher.copyAndOpenArmy(context, item, baseRegion == "cn")
-                                feedbackBanner = res.localizedMessage(langZh)
-                                scope.launch {
-                                    LibraryApiClient.reportEvent(settings.online, "army", item.id, "copy")
-                                }
-                            },
-                            onToggleFavorite = { onToggleFavoriteArmy(item) },
-                        )
-                    }
-                    if (armiesHasMore) {
-                        item(key = "armies_more") {
-                            LoadMoreButton(
-                                loading = armiesLoading,
-                                langZh = langZh,
-                                onClick = {
-                                    scope.launch {
-                                        armiesLoading = true
-                                        LibraryApiClient.fetchArmies(
-                                            context = context,
-                                            settings = settings.online,
-                                            th = armyThFilter.takeIf { it > 0 },
-                                            style = armyStyle.takeIf { it != "all" },
-                                            scenario = armyScenario.takeIf { it != "all" },
-                                            difficulty = armyDifficulty.takeIf { it in 1..3 },
-                                            unit = armyUnit.takeIf { it != "all" },
-                                            tier = if (armyProOnly) "pro" else null,
-                                            q = debouncedQuery.takeIf { it.isNotEmpty() },
-                                            hasVideo = armyHasVideo,
-                                            sort = armySort,
-                                            lang = if (langZh) "zh" else "en",
-                                            limit = 20,
-                                            offset = armiesOffset,
-                                        ).onSuccess { res ->
-                                            val existing = armies.map { it.id }.toSet()
-                                            armies = armies + res.items.filter { it.id !in existing }
-                                            armiesHasMore = res.hasMore
-                                            armiesOffset = res.nextOffset
-                                        }
-                                        armiesLoading = false
+            when (subTab) {
+                LibrarySubTab.BASES -> {
+                    if (basesLoading && bases.isEmpty()) {
+                        item(key = "bases_loading") { LoadingCard() }
+                    } else if (basesFailed && bases.isEmpty()) {
+                        item(key = "bases_err") {
+                            FriendlyNetworkNoticeCard(
+                                title = stringResource(R.string.info_badge),
+                                body = stringResource(R.string.net_pull_to_retry),
+                            )
+                        }
+                    } else if (bases.isEmpty()) {
+                        item(key = "bases_empty") {
+                            ClashCard {
+                                Text(
+                                    text = if (baseRegion == "cn") {
+                                        stringResource(R.string.lib_empty_cn)
+                                    } else {
+                                        stringResource(R.string.lib_empty_bases)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                )
+                                if (baseRegion == "cn") {
+                                    ClashButton(
+                                        onClick = { baseRegion = "global" },
+                                        tone = ClashButtonTone.ROYAL_BLUE,
+                                        compact = true,
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_globe), contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(stringResource(R.string.lib_switch_global))
                                     }
-                                },
-                            )
+                                }
+                            }
                         }
-                    }
-                }
-            }
-
-            LibrarySubTab.SAVED -> {
-                if (favorites.savedBases.isEmpty() && favorites.savedArmies.isEmpty()) {
-                    item(key = "saved_empty") {
-                        EmptyStateCard(
-                            message = if (langZh) "还没有收藏阵型或配兵，点击卡片上的「☆」即可离线保存。" else "No saved bases or armies yet. Tap ☆ on any card to save it offline.",
-                        )
-                    }
-                } else {
-                    if (favorites.savedBases.isNotEmpty()) {
-                        item(key = "saved_bases_hdr") {
-                            SectionHeaderRow(
-                                title = if (langZh) "已收藏阵型" else "Saved Bases",
-                                badgeText = favorites.savedBases.size.toString(),
-                                fallbackIconRes = R.drawable.ic_cat_building,
-                            )
-                        }
-                        items(favorites.savedBases, key = { "saved_b_${it.id}" }) { item ->
+                    } else {
+                        items(bases, key = { it.id }) { item ->
                             BaseCard(
                                 item = item,
-                                langZh = langZh,
-                                isFavorited = true,
+                                useZhContent = useZhContent,
+                                strings = strings,
+                                isFavorited = favorites.isBaseFavorited(item.id),
                                 onOpenDetail = { autoVideo ->
                                     activeDetail = DetailTarget(base = item, autoPlayVideo = autoVideo)
                                 },
                                 onCopyLayout = {
                                     val res = ClashDeepLinkLauncher.copyAndOpenBase(context, item)
-                                    feedbackBanner = res.localizedMessage(langZh)
+                                    feedbackBanner = res.message
+                                    scope.launch {
+                                        LibraryApiClient.reportEvent(settings.online, "base", item.id, "copy")
+                                    }
                                 },
                                 onToggleFavorite = { onToggleFavoriteBase(item) },
                             )
                         }
+                        if (basesHasMore) {
+                            item(key = "bases_more") {
+                                LoadMoreButton(
+                                    loading = basesLoading,
+                                    onClick = {
+                                        scope.launch {
+                                            basesLoading = true
+                                            LibraryApiClient.fetchBases(
+                                                context = context,
+                                                settings = settings.online,
+                                                th = baseThFilter.takeIf { it > 0 },
+                                                village = baseVillage,
+                                                region = baseRegion,
+                                                category = baseCategory.takeIf { it != "all" },
+                                                tag = baseTag.takeIf { it != "all" },
+                                                tier = if (baseProOnly) "pro" else null,
+                                                q = debouncedQuery.takeIf { it.isNotEmpty() },
+                                                hasVideo = baseHasVideo,
+                                                sort = baseSort,
+                                                lang = apiLangParam,
+                                                limit = 20,
+                                                offset = basesOffset,
+                                            ).onSuccess { res ->
+                                                val existing = bases.map { it.id }.toSet()
+                                                bases = bases + res.items.filter { it.id !in existing }
+                                                basesHasMore = res.hasMore
+                                                basesOffset = res.nextOffset
+                                            }
+                                            basesLoading = false
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
-                    if (favorites.savedArmies.isNotEmpty()) {
-                        item(key = "saved_armies_hdr") {
-                            SectionHeaderRow(
-                                title = if (langZh) "已收藏配兵" else "Saved Armies",
-                                badgeText = favorites.savedArmies.size.toString(),
-                                fallbackIconRes = R.drawable.ic_coc_nav_army,
+                }
+
+                LibrarySubTab.ARMIES -> {
+                    if (armiesLoading && armies.isEmpty()) {
+                        item(key = "armies_loading") { LoadingCard() }
+                    } else if (armiesFailed && armies.isEmpty()) {
+                        item(key = "armies_err") {
+                            FriendlyNetworkNoticeCard(
+                                title = stringResource(R.string.info_badge),
+                                body = stringResource(R.string.net_pull_to_retry),
                             )
                         }
-                        items(favorites.savedArmies, key = { "saved_a_${it.id}" }) { item ->
+                    } else if (armies.isEmpty()) {
+                        item(key = "armies_empty") {
+                            EmptyStateCard(message = stringResource(R.string.lib_empty_armies))
+                        }
+                    } else {
+                        items(armies, key = { it.id }) { item ->
                             ArmyCard(
                                 item = item,
                                 onlinePlayer = onlinePlayer,
                                 export = export,
                                 catalog = catalog,
                                 gameCatalog = gameCatalog,
-                                langZh = langZh,
-                                isFavorited = true,
+                                useZhContent = useZhContent,
+                                strings = strings,
+                                isFavorited = favorites.isArmyFavorited(item.id),
                                 onOpenDetail = { autoVideo ->
                                     activeDetail = DetailTarget(army = item, autoPlayVideo = autoVideo)
                                 },
                                 onCopyArmy = {
                                     val res = ClashDeepLinkLauncher.copyAndOpenArmy(context, item, baseRegion == "cn")
-                                    feedbackBanner = res.localizedMessage(langZh)
+                                    feedbackBanner = res.message
+                                    scope.launch {
+                                        LibraryApiClient.reportEvent(settings.online, "army", item.id, "copy")
+                                    }
                                 },
                                 onToggleFavorite = { onToggleFavoriteArmy(item) },
                             )
+                        }
+                        if (armiesHasMore) {
+                            item(key = "armies_more") {
+                                LoadMoreButton(
+                                    loading = armiesLoading,
+                                    onClick = {
+                                        scope.launch {
+                                            armiesLoading = true
+                                            LibraryApiClient.fetchArmies(
+                                                context = context,
+                                                settings = settings.online,
+                                                th = armyThFilter.takeIf { it > 0 },
+                                                style = armyStyle.takeIf { it != "all" },
+                                                scenario = armyScenario.takeIf { it != "all" },
+                                                difficulty = armyDifficulty.takeIf { it in 1..3 },
+                                                unit = armyUnit.takeIf { it != "all" },
+                                                tier = if (armyProOnly) "pro" else null,
+                                                q = debouncedQuery.takeIf { it.isNotEmpty() },
+                                                hasVideo = armyHasVideo,
+                                                sort = armySort,
+                                                lang = apiLangParam,
+                                                limit = 20,
+                                                offset = armiesOffset,
+                                            ).onSuccess { res ->
+                                                val existing = armies.map { it.id }.toSet()
+                                                armies = armies + res.items.filter { it.id !in existing }
+                                                armiesHasMore = res.hasMore
+                                                armiesOffset = res.nextOffset
+                                            }
+                                            armiesLoading = false
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                LibrarySubTab.SAVED -> {
+                    item(key = "personal_vault_block") {
+                        PersonalVaultBlock(
+                            vault = vault,
+                            defaultTownHall = playerHomeTh ?: 16,
+                            strings = strings,
+                            onUpsertItem = onUpsertVaultItem,
+                            onDeleteItem = onDeleteVaultItem,
+                            onRecordWin = onRecordVaultWin,
+                            onRecordLoss = onRecordVaultLoss,
+                            onResetRecord = onResetVaultRecord,
+                            onFeedback = { msg -> feedbackBanner = msg },
+                        )
+                    }
+                    if (favorites.savedBases.isEmpty() && favorites.savedArmies.isEmpty()) {
+                        if (vault.items.isEmpty()) {
+                            item(key = "saved_empty") {
+                                EmptyStateCard(message = stringResource(R.string.lib_empty_saved))
+                            }
+                        }
+                    } else {
+                        if (favorites.savedBases.isNotEmpty()) {
+                            item(key = "saved_bases_hdr") {
+                                SectionHeaderRow(
+                                    title = stringResource(R.string.lib_saved_bases),
+                                    badgeText = favorites.savedBases.size.toString(),
+                                    fallbackIconRes = R.drawable.ic_cat_building,
+                                )
+                            }
+                            items(favorites.savedBases, key = { "saved_b_${it.id}" }) { item ->
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    BaseCard(
+                                        item = item,
+                                        useZhContent = useZhContent,
+                                        strings = strings,
+                                        isFavorited = true,
+                                        onOpenDetail = { autoVideo ->
+                                            activeDetail = DetailTarget(base = item, autoPlayVideo = autoVideo)
+                                        },
+                                        onCopyLayout = {
+                                            val res = ClashDeepLinkLauncher.copyAndOpenBase(context, item)
+                                            feedbackBanner = res.message
+                                        },
+                                        onToggleFavorite = { onToggleFavoriteBase(item) },
+                                    )
+                                    FavoriteTacticalMetaStrip(
+                                        itemId = item.id,
+                                        isBase = true,
+                                        meta = vault.favoriteMeta[item.id],
+                                        zh = useZhContent,
+                                        onWin = { onRecordFavWin(item.id) },
+                                        onLoss = { onRecordFavLoss(item.id) },
+                                        onSaveNote = { n -> onSaveFavNote(item.id, n) },
+                                    )
+                                }
+                            }
+                        }
+                        if (favorites.savedArmies.isNotEmpty()) {
+                            item(key = "saved_armies_hdr") {
+                                SectionHeaderRow(
+                                    title = stringResource(R.string.lib_saved_armies),
+                                    badgeText = favorites.savedArmies.size.toString(),
+                                    fallbackIconRes = R.drawable.ic_coc_nav_army,
+                                )
+                            }
+                            items(favorites.savedArmies, key = { "saved_a_${it.id}" }) { item ->
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    ArmyCard(
+                                        item = item,
+                                        onlinePlayer = onlinePlayer,
+                                        export = export,
+                                        catalog = catalog,
+                                        gameCatalog = gameCatalog,
+                                        useZhContent = useZhContent,
+                                        strings = strings,
+                                        isFavorited = true,
+                                        onOpenDetail = { autoVideo ->
+                                            activeDetail = DetailTarget(army = item, autoPlayVideo = autoVideo)
+                                        },
+                                        onCopyArmy = {
+                                            val res = ClashDeepLinkLauncher.copyAndOpenArmy(context, item, baseRegion == "cn")
+                                            feedbackBanner = res.message
+                                        },
+                                        onToggleFavorite = { onToggleFavoriteArmy(item) },
+                                    )
+                                    FavoriteTacticalMetaStrip(
+                                        itemId = item.id,
+                                        isBase = false,
+                                        meta = vault.favoriteMeta[item.id],
+                                        zh = useZhContent,
+                                        onWin = { onRecordFavWin(item.id) },
+                                        onLoss = { onRecordFavLoss(item.id) },
+                                        onSaveNote = { n -> onSaveFavNote(item.id, n) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1098,6 +1225,12 @@ private fun CompactSearchBar(
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_search),
+            contentDescription = null,
+            tint = palette.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
         Box(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterStart,
@@ -1125,14 +1258,15 @@ private fun CompactSearchBar(
             )
         }
         if (value.isNotEmpty()) {
-            Text(
-                text = "✕",
-                fontSize = 13.sp,
-                color = palette.textSecondary,
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.btn_clear),
+                tint = palette.textSecondary,
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable { onValueChange("") }
-                    .padding(4.dp),
+                    .padding(4.dp)
+                    .size(16.dp),
             )
         }
     }
@@ -1141,7 +1275,8 @@ private fun CompactSearchBar(
 @Composable
 private fun BaseCard(
     item: BaseLayoutItem,
-    langZh: Boolean,
+    useZhContent: Boolean,
+    strings: CoreStrings,
     isFavorited: Boolean,
     onOpenDetail: (Boolean) -> Unit,
     onCopyLayout: () -> Unit,
@@ -1191,7 +1326,6 @@ private fun BaseCard(
         modifier = Modifier.clickable { onOpenDetail(false) },
         contentPadding = PaddingValues(0.dp),
     ) {
-        // Full-bleed edge-to-edge 16:9 base preview image
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1239,7 +1373,7 @@ private fun BaseCard(
                                     color = if (palette.isDark) ClashGoldBright else ClashGold,
                                 )
                                 Text(
-                                    text = if (langZh) "加载阵型图…" else "Loading preview…",
+                                    text = stringResource(R.string.lib_loading_preview),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textSecondary,
                                 )
@@ -1247,9 +1381,10 @@ private fun BaseCard(
                         }
                         imageFailed -> {
                             ClashBadge(
-                                text = if (langZh) "点击重试加载图片" else "Tap to retry image",
-                                bgColor = ClashCrimson.copy(alpha = 0.22f),
-                                textColor = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                                text = stringResource(R.string.lib_retry_image),
+                                bgColor = palette.cardInnerBg,
+                                textColor = palette.textSecondary,
+                                leadingIconRes = R.drawable.ic_info,
                                 modifier = Modifier.clickable { retryNonce += 1 },
                             )
                         }
@@ -1258,7 +1393,6 @@ private fun BaseCard(
                 }
             }
 
-            // Top-left compact TH + Region pills
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -1266,25 +1400,29 @@ private fun BaseCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ClashBadge(
-                    text = if (item.village == "builder") "BH${item.thLevel}" else (if (langZh) "${item.thLevel}本" else "TH${item.thLevel}"),
+                    text = if (item.village == "builder") strings.bhShort(item.thLevel) else strings.thShort(item.thLevel),
                     bgColor = Color.Black.copy(alpha = 0.64f),
                     textColor = ClashGoldBright,
+                    leadingIconRes = R.drawable.ic_cat_building,
+                    assetName = if (item.village == "builder") GameIds.BUILDER_HALL.toString() else ArmyCatalog.townHallIcon(item.thLevel),
                 )
                 ClashBadge(
-                    text = if (item.region == "cn") (if (langZh) "国服" else "CN") else (if (langZh) "国际服" else "Global"),
+                    text = stringResource(if (item.region == "cn") R.string.lib_region_cn else R.string.lib_region_global),
                     bgColor = Color.Black.copy(alpha = 0.64f),
                     textColor = if (item.region == "cn") ClashEmeraldBright else ClashRoyalBlueBright,
+                    leadingIconRes = R.drawable.ic_globe,
                 )
                 if (item.qualityTier == "pro") {
                     ClashBadge(
-                        text = if (langZh) "★ 职业精选" else "★ Pro",
+                        text = stringResource(R.string.lib_pro_badge),
                         bgColor = ClashGold.copy(alpha = 0.88f),
                         textColor = Color.Black,
+                        leadingIconRes = R.drawable.ic_trophy,
+                        assetName = ArmyCatalog.ICON_TROPHY,
                     )
                 }
             }
 
-            // Top-right circular favorite button
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1295,19 +1433,20 @@ private fun BaseCard(
                     .clickable(onClick = onToggleFavorite),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = if (isFavorited) "★" else "☆",
-                    fontSize = 15.sp,
-                    color = if (isFavorited) ClashGoldBright else Color.White,
+                Icon(
+                    painter = painterResource(if (isFavorited) R.drawable.ic_star_filled else R.drawable.ic_star_outline),
+                    contentDescription = null,
+                    tint = if (isFavorited) ClashGoldBright else Color.White,
+                    modifier = Modifier.size(16.dp),
                 )
             }
 
-            // Bottom-left verified video pill ONLY when exact video exists
             if (hasExactVideo) {
                 ClashBadge(
-                    text = if (langZh) "▶ 实测视频" else "▶ Video",
+                    text = stringResource(R.string.lib_video_pill),
                     bgColor = ClashRoyalBlue.copy(alpha = 0.88f),
                     textColor = Color.White,
+                    leadingIconRes = R.drawable.ic_play,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(10.dp)
@@ -1316,7 +1455,6 @@ private fun BaseCard(
             }
         }
 
-        // Card body
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1325,7 +1463,7 @@ private fun BaseCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = item.localizedTitle(langZh),
+                    text = item.localizedTitle(useZhContent),
                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary,
@@ -1334,8 +1472,9 @@ private fun BaseCard(
                 )
                 val dateStr = formatPublishedMonth(item.publishedAt)
                 val sourceDisplay = item.sourceLabel.ifBlank { item.authorName }
+                val catLabel = categoryLabel(item.category)
                 val baseMetaText = buildString {
-                    append(categoryLabel(item.category, langZh))
+                    append(catLabel)
                     append(" · ")
                     append(sourceDisplay)
                     if (dateStr.isNotEmpty()) {
@@ -1373,8 +1512,10 @@ private fun BaseCard(
                     compact = true,
                     modifier = Modifier.weight(1f),
                 ) {
+                    Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        text = if (langZh) "一键复制阵型" else "Copy Base",
+                        text = stringResource(R.string.lib_copy_base),
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -1384,7 +1525,9 @@ private fun BaseCard(
                         tone = ClashButtonTone.ROYAL_BLUE,
                         compact = true,
                     ) {
-                        Text(if (langZh) "▶ 看视频" else "▶ Video")
+                        Icon(painterResource(R.drawable.ic_play), contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.lib_video_short))
                     }
                 }
             }
@@ -1399,7 +1542,8 @@ private fun ArmyCard(
     export: VillageExport? = null,
     catalog: ArmyCatalog,
     gameCatalog: GameCatalog? = null,
-    langZh: Boolean,
+    useZhContent: Boolean,
+    strings: CoreStrings,
     isFavorited: Boolean,
     onOpenDetail: (Boolean) -> Unit,
     onCopyArmy: () -> Unit,
@@ -1420,32 +1564,36 @@ private fun ArmyCard(
         modifier = Modifier.clickable { onOpenDetail(false) },
         contentPadding = PaddingValues(14.dp),
     ) {
-        // Header Badges Row
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             ClashBadge(
-                text = if (langZh) "${item.thLevel}本" else "TH${item.thLevel}",
+                text = strings.thShort(item.thLevel),
                 bgColor = ClashGold.copy(alpha = 0.16f),
                 textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                leadingIconRes = R.drawable.ic_cat_building,
+                assetName = ArmyCatalog.townHallIcon(item.thLevel),
             )
             ClashBadge(
-                text = styleLabel(item.style, langZh),
+                text = styleLabel(item.style),
                 bgColor = ClashRoyalBlue.copy(alpha = 0.14f),
                 textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                leadingIconRes = R.drawable.ic_sword,
             )
             if (item.qualityTier == "pro") {
                 ClashBadge(
-                    text = if (langZh) "★ 职业" else "★ Pro",
+                    text = stringResource(R.string.lib_pro_short),
                     bgColor = ClashGold.copy(alpha = 0.24f),
                     textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                    leadingIconRes = R.drawable.ic_trophy,
+                    assetName = ArmyCatalog.ICON_TROPHY,
                 )
             }
             if (item.housingSpace > 0) {
                 Text(
-                    text = if (langZh) "${item.housingSpace}人口" else "${item.housingSpace}",
+                    text = stringResource(R.string.lib_housing_space, item.housingSpace),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                 )
@@ -1453,32 +1601,37 @@ private fun ArmyCard(
             Spacer(Modifier.weight(1f))
             when (readiness.level) {
                 ReadinessLevel.READY -> ClashBadge(
-                    text = if (langZh) "已就绪" else "Ready",
+                    text = stringResource(R.string.lib_ready),
                     bgColor = ClashEmerald.copy(alpha = 0.16f),
                     textColor = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                    leadingIconRes = R.drawable.ic_check,
                 )
                 ReadinessLevel.PARTIAL -> ClashBadge(
-                    text = if (langZh) "缺${readiness.missing.size}项" else "Miss ${readiness.missing.size}",
+                    text = stringResource(R.string.lib_missing_short, readiness.missing.size),
                     bgColor = ClashGold.copy(alpha = 0.16f),
                     textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                    leadingIconRes = R.drawable.ic_warning,
                 )
                 ReadinessLevel.LOW -> ClashBadge(
-                    text = if (langZh) "缺${readiness.missing.size}项" else "Low",
+                    text = stringResource(R.string.lib_missing_short, readiness.missing.size),
                     bgColor = ClashCrimson.copy(alpha = 0.16f),
                     textColor = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                    leadingIconRes = R.drawable.ic_warning,
                 )
                 ReadinessLevel.UNKNOWN -> Unit
             }
             if (readiness.matchedActiveSuperTroops.isNotEmpty()) {
                 ClashBadge(
-                    text = if (langZh) "超级兵已开" else "Super On",
+                    text = stringResource(R.string.lib_super_on),
                     bgColor = ClashRoyalBlue.copy(alpha = 0.16f),
                     textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                    leadingIconRes = R.drawable.ic_flame,
+                    assetName = ArmyCatalog.ICON_SUPER_POTION,
                 )
             }
             if (readiness.underleveled.isNotEmpty()) {
                 ClashBadge(
-                    text = if (langZh) "${readiness.underleveled.size}低级" else "${readiness.underleveled.size} low",
+                    text = stringResource(R.string.lib_low_short, readiness.underleveled.size),
                     bgColor = ClashGold.copy(alpha = 0.16f),
                     textColor = if (palette.isDark) ClashGoldBright else ClashGold,
                 )
@@ -1491,16 +1644,16 @@ private fun ArmyCard(
                     .clickable(onClick = onToggleFavorite),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = if (isFavorited) "★" else "☆",
-                    fontSize = 14.sp,
-                    color = if (isFavorited) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textSecondary,
+                Icon(
+                    painter = painterResource(if (isFavorited) R.drawable.ic_star_filled else R.drawable.ic_star_outline),
+                    contentDescription = null,
+                    tint = if (isFavorited) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textSecondary,
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
 
-        // Title + concise summary
-        val cleanTitle = item.localizedTitle(langZh)
+        val cleanTitle = item.localizedTitle(useZhContent)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = cleanTitle,
@@ -1510,7 +1663,7 @@ private fun ArmyCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val summary = item.localizedSummary(langZh)
+            val summary = item.localizedSummary(useZhContent)
             if (summary.isNotBlank() && !summary.equals(cleanTitle, ignoreCase = true)) {
                 Text(
                     text = summary,
@@ -1533,7 +1686,6 @@ private fun ArmyCard(
             }
         }
 
-        // Clash-style Square Unit Tiles
         val previewUnits = remember(parsed) {
             if (parsed == null) emptyList() else (parsed.troops + parsed.spells + parsed.sieges).take(10)
         }
@@ -1574,7 +1726,6 @@ private fun ArmyCard(
             }
         }
 
-        // Footer row: author + actions
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1582,10 +1733,11 @@ private fun ArmyCard(
         ) {
             val dateStr = formatPublishedMonth(item.publishedAt)
             val sourceDisplay = item.sourceLabel.ifBlank { item.authorName }
+            val diffLabel = difficultyLabel(item.difficulty)
             val armyMetaText = buildString {
                 append(sourceDisplay)
                 append(" · ")
-                append(difficultyLabel(item.difficulty, langZh))
+                append(diffLabel)
                 if (dateStr.isNotEmpty()) {
                     append(" · ")
                     append(dateStr)
@@ -1605,7 +1757,9 @@ private fun ArmyCard(
                     tone = ClashButtonTone.ROYAL_BLUE,
                     compact = true,
                 ) {
-                    Text(if (langZh) "▶ 视频" else "▶ Video")
+                    Icon(painterResource(R.drawable.ic_play), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.lib_video_short))
                 }
             }
             ClashButton(
@@ -1613,8 +1767,10 @@ private fun ArmyCard(
                 tone = ClashButtonTone.GOLD,
                 compact = true,
             ) {
+                Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    text = if (langZh) "一键复制" else "Copy Army",
+                    text = stringResource(R.string.lib_copy_army),
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -1623,7 +1779,7 @@ private fun ArmyCard(
 }
 
 @Composable
-private fun LoadingCard(langZh: Boolean) {
+private fun LoadingCard() {
     val palette = ClashTheme.colors
     ClashCard {
         Row(
@@ -1636,7 +1792,7 @@ private fun LoadingCard(langZh: Boolean) {
                 color = if (palette.isDark) ClashGoldBright else ClashGold,
             )
             Text(
-                text = if (langZh) "正在加载战术库…" else "Loading tactical library…",
+                text = stringResource(R.string.lib_loading_list),
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
             )
@@ -1645,62 +1801,63 @@ private fun LoadingCard(langZh: Boolean) {
 }
 
 @Composable
-private fun ErrorRetryCard(error: String, langZh: Boolean, onRetry: () -> Unit) {
+private fun EmptyStateCard(message: String) {
+    val palette = ClashTheme.colors
     ClashCard {
-        Text(
-            text = if (langZh) "加载失败：$error" else "Load failed: $error",
-            style = MaterialTheme.typography.bodySmall,
-            color = ClashCrimson,
-        )
-        ClashButton(
-            onClick = onRetry,
-            tone = ClashButtonTone.OAK,
-            compact = true,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(if (langZh) "重试" else "Retry")
+            Icon(
+                painter = painterResource(R.drawable.ic_info),
+                contentDescription = null,
+                tint = palette.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+            )
         }
     }
 }
 
 @Composable
-private fun EmptyStateCard(message: String) {
-    val palette = ClashTheme.colors
-    ClashCard {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.textSecondary,
-        )
-    }
-}
-
-@Composable
-private fun LoadMoreButton(loading: Boolean, langZh: Boolean, onClick: () -> Unit) {
+private fun LoadMoreButton(loading: Boolean, onClick: () -> Unit) {
     ClashButton(
         onClick = onClick,
         enabled = !loading,
         tone = ClashButtonTone.OAK,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(if (loading) (if (langZh) "加载中…" else "Loading…") else (if (langZh) "加载更多" else "Load More"))
+        Icon(
+            painter = painterResource(if (loading) R.drawable.ic_sync else R.drawable.ic_chevron_down),
+            contentDescription = null,
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(stringResource(if (loading) R.string.loading_short else R.string.lib_load_more))
     }
 }
 
-private fun difficultyLabel(diff: Int, langZh: Boolean): String = when (diff.coerceIn(1, 3)) {
-    1 -> if (langZh) "上手难度 ★" else "Easy"
-    3 -> if (langZh) "进阶操作 ★★★" else "Hard"
-    else -> if (langZh) "常规操作 ★★" else "Medium"
+@Composable
+private fun difficultyLabel(diff: Int): String = when (diff.coerceIn(1, 3)) {
+    1 -> "${stringResource(R.string.lib_diff_easy)} ★"
+    3 -> "${stringResource(R.string.lib_diff_hard)} ★★★"
+    else -> "${stringResource(R.string.lib_diff_med)} ★★"
 }
 
-private fun categoryLabel(raw: String, langZh: Boolean): String = when (raw) {
-    "war_anti3" -> if (langZh) "部落战防三" else "Anti-3 War"
-    "war_anti2" -> if (langZh) "部落战防二" else "Anti-2 War"
-    "cwl" -> if (langZh) "联赛阵" else "CWL"
-    "trophy" -> if (langZh) "冲杯阵" else "Trophy"
-    "farming" -> if (langZh) "护资源" else "Farming"
-    "hybrid" -> if (langZh) "万金油" else "Hybrid"
-    "progress" -> if (langZh) "种树阵" else "Progress"
-    "builder" -> if (langZh) "夜世界" else "Builder"
+@Composable
+private fun categoryLabel(raw: String): String = when (raw) {
+    "war_anti3" -> stringResource(R.string.lib_purpose_anti3)
+    "war_anti2" -> stringResource(R.string.lib_purpose_anti2)
+    "cwl" -> stringResource(R.string.lib_purpose_cwl)
+    "trophy" -> stringResource(R.string.lib_purpose_trophy)
+    "farming" -> stringResource(R.string.lib_purpose_farming)
+    "hybrid" -> stringResource(R.string.lib_purpose_hybrid)
+    "progress" -> stringResource(R.string.lib_purpose_progress)
+    "builder" -> stringResource(R.string.lib_village_bh)
     else -> raw
 }
 
@@ -1712,13 +1869,14 @@ private fun formatPublishedMonth(epochSec: Long): String {
     return fmt.format(Date(epochSec * 1000L))
 }
 
-private fun styleLabel(raw: String, langZh: Boolean): String = when (raw) {
-    "air" -> if (langZh) "空军" else "Air"
-    "spam" -> if (langZh) "平推" else "Spam"
-    "smash" -> if (langZh) "暴力推进" else "Smash"
-    "blimp" -> if (langZh) "飞艇" else "Blimp"
-    "queen_charge" -> if (langZh) "天女" else "Queen Charge"
-    "hybrid" -> if (langZh) "矿猪" else "Hybrid"
-    "farming" -> if (langZh) "打鱼" else "Farming"
-    else -> if (langZh) "地面" else "Ground"
+@Composable
+private fun styleLabel(raw: String): String = when (raw) {
+    "air" -> stringResource(R.string.lib_style_air)
+    "spam" -> stringResource(R.string.lib_style_spam)
+    "smash" -> stringResource(R.string.lib_style_smash)
+    "blimp" -> stringResource(R.string.lib_style_blimp)
+    "queen_charge" -> stringResource(R.string.lib_style_qc)
+    "hybrid" -> stringResource(R.string.lib_style_hybrid)
+    "farming" -> stringResource(R.string.lib_style_farming)
+    else -> stringResource(R.string.lib_style_ground)
 }

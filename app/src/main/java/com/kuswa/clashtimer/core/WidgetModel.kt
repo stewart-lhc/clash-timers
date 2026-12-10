@@ -132,12 +132,7 @@ data class BoostPill(
 ) {
     val active: Boolean get() = secondsLeft != null
     val text: String
-        get() = secondsLeft?.let(WidgetModelBuilder::formatPill) ?: when (type) {
-            BoostType.BUILDER_BITE -> strings.bitePill
-            BoostType.STUDY_SOUP -> strings.soupPill
-            BoostType.CLOCK_TOWER -> if (strings.isChinese) "钟塔" else strings.boostLabel(BoostType.CLOCK_TOWER)
-            else -> strings.potionAddPill
-        }
+        get() = secondsLeft?.let(WidgetModelBuilder::formatPill) ?: strings.boostPill(type)
 }
 
 enum class FooterTone { NORMAL, IDLE, ERROR }
@@ -307,7 +302,7 @@ object WidgetModelBuilder {
             return WidgetRow(
                 kind = if (done) RowKind.COMPLETED else RowKind.RUNNING,
                 name = title,
-                levelText = if (job.isNewBuilding) (if (strings.isChinese) "(新)" else "(new)") else job.targetLevel.toString(),
+                levelText = if (job.isNewBuilding) "(${strings.newTag})" else job.targetLevel.toString(),
                 showArrow = !job.isNewBuilding,
                 iconIds = listOfNotNull(job.dataId, job.typeDataId, job.parentDataId).distinct(),
                 initials = initials(title),
@@ -339,7 +334,7 @@ object WidgetModelBuilder {
 
         val bbBuilderRows = sorted(export.bbBuilderJobs).map(::row)
         val bbLabRow = sorted(export.bbLabJobs).firstOrNull()?.let(::row)
-            ?: idleRow(if (strings.isChinese) "星空实验室" else strings.starLabSection, STAR_LABORATORY, strings)
+            ?: idleRow(strings.starLabSection, STAR_LABORATORY, strings)
         val ctCooldownLeft = export.clockTowerCooldownRemaining
             ?.let { (export.timestamp + it - calNow).takeIf { rem -> rem > 0 } }
 

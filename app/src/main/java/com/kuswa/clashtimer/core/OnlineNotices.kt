@@ -19,7 +19,6 @@ object OnlineNotices {
         goldPassEndTime: Long? = null,
     ): Result {
         val prefs = settings.notifications
-        val zh = strings.isChinese
         val notices = mutableListOf<FinishNotice>()
         val activeKeys = mutableSetOf<String>()
 
@@ -35,20 +34,12 @@ object OnlineNotices {
                         val key = "online:war:${war.warType}:${endTime}:${war.playerAttacksUsed}"
                         activeKeys += key
                         if (key !in state.notified) {
-                            val remTime = OnlineFormat.formatShortTimeLeft(endTime - now, zh)
-                            val modeLabel = if (war.isCwl) {
-                                if (zh) "部落战联赛" else "CWL"
-                            } else {
-                                if (zh) "部落战" else "Clan War"
-                            }
+                            val remTime = strings.formatShortTimeLeft(endTime - now)
+                            val modeLabel = strings.warTypeShort(war.isCwl, war.cwlRound)
                             notices += FinishNotice(
                                 jobKey = key,
-                                title = if (zh) "$modeLabel 催刀：剩余 ${war.remainingAttacks} 刀" else "$modeLabel: ${war.remainingAttacks} attack(s) left",
-                                text = if (zh) {
-                                    "${war.clanName ?: ""} ${war.clanStars}★ vs ${war.opponentStars}★ · 还有 $remTime 结束"
-                                } else {
-                                    "${war.clanStars}★ vs ${war.opponentStars}★ · Ends in $remTime"
-                                },
+                                title = strings.noticeWarTitle(modeLabel, war.remainingAttacks),
+                                text = strings.noticeWarText(war.clanStars, war.opponentStars, remTime),
                                 channel = NoticeChannel.WAR_REMINDER,
                             )
                         }
@@ -66,15 +57,11 @@ object OnlineNotices {
                         val key = "online:raid:${endTime}:${raid.playerAttacksUsed}:${raid.playerAttacksTotal}"
                         activeKeys += key
                         if (key !in state.notified) {
-                            val remTime = OnlineFormat.formatShortTimeLeft(endTime - now, zh)
+                            val remTime = strings.formatShortTimeLeft(endTime - now)
                             notices += FinishNotice(
                                 jobKey = key,
-                                title = if (zh) "都城突袭提醒：还剩 ${raid.remainingAttacks} 刀" else "Capital Raid: ${raid.remainingAttacks} attack(s) left",
-                                text = if (zh) {
-                                    "本周已打 ${raid.playerAttacksUsed}/${raid.playerAttacksTotal} 刀 · 还有 $remTime 结束"
-                                } else {
-                                    "${raid.playerAttacksUsed}/${raid.playerAttacksTotal} used · Ends in $remTime"
-                                },
+                                title = strings.noticeRaidTitle(raid.remainingAttacks),
+                                text = strings.noticeRaidText(raid.playerAttacksUsed, raid.playerAttacksTotal, remTime),
                                 channel = NoticeChannel.RAID_REMINDER,
                             )
                         }
@@ -91,11 +78,11 @@ object OnlineNotices {
                     val key = "event:goldpass:${gp.targetEpochSec}"
                     activeKeys += key
                     if (key !in state.notified) {
-                        val remTime = OnlineFormat.formatShortTimeLeft(gp.secondsLeft, zh)
+                        val remTime = strings.formatShortTimeLeft(gp.secondsLeft)
                         notices += FinishNotice(
                             jobKey = key,
-                            title = if (zh) "黄金令牌即将结束" else "Gold Pass ending soon",
-                            text = if (zh) "赛季还剩 $remTime 结束，别忘了领取奖励" else "Season ends in $remTime",
+                            title = strings.noticeGoldPassTitle(),
+                            text = strings.noticeGoldPassText(remTime),
                             channel = NoticeChannel.EVENT_REMINDER,
                         )
                     }
@@ -107,11 +94,11 @@ object OnlineNotices {
                     val key = "event:trader:${trader.targetEpochSec}"
                     activeKeys += key
                     if (key !in state.notified) {
-                        val remTime = OnlineFormat.formatShortTimeLeft(trader.secondsLeft, zh)
+                        val remTime = strings.formatShortTimeLeft(trader.secondsLeft)
                         notices += FinishNotice(
                             jobKey = key,
-                            title = if (zh) "商人商店即将刷新" else "Trader weekly reset soon",
-                            text = if (zh) "还剩 $remTime 刷新，记得兑换突袭奖章物品" else "Resets in $remTime",
+                            title = strings.noticeTraderTitle(),
+                            text = strings.noticeTraderText(remTime),
                             channel = NoticeChannel.EVENT_REMINDER,
                         )
                     }

@@ -1,6 +1,7 @@
 package com.kuswa.clashtimer.data
 
 import android.content.Context
+import android.util.Log
 import com.kuswa.clashtimer.core.LibraryArmyListResponse
 import com.kuswa.clashtimer.core.LibraryBaseListResponse
 import com.kuswa.clashtimer.core.LibraryDetailResponse
@@ -9,7 +10,6 @@ import com.kuswa.clashtimer.core.LibraryMetaResponse
 import com.kuswa.clashtimer.core.OnlineSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -17,12 +17,13 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
-import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 object LibraryApiClient {
+    private const val TAG = "LibraryApiClient"
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -30,6 +31,7 @@ object LibraryApiClient {
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private const val CACHE_TTL_MS = 15L * 60L * 1000L
+    private val memoryCache = ConcurrentHashMap<String, Pair<Long, String>>()
 
     private fun baseUrl(settings: OnlineSettings): String =
         settings.cleanBaseUrl.ifBlank { OnlineSettings.DEFAULT_BASE_URL }.trimEnd('/')
@@ -60,56 +62,68 @@ object LibraryApiClient {
     ): Result<T> = withContext(Dispatchers.IO) {
         val cached = cacheFile(context, fullUrl)
         val now = System.currentTimeMillis()
-        if (!forceRefresh && cached.exists() && (now - cached.lastModified()) < CACHE_TTL_MS) {
-            runCatching {
-                json.decodeFromString<T>(cached.readText(StandardCharsets.UTF_8))
-            }.onSuccess { return@withContext Result.success(it) }
+        if (forceRefresh) {
+            memoryCache.remove(fullUrl)
+        } else {
+            memoryCache[fullUrl]?.let { (ts, body) ->
+                if ((now - ts) < CACHE_TTL_MS) {
+                    runCatching { json.decodeFromString<T>(body) }
+                        .onSuccess { return@withContext Result.success(it) }
+                }
+            }
+            if (cached.exists() && (now - cached.lastModified()) < CACHE_TTL_MS) {
+                runCatching {
+                    val text = cached.readText(StandardCharsets.UTF_8)
+                    val parsed = json.decodeFromString<T>(text)
+                    memoryCache[fullUrl] = cached.lastModified() to text
+                    parsed
+                }.onSuccess { return@withContext Result.success(it) }
+            }
         }
 
         val networkAttempt = runCatching {
-            var lastIoErr: IOException? = null
-            var resultValue: T? = null
-            for (attempt in 0..1) {
-                if (attempt > 0) delay(250)
+            NetworkRetry.retryTransient(maxRetries = 3) {
                 val reqBuilder = Request.Builder()
                     .url(fullUrl)
                     .get()
                     .header("Accept", "application/json")
+                    .header("User-Agent", "CCBuddy-Android/1.5")
                 if (settings.clientToken.isNotBlank()) {
                     reqBuilder.header("X-CCBuddy-Token", settings.clientToken.trim())
                 }
-                try {
-                    RemoteImageCache.httpClient.newCall(reqBuilder.build()).execute().use { res ->
-                        val body = res.body?.string().orEmpty()
-                        if (!res.isSuccessful) {
-                            throw IllegalStateException("HTTP ${res.code}: ${body.take(180)}")
-                        }
-                        val parsed = json.decodeFromString<T>(body)
-                        runCatching { cached.writeText(body, StandardCharsets.UTF_8) }
-                        resultValue = parsed
+                NetworkRetry.apiHttpClient.newCall(reqBuilder.build()).execute().use { res ->
+                    val body = res.body?.string().orEmpty()
+                    if (!res.isSuccessful) {
+                        if (NetworkRetry.isRetryableHttpCode(res.code)) throw HttpRetryableException(res.code)
+                        throw HttpFatalException(res.code)
                     }
-                    break
-                } catch (io: IOException) {
-                    lastIoErr = io
-                } catch (t: Throwable) {
-                    if (t is CancellationException) throw t
-                    throw t
+                    val parsed = json.decodeFromString<T>(body)
+                    memoryCache[fullUrl] = System.currentTimeMillis() to body
+                    runCatching { cached.writeText(body, StandardCharsets.UTF_8) }
+                    parsed
                 }
             }
-            resultValue ?: throw (lastIoErr ?: IOException("Empty response"))
         }.onFailure { err ->
             if (err is CancellationException) throw err
+            Log.w(TAG, "Library request failed for $fullUrl: ${err.javaClass.simpleName}: ${err.message}")
         }
 
         if (networkAttempt.isSuccess) return@withContext networkAttempt
 
-        // Fallback to stale cache when offline
+        // Fallback to stale memory/disk cache when offline
+        memoryCache[fullUrl]?.let { (_, body) ->
+            runCatching { json.decodeFromString<T>(body) }
+                .onSuccess { return@withContext Result.success(it) }
+        }
         if (cached.exists()) {
             runCatching {
-                json.decodeFromString<T>(cached.readText(StandardCharsets.UTF_8))
+                val text = cached.readText(StandardCharsets.UTF_8)
+                val parsed = json.decodeFromString<T>(text)
+                memoryCache[fullUrl] = cached.lastModified() to text
+                parsed
             }.onSuccess { return@withContext Result.success(it) }
         }
-        networkAttempt
+        Result.failure(FriendlyNetworkException())
     }
 
     suspend fun fetchMeta(
@@ -222,15 +236,21 @@ object LibraryApiClient {
         action: String,
     ) = withContext(Dispatchers.IO) {
         try {
-            val url = "${baseUrl(settings)}/v1/library/event"
-            val payload = json.encodeToString(LibraryEventRequest(type = type, id = id, action = action))
-            val reqBuilder = Request.Builder()
-                .url(url)
-                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-            if (settings.clientToken.isNotBlank()) {
-                reqBuilder.header("X-CCBuddy-Token", settings.clientToken.trim())
+            NetworkRetry.retryTransient(maxRetries = 2) {
+                val url = "${baseUrl(settings)}/v1/library/event"
+                val payload = json.encodeToString(LibraryEventRequest(type = type, id = id, action = action))
+                val reqBuilder = Request.Builder()
+                    .url(url)
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                if (settings.clientToken.isNotBlank()) {
+                    reqBuilder.header("X-CCBuddy-Token", settings.clientToken.trim())
+                }
+                NetworkRetry.apiHttpClient.newCall(reqBuilder.build()).execute().use { res ->
+                    if (!res.isSuccessful && NetworkRetry.isRetryableHttpCode(res.code)) {
+                        throw HttpRetryableException(res.code)
+                    }
+                }
             }
-            RemoteImageCache.httpClient.newCall(reqBuilder.build()).execute().close()
         } catch (err: Exception) {
             if (err is CancellationException) throw err
         }

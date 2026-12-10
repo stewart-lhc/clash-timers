@@ -18,24 +18,9 @@ object TimeCalibration {
 
     fun effectiveNowMs(realNowMs: Long, offsetSec: Long): Long = realNowMs + offsetSec * 1000L
 
-    fun formatOffset(offsetSec: Long, isChinese: Boolean): String {
-        if (offsetSec == 0L) return if (isChinese) "0 分钟（标准时间）" else "0m (exact)"
-        val sign = if (offsetSec > 0) "+" else "-"
-        val total = abs(offsetSec)
-        val mins = total / 60
-        val secs = total % 60
-        return if (isChinese) {
-            when {
-                mins > 0 && secs > 0 -> "$sign${mins}分${secs}秒"
-                mins > 0 -> "$sign${mins}分钟"
-                else -> "$sign${secs}秒"
-            }
-        } else {
-            when {
-                mins > 0 && secs > 0 -> "$sign${mins}m ${secs}s"
-                mins > 0 -> "$sign${mins}m"
-                else -> "$sign${secs}s"
-            }
-        }
-    }
+    fun formatOffset(offsetSec: Long, strings: CoreStrings): String =
+        strings.formatClockOffset(offsetSec)
+
+    fun formatOffset(offsetSec: Long, isChinese: Boolean): String =
+        formatOffset(offsetSec, if (isChinese) ChineseCoreStrings else EnglishCoreStrings)
 }

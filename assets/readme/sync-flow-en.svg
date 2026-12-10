@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="290" viewBox="0 0 1200 290" role="img" aria-labelledby="sf-title sf-desc">
+  <title id="sf-title">How CC Buddy Sync Works</title>
+  <desc id="sf-desc">Three-step workflow: copy official village data export in Clash of Clans, trigger one-tap sync via widget or quick settings tile, and track live offline countdowns with optional live war sync.</desc>
+
+  <rect width="1200" height="290" rx="24" fill="#0D1210"/>
+  <rect x="1.5" y="1.5" width="1197" height="287" rx="23" fill="none" stroke="#26332B" stroke-width="2"/>
+
+  <g transform="translate(48 44)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
+    <text x="0" y="18" font-size="18" font-weight="700" letter-spacing="1.6" fill="#98DF77">HOW IT WORKS · NO LOGIN REQUIRED</text>
+    <text x="0" y="56" font-size="32" font-weight="800" fill="#EEF2EF">From in-game export to live home-screen widget in 3 seconds</text>
+  </g>
+
+  <!-- Step 1 -->
+  <g transform="translate(44 124)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
+    <rect width="344" height="134" rx="16" fill="#161E1A" stroke="#2B3A32" stroke-width="1.5"/>
+    <text x="20" y="34" font-size="18" font-weight="700" fill="#E6BF5C">STEP 01</text>
+    <text x="20" y="66" font-size="22" font-weight="700" fill="#EEF2EF">Copy Export in CoC</text>
+    <text x="20" y="96" font-size="18" fill="#B2BFB8">Settings → Data Export → Copy</text>
+    <text x="20" y="120" font-size="18" fill="#8C9992">Official JSON, zero Supercell login.</text>
+  </g>
+
+  <!-- Arrow 1 -->
+  <path d="M 398 191 L 418 191 M 410 183 L 419 191 L 410 199" fill="none" stroke="#E6BF5C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 -->
+  <g transform="translate(428 124)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
+    <rect width="344" height="134" rx="16" fill="#161E1A" stroke="#2B3A32" stroke-width="1.5"/>
+    <text x="20" y="34" font-size="18" font-weight="700" fill="#7AB1EC">STEP 02</text>
+    <text x="20" y="66" font-size="22" font-weight="700" fill="#EEF2EF">1-Tap Sync Anywhere</text>
+    <text x="20" y="96" font-size="18" fill="#B2BFB8">Widget, Quick Tile, or Share</text>
+    <text x="20" y="120" font-size="18" fill="#8C9992">Auto-saves per village tag.</text>
+  </g>
+
+  <!-- Arrow 2 -->
+  <path d="M 782 191 L 802 191 M 794 183 L 803 191 L 794 199" fill="none" stroke="#78C257" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 -->
+  <g transform="translate(812 124)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
+    <rect width="344" height="134" rx="16" fill="#161E1A" stroke="#2B3A32" stroke-width="1.5"/>
+    <text x="20" y="34" font-size="18" font-weight="700" fill="#98DF77">STEP 03</text>
+    <text x="20" y="66" font-size="22" font-weight="700" fill="#EEF2EF">Live Widget &amp; Alerts</text>
+    <text x="20" y="96" font-size="18" fill="#B2BFB8">Offline second-by-second timers</text>
+    <text x="20" y="120" font-size="18" fill="#8C9992">+ optional live War &amp; CWL sync.</text>
+  </g>
+</svg>

@@ -29,28 +29,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.annotation.DrawableRes
+import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AlertSeverity
 import com.kuswa.clashtimer.core.AlertTarget
@@ -91,7 +98,9 @@ import com.kuswa.clashtimer.core.WidgetConfigs
 import com.kuswa.clashtimer.core.WidgetModel
 import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetThemeStyle
+import com.kuswa.clashtimer.core.containsVerifiedTag
 import com.kuswa.clashtimer.data.ArmyCatalog
+import com.kuswa.clashtimer.data.ExtraNames
 import com.kuswa.clashtimer.data.LocaleController
 import com.kuswa.clashtimer.data.Names
 import com.kuswa.clashtimer.data.OnlineSyncManager
@@ -99,24 +108,31 @@ import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.data.Times
 import com.kuswa.clashtimer.sync.SyncRunner
 import com.kuswa.clashtimer.ui.ArmyProfileTab
+import com.kuswa.clashtimer.ui.ArmySectionTab
+import com.kuswa.clashtimer.ui.ArmyTopTab
 import com.kuswa.clashtimer.ui.AssetArtworkIcon
 import com.kuswa.clashtimer.ui.ClashButton
 import com.kuswa.clashtimer.ui.ClashButtonTone
 import com.kuswa.clashtimer.ui.ClashCard
 import com.kuswa.clashtimer.ui.ClashDialog
 import com.kuswa.clashtimer.ui.ClashDivider
-import com.kuswa.clashtimer.ui.ClashSegmentedBar
 import com.kuswa.clashtimer.ui.EventCycleStrip
 import com.kuswa.clashtimer.ui.EventsCalendarDialog
 import com.kuswa.clashtimer.ui.LibrarySection
+import com.kuswa.clashtimer.ui.LibrarySubTab
 import com.kuswa.clashtimer.ui.MaintenanceBanner
 import com.kuswa.clashtimer.ui.MicroPill
 import com.kuswa.clashtimer.ui.PlayerNameDialog
 import com.kuswa.clashtimer.ui.RemoteBadgeImage
 import com.kuswa.clashtimer.ui.SectionHeaderRow
+import com.kuswa.clashtimer.ui.SegmentedIconPillBar
+import com.kuswa.clashtimer.ui.SegmentedTabItem
 import com.kuswa.clashtimer.ui.SettingsSection
 import com.kuswa.clashtimer.ui.UpgradeJobRow
+import com.kuswa.clashtimer.ui.VerifiedPillBadge
+import com.kuswa.clashtimer.ui.VerifiedSealIcon
 import com.kuswa.clashtimer.ui.VisualWidgetPreviewCard
+import com.kuswa.clashtimer.ui.WarSubTab
 import com.kuswa.clashtimer.ui.WarTab
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
 import com.kuswa.clashtimer.ui.theme.ClashBbTop
@@ -136,10 +152,6 @@ import com.kuswa.clashtimer.widget.WidgetConfigActivity
 import com.kuswa.clashtimer.widget.WidgetUpdater
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private enum class MainTab { DASHBOARD, WAR, ARMY, LIBRARY, SETTINGS }
 
@@ -199,14 +211,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val TIME_EN: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM HH:mm:ss", Locale.ENGLISH)
-private val TIME_ZH: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.SIMPLIFIED_CHINESE)
-
-private fun fmt(epochSec: Long, zh: Boolean): String {
-    val formatter = if (zh) TIME_ZH else TIME_EN
-    return formatter.format(Instant.ofEpochSecond(epochSec).atZone(ZoneId.systemDefault()))
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainShell(
     requestedTab: MainTab?,
@@ -224,17 +229,19 @@ private fun MainShell(
     val userItems by repo.userItems.collectAsState(UserItems())
     val accounts by repo.accounts.collectAsState(Accounts())
     val libraryFavorites by repo.libraryFavorites.collectAsState(LibraryFavorites())
+    val personalVault by repo.personalVault.collectAsState(com.kuswa.clashtimer.core.PersonalVault())
+    val chronicles by repo.chronicles.collectAsState(com.kuswa.clashtimer.core.VillageChronicleStore())
+    val verifiedTags by repo.verifiedTags.collectAsState(emptySet())
     val state = accounts.currentState
     val settings by repo.settings.collectAsState(AppSettings())
     val storedSettings by repo.settings.collectAsState<AppSettings, AppSettings?>(null)
     val resolvedLang = remember(context, settings.language) { LocaleController.resolvedLanguage(context) }
     val strings = remember(context, settings.language) { LocaleController.coreStrings(context) }
-    val zh = strings.isChinese
     val names = remember(userItems, resolvedLang) { Names.get(context, resolvedLang).withUser(userItems.names) }
+    val extraNames = remember(resolvedLang) { ExtraNames.get(context, resolvedLang) }
     val log by repo.syncLog.collectAsState(SyncLog())
     val widgetConfigs by repo.widgetConfigs.collectAsState(WidgetConfigs())
     val eventsMeta by repo.eventsMeta.collectAsState(null)
-    var refreshingEventsMeta by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings.online.enabled) {
         if (settings.online.enabled) {
@@ -253,17 +260,28 @@ private fun MainShell(
         PlayerNameDialog(current = null, firstLaunch = true, onDone = answer, onDismiss = { answer("") })
     }
 
-    val pagerState = rememberPagerState(
-        initialPage = (requestedTab ?: MainTab.DASHBOARD).ordinal,
-        pageCount = { MainTab.entries.size },
-    )
+    var currentTab by rememberSaveable { mutableStateOf(requestedTab ?: MainTab.DASHBOARD) }
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
-            pagerState.animateScrollToPage(requestedTab.ordinal)
+            currentTab = requestedTab
             onConsumedRequestedTab()
         }
     }
-    val currentTab = MainTab.entries[pagerState.currentPage]
+
+    // Hoist sub-tabs & scroll positions so bottom-dock switches preserve top-bar selection and position.
+    var dashboardFilter by rememberSaveable { mutableStateOf(DashboardFilter.HOME) }
+    var warSubTab by rememberSaveable { mutableStateOf(WarSubTab.LIVE_WAR) }
+    var armyTopTab by rememberSaveable { mutableStateOf(ArmyTopTab.OVERVIEW) }
+    var armySectionTab by rememberSaveable { mutableStateOf(ArmySectionTab.HEROES) }
+    var armyOnlyUnmaxed by rememberSaveable { mutableStateOf(false) }
+    var librarySubTab by rememberSaveable { mutableStateOf(LibrarySubTab.BASES) }
+    val stateHolder = rememberSaveableStateHolder()
+
+    val dashboardScroll = rememberScrollState()
+    val warScroll = rememberScrollState()
+    val armyScroll = rememberScrollState()
+    val settingsScroll = rememberScrollState()
+    val libraryListState = rememberLazyListState()
 
     var showWidgetsOverlay by remember { mutableStateOf(false) }
     LaunchedEffect(requestedWidgetsOverlay) {
@@ -276,6 +294,8 @@ private fun MainShell(
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     var widgetIdsList by remember { mutableStateOf(emptyList<Int>()) }
     var onlineRefreshing by remember { mutableStateOf(false) }
+    var settingsRefreshing by remember { mutableStateOf(false) }
+    var onlineRefreshNonce by remember { mutableIntStateOf(0) }
 
     var renameTarget by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var removeTarget by remember { mutableStateOf<String?>(null) }
@@ -328,10 +348,16 @@ private fun MainShell(
 
     val triggerOnlineRefreshCurrent: () -> Unit = {
         val tag = accounts.current
-        if (tag != null && !onlineRefreshing) {
+        if (!onlineRefreshing) {
             onlineRefreshing = true
+            onlineRefreshNonce += 1
             scope.launch {
-                runCatching { OnlineSyncManager.refreshAccount(context, tag, force = true, refreshWidget = true) }
+                if (tag != null) {
+                    runCatching { OnlineSyncManager.refreshAccount(context, tag, force = true, refreshWidget = true) }
+                }
+                if (settings.online.enabled) {
+                    runCatching { OnlineSyncManager.refreshEventsMetaIfNeeded(context, repo, settings.online, force = true) }
+                }
                 onlineRefreshing = false
             }
         }
@@ -414,6 +440,7 @@ private fun MainShell(
                 settings = settings,
                 strings = strings,
                 now = now,
+                verifiedTags = verifiedTags,
                 showWidgetsButton = currentTab == MainTab.DASHBOARD,
                 onOpenWidgets = { showWidgetsOverlay = true },
                 onSelectAccount = switchAccount,
@@ -424,9 +451,7 @@ private fun MainShell(
         bottomBar = {
             ClashBottomDock(
                 currentTab = currentTab,
-                onSelectTab = { tab ->
-                    scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
-                },
+                onSelectTab = { tab -> currentTab = tab },
             )
         },
     ) { padding ->
@@ -436,136 +461,218 @@ private fun MainShell(
                 .background(palette.canvasTop)
                 .padding(padding),
         ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                val tab = MainTab.entries[page]
-                if (tab == MainTab.LIBRARY) {
-                    LibrarySection(
+            stateHolder.SaveableStateProvider(currentTab) {
+                when (currentTab) {
+                    MainTab.DASHBOARD -> {
+                        PullToRefreshBox(
+                            isRefreshing = onlineRefreshing,
+                            onRefresh = triggerOnlineRefreshCurrent,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(dashboardScroll)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                DashboardTab(
+                                    state = state,
+                                    settings = effectiveSettings,
+                                    eventsMeta = eventsMeta,
+                                    model = model,
+                                    names = names,
+                                    strings = strings,
+                                    log = log,
+                                    now = now,
+                                    filter = dashboardFilter,
+                                    onSelectFilter = { dashboardFilter = it },
+                                    onSync = { onResult ->
+                                        val text = SyncRunner.readClipboard(context)
+                                        scope.launch {
+                                            val res = SyncRunner.sync(context, text, "app")
+                                            now = System.currentTimeMillis() / 1000
+                                            onResult(res)
+                                            if (res.isNewAccount && res.needsNickname && res.syncedTag != null) {
+                                                renameTarget = res.syncedTag to true
+                                            }
+                                        }
+                                    },
+                                    onOpenWarTab = { currentTab = MainTab.WAR },
+                                    onBoostTap = { action, type ->
+                                        scope.launch {
+                                            val tapNow = System.currentTimeMillis() / 1000
+                                            repo.updateState { before ->
+                                                val after = WidgetActions.apply(before, action, type.name, tapNow, effectiveSettings.boosts)
+                                                after to WidgetActions.describe(before, after, action, type.name, names, strings)
+                                            }
+                                            SyncRunner.refreshWidgets(context, "app")
+                                        }
+                                    },
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
+                        }
+                    }
+
+                    MainTab.WAR -> WarTab(
+                        accounts = accounts,
+                        state = state,
+                        settings = settings,
+                        strings = strings,
+                        extraNames = extraNames,
+                        now = now,
+                        verifiedTags = verifiedTags,
+                        subTab = warSubTab,
+                        onSelectSubTab = { warSubTab = it },
+                        scrollState = warScroll,
+                        refreshNonce = onlineRefreshNonce,
+                        refreshing = onlineRefreshing,
+                        onRefreshOnline = triggerOnlineRefreshCurrent,
+                        onOpenSettings = { currentTab = MainTab.SETTINGS },
+                        onUpdateExtraWarClans = { nextList ->
+                            scope.launch {
+                                repo.updateSettings { it.copy(extraWarClans = nextList) }
+                            }
+                        },
+                    )
+
+                    MainTab.ARMY -> ArmyProfileTab(
+                        accounts = accounts,
+                        state = state,
+                        settings = settings,
+                        names = names,
+                        extraNames = extraNames,
+                        resolvedLang = resolvedLang,
+                        model = model,
+                        strings = strings,
+                        topTab = armyTopTab,
+                        onSelectTopTab = { armyTopTab = it },
+                        sectionTab = armySectionTab,
+                        onSelectSectionTab = { armySectionTab = it },
+                        onlyUnmaxed = armyOnlyUnmaxed,
+                        onToggleUnmaxed = { armyOnlyUnmaxed = it },
+                        scrollState = armyScroll,
+                        refreshNonce = onlineRefreshNonce,
+                        refreshing = onlineRefreshing,
+                        onRefreshOnline = triggerOnlineRefreshCurrent,
+                        onOpenSettings = { currentTab = MainTab.SETTINGS },
+                        chronicles = chronicles,
+                        verifiedTags = verifiedTags,
+                        onMarkTagVerified = { tag -> repo.addVerifiedTag(tag) },
+                        onRecordChronicleToday = { tag, snap ->
+                            scope.launch { repo.updateChronicles { it.record(tag, snap) } }
+                        },
+                    )
+
+                    MainTab.LIBRARY -> LibrarySection(
                         accounts = accounts,
                         state = state,
                         settings = effectiveSettings,
                         favorites = libraryFavorites,
-                        langZh = zh,
+                        names = names,
+                        extraNames = extraNames,
+                        resolvedLang = resolvedLang,
+                        strings = strings,
+                        subTab = librarySubTab,
+                        onSelectSubTab = { librarySubTab = it },
+                        listState = libraryListState,
                         onToggleFavoriteBase = { item ->
                             scope.launch { repo.updateLibraryFavorites { it.toggleBase(item) } }
                         },
                         onToggleFavoriteArmy = { item ->
                             scope.launch { repo.updateLibraryFavorites { it.toggleArmy(item) } }
                         },
+                        vault = personalVault,
+                        onUpsertVaultItem = { item ->
+                            scope.launch { repo.updatePersonalVault { it.upsertItem(item) } }
+                        },
+                        onDeleteVaultItem = { id ->
+                            scope.launch { repo.updatePersonalVault { it.deleteItem(id) } }
+                        },
+                        onRecordVaultWin = { id ->
+                            scope.launch { repo.updatePersonalVault { it.recordWin(id) } }
+                        },
+                        onRecordVaultLoss = { id ->
+                            scope.launch { repo.updatePersonalVault { it.recordLoss(id) } }
+                        },
+                        onResetVaultRecord = { id ->
+                            scope.launch { repo.updatePersonalVault { it.resetRecord(id) } }
+                        },
+                        onRecordFavWin = { itemId ->
+                            scope.launch { repo.updatePersonalVault { it.recordFavoriteWin(itemId) } }
+                        },
+                        onRecordFavLoss = { itemId ->
+                            scope.launch { repo.updatePersonalVault { it.recordFavoriteLoss(itemId) } }
+                        },
+                        onSaveFavNote = { itemId, note ->
+                            scope.launch { repo.updatePersonalVault { it.updateFavoriteNote(itemId, note) } }
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        when (tab) {
-                        MainTab.DASHBOARD -> DashboardTab(
-                            state = state,
-                            settings = effectiveSettings,
-                            onlineEnabled = settings.online.enabled,
-                            onlineRefreshing = onlineRefreshing,
-                            eventsMeta = eventsMeta,
-                            refreshingMeta = refreshingEventsMeta,
-                            model = model,
-                            names = names,
-                            strings = strings,
-                            log = log,
-                            now = now,
-                            onSync = { onResult ->
-                                val text = SyncRunner.readClipboard(context)
-                                scope.launch {
-                                    val res = SyncRunner.sync(context, text, "app")
-                                    now = System.currentTimeMillis() / 1000
-                                    onResult(res)
-                                    if (res.isNewAccount && res.needsNickname && res.syncedTag != null) {
-                                        renameTarget = res.syncedTag to true
-                                    }
-                                }
-                            },
-                            onRefreshOnline = triggerOnlineRefreshCurrent,
-                            onRefreshEventsMeta = {
-                                if (!refreshingEventsMeta) {
-                                    refreshingEventsMeta = true
+
+                    MainTab.SETTINGS -> {
+                        PullToRefreshBox(
+                            isRefreshing = settingsRefreshing,
+                            onRefresh = {
+                                if (!settingsRefreshing) {
+                                    settingsRefreshing = true
+                                    onlineRefreshNonce += 1
                                     scope.launch {
-                                        runCatching {
-                                            OnlineSyncManager.refreshEventsMetaIfNeeded(context, repo, settings.online, force = true)
+                                        if (settings.online.enabled) {
+                                            runCatching { OnlineSyncManager.refreshAllStale(context, force = true) }
+                                            runCatching { OnlineSyncManager.refreshEventsMetaIfNeeded(context, repo, settings.online, force = true) }
                                         }
-                                        refreshingEventsMeta = false
+                                        settingsRefreshing = false
                                     }
                                 }
                             },
-                            onOpenWarTab = { scope.launch { pagerState.animateScrollToPage(MainTab.WAR.ordinal) } },
-                            onBoostTap = { action, type ->
-                                scope.launch {
-                                    val tapNow = System.currentTimeMillis() / 1000
-                                    repo.updateState { before ->
-                                        val after = WidgetActions.apply(before, action, type.name, tapNow, effectiveSettings.boosts)
-                                        after to WidgetActions.describe(before, after, action, type.name, names, strings)
-                                    }
-                                    SyncRunner.refreshWidgets(context, "app")
-                                }
-                            },
-                        )
-
-                        MainTab.WAR -> WarTab(
-                            accounts = accounts,
-                            state = state,
-                            settings = settings,
-                            strings = strings,
-                            now = now,
-                            refreshing = onlineRefreshing,
-                            onRefreshOnline = triggerOnlineRefreshCurrent,
-                            onOpenSettings = { scope.launch { pagerState.animateScrollToPage(MainTab.SETTINGS.ordinal) } },
-                        )
-
-                        MainTab.ARMY -> ArmyProfileTab(
-                            accounts = accounts,
-                            state = state,
-                            settings = settings,
-                            names = names,
-                            model = model,
-                            strings = strings,
-                            refreshing = onlineRefreshing,
-                            onRefreshOnline = triggerOnlineRefreshCurrent,
-                            onOpenSettings = { scope.launch { pagerState.animateScrollToPage(MainTab.SETTINGS.ordinal) } },
-                        )
-
-                        MainTab.LIBRARY -> Unit
-
-                        MainTab.SETTINGS -> SettingsSection(
-                            settings = settings,
-                            export = state.export,
-                            now = now,
-                            onChange = { change ->
-                                scope.launch {
-                                    val prevLang = settings.language
-                                    repo.updateSettings(change)
-                                    val nextLang = repo.currentSettings().language
-                                    SyncRunner.refreshWidgets(context, "app")
-                                    if (prevLang != nextLang) onLanguageChanged()
-                                }
-                            },
-                            timeOffsetSec = state.timeOffsetSec,
-                            onSetTimeOffset = { nextOffset ->
-                                scope.launch {
-                                    repo.updateState { before -> before.copy(timeOffsetSec = nextOffset) to Unit }
-                                    SyncRunner.refreshWidgets(context, "app")
-                                }
-                            },
-                            accounts = accounts,
-                            userItems = userItems,
-                            widgetCount = widgetIdsList.size,
-                            onOpenWidgets = { showWidgetsOverlay = true },
-                        )
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(settingsScroll)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                SettingsSection(
+                                    settings = settings,
+                                    strings = strings,
+                                    export = state.export,
+                                    now = now,
+                                    refreshNonce = onlineRefreshNonce,
+                                    onChange = { change ->
+                                        scope.launch {
+                                            val prevLang = settings.language
+                                            repo.updateSettings(change)
+                                            val nextLang = repo.currentSettings().language
+                                            SyncRunner.refreshWidgets(context, "app")
+                                            if (prevLang != nextLang) onLanguageChanged()
+                                        }
+                                    },
+                                    timeOffsetSec = state.timeOffsetSec,
+                                    onSetTimeOffset = { nextOffset ->
+                                        scope.launch {
+                                            repo.updateState { before -> before.copy(timeOffsetSec = nextOffset) to Unit }
+                                            SyncRunner.refreshWidgets(context, "app")
+                                        }
+                                    },
+                                    accounts = accounts,
+                                    userItems = userItems,
+                                    widgetCount = widgetIdsList.size,
+                                    onOpenWidgets = { showWidgetsOverlay = true },
+                                    vault = personalVault,
+                                    chronicles = chronicles,
+                                    verifiedTags = verifiedTags,
+                                    onExportBackup = { repo.exportPersonalBackup() },
+                                    onImportBackup = { bundle -> repo.importPersonalBackup(bundle) },
+                                    onMarkTagVerified = { tag -> repo.addVerifiedTag(tag) },
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(6.dp))
-                }
                 }
             }
         }
@@ -603,7 +710,9 @@ private fun MainShell(
                         tone = ClashButtonTone.OAK,
                         compact = true,
                     ) {
-                        Text(if (zh) "关闭" else "Close")
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.btn_close))
                     }
                 }
                 ClashDivider()
@@ -648,6 +757,7 @@ private fun ClashTopHeader(
     settings: AppSettings,
     strings: CoreStrings,
     now: Long,
+    verifiedTags: Set<String> = emptySet(),
     showWidgetsButton: Boolean = false,
     onOpenWidgets: () -> Unit = {},
     onSelectAccount: (String) -> Unit,
@@ -655,7 +765,6 @@ private fun ClashTopHeader(
     onRemoveCurrent: (String) -> Unit,
 ) {
     val palette = ClashTheme.colors
-    val zh = strings.isChinese
     var menuExpanded by remember { mutableStateOf(false) }
     val curTag = accounts.current
     val curState = curTag?.let { accounts.byTag[it] }
@@ -694,20 +803,27 @@ private fun ClashTopHeader(
             )
 
             if (showWidgetsButton) {
-                Box(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
-                        .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(palette.slotBg)
                         .border(0.75.dp, palette.cardBorder, RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenWidgets),
-                    contentAlignment = Alignment.Center,
+                        .clickable(onClick = onOpenWidgets)
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_coc_nav_widgets),
                         contentDescription = stringResource(R.string.nav_widgets),
                         tint = palette.textPrimary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.nav_widgets),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textPrimary,
+                        maxLines = 1,
                     )
                 }
             }
@@ -740,6 +856,9 @@ private fun ClashTopHeader(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 104.dp),
                         )
+                        if (verifiedTags.containsVerifiedTag(curTag)) {
+                            VerifiedSealIcon(size = 14.dp)
+                        }
                         if (curTh != null) {
                             Text(
                                 text = strings.thShort(curTh),
@@ -756,10 +875,11 @@ private fun ClashTopHeader(
                                     .background(if (palette.isDark) ClashCrimsonBright else ClashCrimson),
                             )
                         }
-                        Text(
-                            text = "▾",
-                            fontSize = 11.sp,
-                            color = palette.textSecondary,
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_down),
+                            contentDescription = null,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(16.dp),
                         )
                     }
 
@@ -803,16 +923,25 @@ private fun ClashTopHeader(
                                 },
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                            color = if (isSelected) {
-                                                if (palette.isDark) ClashGoldBright else ClashGold
-                                            } else palette.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                color = if (isSelected) {
+                                                    if (palette.isDark) ClashGoldBright else ClashGold
+                                                } else palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            if (verifiedTags.containsVerifiedTag(tag)) {
+                                                VerifiedPillBadge(zh = strings.isChinese, compact = true)
+                                            }
+                                        }
                                         Text(
                                             text = subLine,
                                             style = MaterialTheme.typography.labelSmall,
@@ -865,6 +994,14 @@ private fun ClashTopHeader(
                             onClick = {
                                 menuExpanded = false
                                 onRemoveCurrent(curTag)
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_delete),
+                                    contentDescription = null,
+                                    tint = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             },
                             text = {
                                 Text(
@@ -965,25 +1102,20 @@ private fun ClashBottomDock(
 private fun DashboardTab(
     state: AppState,
     settings: AppSettings,
-    onlineEnabled: Boolean,
-    onlineRefreshing: Boolean,
     eventsMeta: EventsMetaResponse? = null,
-    refreshingMeta: Boolean = false,
     model: WidgetModel,
     names: NameMap,
     strings: CoreStrings,
     log: SyncLog,
     now: Long,
+    filter: DashboardFilter,
+    onSelectFilter: (DashboardFilter) -> Unit,
     onSync: ((SyncRunner.Result) -> Unit) -> Unit,
-    onRefreshOnline: () -> Unit,
-    onRefreshEventsMeta: () -> Unit = {},
     onOpenWarTab: () -> Unit,
     onBoostTap: (String, BoostType) -> Unit,
 ) {
     val palette = ClashTheme.colors
-    val zh = strings.isChinese
     var busy by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(DashboardFilter.HOME) }
     var showEventsCalendar by remember { mutableStateOf(false) }
 
     val export = state.export
@@ -991,7 +1123,7 @@ private fun DashboardTab(
     val th = online?.player?.townHallLevel ?: export?.townHallLevel
 
     if (eventsMeta?.maintenance == true) {
-        MaintenanceBanner(zh = zh)
+        MaintenanceBanner()
     }
 
     // 1. Compact Village Command Bar
@@ -1070,10 +1202,10 @@ private fun DashboardTab(
 
                 if (export != null) {
                     val offsetSuffix = if (state.timeOffsetSec != 0L) {
-                        " · ${TimeCalibration.formatOffset(state.timeOffsetSec, zh)}"
+                        " · ${TimeCalibration.formatOffset(state.timeOffsetSec, strings)}"
                     } else ""
                     Text(
-                        text = stringResource(R.string.synced_label, fmt(export.timestamp, zh)) + offsetSuffix,
+                        text = stringResource(R.string.synced_label, strings.formatDateShort(export.timestamp)) + offsetSuffix,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary,
                         maxLines = 1,
@@ -1090,41 +1222,25 @@ private fun DashboardTab(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                ClashButton(
-                    onClick = {
-                        busy = true
-                        onSync { busy = false }
-                    },
-                    enabled = !busy,
-                    tone = ClashButtonTone.GOLD,
-                    compact = true,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sync),
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (busy) stringResource(R.string.btn_syncing) else stringResource(R.string.btn_sync_short),
-                        maxLines = 1,
-                    )
-                }
-                if (onlineEnabled && export != null) {
-                    ClashButton(
-                        onClick = onRefreshOnline,
-                        enabled = !onlineRefreshing,
-                        tone = ClashButtonTone.OAK,
-                        compact = true,
-                    ) {
-                        Text(
-                            text = if (onlineRefreshing) "…" else "↻",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+            ClashButton(
+                onClick = {
+                    busy = true
+                    onSync { busy = false }
+                },
+                enabled = !busy,
+                tone = ClashButtonTone.GOLD,
+                compact = true,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sync),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (busy) stringResource(R.string.btn_syncing) else stringResource(R.string.btn_sync_short),
+                    maxLines = 1,
+                )
             }
         }
 
@@ -1141,7 +1257,9 @@ private fun DashboardTab(
                     accentColor = if (model.idleBuildersCount > 0) {
                         if (palette.isDark) ClashGoldBright else ClashGold
                     } else palette.textPrimary,
-                    onClick = { filter = DashboardFilter.HOME },
+                    assetName = GameIds.BUILDERS_HUT.toString(),
+                    fallbackRes = R.drawable.ic_cat_building,
+                    onClick = { onSelectFilter(DashboardFilter.HOME) },
                     modifier = Modifier.weight(1f),
                 )
                 if (model.hasBuilderBase) {
@@ -1150,7 +1268,9 @@ private fun DashboardTab(
                         label = stringResource(R.string.stat_bb),
                         value = "${model.bbBuildersBusy}/${model.bbBuildersTotal}",
                         accentColor = palette.textPrimary,
-                        onClick = { filter = DashboardFilter.BB },
+                        assetName = GameIds.BUILDER_HALL.toString(),
+                        fallbackRes = R.drawable.ic_cat_building,
+                        onClick = { onSelectFilter(DashboardFilter.BB) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1162,7 +1282,9 @@ private fun DashboardTab(
                         accentColor = if (readyHelpers > 0) {
                             if (palette.isDark) ClashEmeraldBright else ClashEmerald
                         } else palette.textPrimary,
-                        onClick = { filter = DashboardFilter.HELPERS },
+                        assetName = "apprentice",
+                        fallbackRes = R.drawable.ic_user,
+                        onClick = { onSelectFilter(DashboardFilter.HELPERS) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1200,7 +1322,12 @@ private fun DashboardTab(
                 .background(ClashCrimson.copy(alpha = 0.14f))
                 .padding(horizontal = 12.dp, vertical = 9.dp),
         ) {
-            MicroPill(text = stringResource(R.string.sync_failed), bgColor = ClashCrimson, textColor = Color.White)
+            MicroPill(
+                text = stringResource(R.string.sync_failed),
+                bgColor = ClashCrimson,
+                textColor = Color.White,
+                iconRes = R.drawable.ic_warning,
+            )
             Text(
                 text = SyncRunner.plainText(last.message),
                 style = MaterialTheme.typography.bodySmall,
@@ -1230,8 +1357,8 @@ private fun DashboardTab(
             onClickAlert = { alert ->
                 when (alert.target) {
                     AlertTarget.WAR, AlertTarget.RAID -> onOpenWarTab()
-                    AlertTarget.BUILDERS, AlertTarget.LAB, AlertTarget.PET -> filter = DashboardFilter.HOME
-                    AlertTarget.HELPERS -> filter = DashboardFilter.HELPERS
+                    AlertTarget.BUILDERS, AlertTarget.LAB, AlertTarget.PET -> onSelectFilter(DashboardFilter.HOME)
+                    AlertTarget.HELPERS -> onSelectFilter(DashboardFilter.HELPERS)
                 }
             },
         )
@@ -1241,7 +1368,7 @@ private fun DashboardTab(
         now = now,
         eventsMeta = eventsMeta,
         raid = online?.raid,
-        zh = zh,
+        strings = strings,
         onOpenSheet = { showEventsCalendar = true },
     )
 
@@ -1250,25 +1377,27 @@ private fun DashboardTab(
             now = now,
             eventsMeta = eventsMeta,
             raid = online?.raid,
-            zh = zh,
-            refreshing = refreshingMeta,
-            onRefreshMeta = onRefreshEventsMeta,
+            strings = strings,
             onDismiss = { showEventsCalendar = false },
         )
     }
 
-    // 5. Segmented Navigation (`家乡 | 夜世界 | 帮手`)
+    // 5. Segmented Navigation (Home Village / Builder Base / Helpers)
     val filterItems = buildList {
-        add(DashboardFilter.HOME to stringResource(R.string.filter_home))
-        if (model.hasBuilderBase) add(DashboardFilter.BB to stringResource(R.string.filter_bb))
-        if (model.allHelperStatuses.isNotEmpty()) add(DashboardFilter.HELPERS to stringResource(R.string.filter_helpers))
+        add(SegmentedTabItem(DashboardFilter.HOME, stringResource(R.string.filter_home), R.drawable.ic_coc_nav_village, ArmyCatalog.townHallIcon(state.export?.townHallLevel)))
+        if (model.hasBuilderBase) {
+            add(SegmentedTabItem(DashboardFilter.BB, stringResource(R.string.filter_bb), R.drawable.ic_cat_building, GameIds.BUILDER_HALL.toString()))
+        }
+        if (model.allHelperStatuses.isNotEmpty()) {
+            add(SegmentedTabItem(DashboardFilter.HELPERS, stringResource(R.string.filter_helpers), R.drawable.ic_user, ArmyCatalog.ICON_HELPER_HUT))
+        }
     }
-    val activeFilter = if (filterItems.any { it.first == filter }) filter else DashboardFilter.HOME
+    val activeFilter = if (filterItems.any { it.value == filter }) filter else DashboardFilter.HOME
     if (filterItems.size > 1) {
-        ClashSegmentedBar(
+        SegmentedIconPillBar(
             items = filterItems,
             selected = activeFilter,
-            onSelect = { filter = it },
+            onSelect = onSelectFilter,
         )
     }
 
@@ -1320,7 +1449,7 @@ private fun DashboardTab(
                     listOf(WidgetModelBuilder.idleRow(strings.buildersSummaryName, GameIds.BUILDERS_HUT, strings))
                 }
                 rows.forEachIndexed { idx, row ->
-                    UpgradeJobRow(row, zh, ClashGold)
+                    UpgradeJobRow(row = row, accentColor = ClashGold)
                     if (idx < rows.lastIndex) ClashDivider()
                 }
             }
@@ -1335,7 +1464,7 @@ private fun DashboardTab(
                             fallbackIconRes = R.drawable.ic_cat_spell,
                         )
                         model.labRows.forEachIndexed { idx, row ->
-                            UpgradeJobRow(row, zh, ClashElixir)
+                            UpgradeJobRow(row = row, accentColor = ClashElixir)
                             if (idx < model.labRows.lastIndex) ClashDivider()
                         }
                     }
@@ -1349,7 +1478,7 @@ private fun DashboardTab(
                             assetName = GameIds.PET_HOUSE.toString(),
                             fallbackIconRes = R.drawable.ic_cat_pet,
                         )
-                        UpgradeJobRow(model.petRow, zh, ClashPetTeal)
+                        UpgradeJobRow(row = model.petRow, accentColor = ClashPetTeal)
                     }
                 }
             }
@@ -1357,9 +1486,9 @@ private fun DashboardTab(
 
         DashboardFilter.BB -> {
             val bhNote = state.export?.clockTowerCooldownRemaining
-                ?.takeIf { model.hasClockTower }
-                ?.let {
-                    if (zh) "钟塔冷却 ${it / 60}分" else "${it / 60}m"
+                ?.takeIf { model.hasClockTower && it > 0L }
+                ?.let { sec ->
+                    stringResource(R.string.clock_tower_cd, strings.formatRemaining(sec))
                 }
             ClashCard {
                 SectionHeaderRow(
@@ -1374,7 +1503,7 @@ private fun DashboardTab(
                     listOf(WidgetModelBuilder.idleRow(strings.buildersSummaryName, GameIds.BUILDER_HALL, strings))
                 }
                 bbRows.forEachIndexed { idx, row ->
-                    UpgradeJobRow(row, zh, ClashBbTop)
+                    UpgradeJobRow(row = row, accentColor = ClashBbTop)
                     if (idx < bbRows.lastIndex) ClashDivider()
                 }
             }
@@ -1387,7 +1516,7 @@ private fun DashboardTab(
                         assetName = GameIds.STAR_LABORATORY.toString(),
                         fallbackIconRes = R.drawable.ic_cat_troop,
                     )
-                    UpgradeJobRow(model.bbLabRow, zh, ClashElixir)
+                    UpgradeJobRow(row = model.bbLabRow, accentColor = ClashElixir)
                 }
             }
         }
@@ -1427,6 +1556,8 @@ private fun CommandMetricItem(
     label: String,
     value: String,
     accentColor: Color,
+    assetName: String? = null,
+    @DrawableRes fallbackRes: Int? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1439,13 +1570,28 @@ private fun CommandMetricItem(
             .padding(vertical = 4.dp, horizontal = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-            color = accentColor,
-            maxLines = 1,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (assetName != null && fallbackRes != null) {
+                AssetArtworkIcon(assetName = assetName, fallbackRes = fallbackRes, size = 16.dp)
+            } else if (fallbackRes != null) {
+                Icon(
+                    painter = painterResource(fallbackRes),
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+                maxLines = 1,
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -1501,10 +1647,20 @@ private fun CompactPriorityStrip(
                     .clickable { onClickAlert(alert) }
                     .padding(vertical = 7.dp),
             ) {
+                val (alertIconRes, alertAsset) = when (alert.target) {
+                    AlertTarget.WAR -> R.drawable.ic_sword to ArmyCatalog.ICON_CLAN_WAR
+                    AlertTarget.RAID -> R.drawable.ic_sword to ArmyCatalog.ICON_RAID_ATTACK
+                    AlertTarget.BUILDERS -> (if (alert.severity == AlertSeverity.CRITICAL) R.drawable.ic_warning else R.drawable.ic_cat_building) to GameIds.BUILDERS_HUT.toString()
+                    AlertTarget.LAB -> R.drawable.ic_cat_spell to GameIds.LABORATORY.toString()
+                    AlertTarget.PET -> R.drawable.ic_cat_pet to GameIds.PET_HOUSE.toString()
+                    AlertTarget.HELPERS -> R.drawable.ic_check to "apprentice"
+                }
                 MicroPill(
                     text = alert.shortChipText,
                     bgColor = accent,
                     textColor = Color.White,
+                    iconRes = alertIconRes,
+                    assetName = alertAsset,
                 )
                 Text(
                     text = "${alert.headline} · ${alert.detail}",
@@ -1515,7 +1671,12 @@ private fun CompactPriorityStrip(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text("›", color = textColor, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(16.dp),
+                )
             }
             if (idx < alerts.lastIndex) {
                 Box(
@@ -1638,7 +1799,7 @@ private fun HelperTileCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Lv.${h.level}",
+                    text = stringResource(R.string.player_lv_fmt, h.level),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                 )
@@ -1669,7 +1830,6 @@ private fun WidgetsTab(
     onRefreshAll: () -> Unit,
 ) {
     val palette = ClashTheme.colors
-    val zh = strings.isChinese
     val context = androidx.compose.ui.platform.LocalContext.current
     var previewTheme by remember { mutableStateOf(WidgetThemeStyle.CLASSIC_WOOD) }
 
@@ -1687,11 +1847,11 @@ private fun WidgetsTab(
             assetName = GameIds.TOWN_HALL.toString(),
             fallbackIconRes = R.drawable.ic_cat_building,
         )
-        com.kuswa.clashtimer.ui.SegmentedPillBar(
+        SegmentedIconPillBar(
             items = listOf(
-                WidgetThemeStyle.CLASSIC_WOOD to stringResource(R.string.theme_classic_wood),
-                WidgetThemeStyle.DARK_SLATE to stringResource(R.string.theme_dark_slate),
-                WidgetThemeStyle.COMPACT_TOP3 to stringResource(R.string.theme_compact_top3),
+                SegmentedTabItem(WidgetThemeStyle.CLASSIC_WOOD, stringResource(R.string.theme_classic_wood), R.drawable.ic_coc_nav_widgets),
+                SegmentedTabItem(WidgetThemeStyle.DARK_SLATE, stringResource(R.string.theme_dark_slate), R.drawable.ic_coc_nav_widgets),
+                SegmentedTabItem(WidgetThemeStyle.COMPACT_TOP3, stringResource(R.string.theme_compact_top3), R.drawable.ic_coc_nav_widgets),
             ),
             selected = previewTheme,
             onSelect = { previewTheme = it },
@@ -1700,7 +1860,6 @@ private fun WidgetsTab(
             model = activePreviewModel,
             themeStyle = previewTheme,
             countdownStyle = settings.countdownStyle,
-            zh = zh,
             availableAccountsCount = accounts.byTag.size,
             previewModels = allModels,
             onSelectPreviewAccount = onSelectAccount,
@@ -1799,6 +1958,8 @@ private fun WidgetsTab(
                 compact = true,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                Icon(painterResource(R.drawable.ic_bell), contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
                 Text(stringResource(R.string.btn_allow_exact_alarms))
             }
         }

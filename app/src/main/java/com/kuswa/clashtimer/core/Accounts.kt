@@ -146,7 +146,7 @@ object AccountNotices {
                 ?: state.online?.player?.name?.trim()?.takeIf(String::isNotEmpty)
                 ?: state.export?.playerName?.trim()?.takeIf(String::isNotEmpty)
             val th = explicitName?.let { " · $it" }
-                ?: state.export?.townHallLevel?.let { if (strings.isChinese) " · ${it}本" else " · TH$it" }
+                ?: state.export?.townHallLevel?.let { strings.accountSuffixTh(it) }
                 ?: " · $tag"
             notices += fresh.map { n ->
                 n.copy(jobKey = "$tag/${n.jobKey}", title = if (several) n.title + th else n.title)

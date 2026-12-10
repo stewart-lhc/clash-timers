@@ -1,7 +1,9 @@
 package com.kuswa.clashtimer.data
 
 import android.content.Context
+import com.kuswa.clashtimer.core.AppLanguage
 import com.kuswa.clashtimer.core.GameIds
+import com.kuswa.clashtimer.core.NameMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -55,6 +57,36 @@ class ArmyCatalog internal constructor(
     fun displayName(englishName: String, zh: Boolean, isBuilderBase: Boolean = false): String {
         if (!zh) return englishName
         return lookup(englishName, isBuilderBase)?.zh?.takeIf { it.isNotBlank() } ?: englishName
+    }
+
+    fun displayName(
+        englishName: String,
+        names: NameMap,
+        extraNames: Map<String, String>,
+        lang: AppLanguage,
+        isBuilderBase: Boolean = false,
+    ): String {
+        if (lang == AppLanguage.EN) return englishName
+        val key = englishName.trim().lowercase(Locale.US)
+        if (key.isEmpty()) return englishName
+        if (isBuilderBase) {
+            extraNames["bb:$key"]?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        extraNames[key]?.takeIf { it.isNotBlank() }?.let { return it }
+        if (!key.endsWith(" spell")) {
+            extraNames["$key spell"]?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        NAME_ALIASES[key]?.let { alias ->
+            extraNames[alias]?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        // Try numeric ID match from icon asset if available (e.g. icon = "1000015" or "4000008")
+        lookup(englishName, isBuilderBase)?.icon?.toIntOrNull()?.let { id ->
+            names.nameOrNull(id)?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        if (lang == AppLanguage.ZH_CN) {
+            lookup(englishName, isBuilderBase)?.zh?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return englishName
     }
 
     companion object {
@@ -121,5 +153,25 @@ class ArmyCatalog internal constructor(
         const val ICON_CAPITAL_GOLD = "ui_capital_gold"
         const val ICON_RAID_MEDALS = "ui_raid_medals"
         const val ICON_LEAGUE_MEDALS = "ui_league_medals"
+        const val ICON_BOOK_BUILDING = "book_building"
+        const val ICON_BOOK_FIGHTING = "book_fighting"
+        const val ICON_BOOK_SPELLS = "book_spells"
+        const val ICON_BOOK_HEROES = "book_heroes"
+        const val ICON_BOOK_EVERYTHING = "book_everything"
+        const val ICON_ORE_SHINY = "ore_shiny"
+        const val ICON_ORE_GLOWY = "ore_glowy"
+        const val ICON_ORE_STARRY = "ore_starry"
+        const val ICON_GOLD = "res_gold"
+        const val ICON_ELIXIR = "res_elixir"
+        const val ICON_DARK_ELIXIR = "res_dark_elixir"
+        const val ICON_GEM = "res_gem"
+        const val ICON_GOLD_PASS = "ui_gold_pass"
+        const val ICON_CLAN_GAMES = "ui_clan_games"
+        const val ICON_CAPITAL_HALL = "ui_capital_hall"
+        const val ICON_SUPER_POTION = "ui_super_potion"
+        const val ICON_TRADER = "ui_trader"
+        const val ICON_HELPER_HUT = "ui_helper_hut"
+        const val ICON_WALL_RING = "ui_wall_ring"
+        const val ICON_STAR_BONUS = "ui_star_bonus"
     }
 }

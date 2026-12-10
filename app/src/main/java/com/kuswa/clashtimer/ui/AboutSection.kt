@@ -21,6 +21,7 @@ fun AboutSection() {
         SectionHeaderRow(
             title = stringResource(R.string.about_title),
             accentColor = ClashGold,
+            fallbackIconRes = R.drawable.ic_info,
             badgeText = version.takeIf { it.isNotEmpty() }?.let { "v$it" },
             badgeColor = ClashGold,
         )

@@ -1,0 +1,58 @@
+name: "💡 Feature Request / 功能建议"
+description: "Propose a new feature or vote on the CC Buddy product roadmap / 提交新功能建议，参与决定产品路线图方向"
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping shape **CC Buddy**! Please check existing [enhancement issues](https://github.com/stewart-lhc/clash-timers/issues?q=is%3Aissue+label%3Aenhancement) first and add a 👍 if your idea is already listed.
+        感谢你参与共建 **CC Buddy**！提交前可以先看一眼已有需求，如果已有相同想法直接点 👍 即可加权排期（中英文均可填写）。
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Module / 所属模块"
+      options:
+        - "Timers & Helpers / 计时与四大帮手"
+        - "Home-Screen Widget / 桌面小部件"
+        - "War, CWL & Raid / 部落战、联赛与突袭"
+        - "Maxing, Ore & Planners / 满防、矿石与计算器"
+        - "Base & Army Library / 阵型配兵库"
+        - "Share Posters & QR / 战报分享图"
+        - "Sync, Backup & Settings / 同步、备份与设置"
+        - "Other / 其他"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What problem does this solve? / 想解决什么痛点？"
+      description: "Describe the Clash of Clans scenario where you felt friction."
+      placeholder: "e.g., During CWL I want to copy a short text list of unattacked members into our WeChat/Discord group..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed solution / 期望怎么实现？"
+      description: "How should it look or behave in CC Buddy?"
+      placeholder: "e.g., Add a 'Copy Text Brief' button next to 'Share Poster' on the War card."
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: "Server / 游戏区服"
+      options:
+        - "Global Server / 国际服"
+        - "CN Server / 国服"
+        - "Both / 两者都玩"
+    validations:
+      required: false
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: "Non-goals check / 原则确认"
+      options:
+        - label: "This does NOT require game automation, overlays, or Supercell ID login / 该建议不涉及外挂、自动脚本或账号密码登录"
+          required: true

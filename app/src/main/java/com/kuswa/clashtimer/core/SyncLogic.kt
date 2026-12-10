@@ -8,24 +8,28 @@ object SyncLogic {
 
         data class Synced(override val state: AppState, val export: VillageExport) : Outcome
         data class UpToDate(override val state: AppState, val export: VillageExport) : Outcome
-        data class Failed(override val state: AppState, val reason: String) : Outcome
+        data class Failed(
+            override val state: AppState,
+            val reason: String,
+            val code: SyncFailureCode = SyncFailureCode.UNKNOWN,
+        ) : Outcome
     }
 
     fun apply(old: AppState, clipboard: String?): Outcome {
-        fun fail(reason: String) = Outcome.Failed(old.copy(syncFailed = true), reason)
+        fun fail(reason: String, code: SyncFailureCode) = Outcome.Failed(old.copy(syncFailed = true), reason, code)
 
-        if (clipboard.isNullOrBlank()) return fail("Clipboard is empty")
+        if (clipboard.isNullOrBlank()) return fail("Clipboard is empty", SyncFailureCode.EMPTY_CLIPBOARD)
         if (!SyncPrecheck.looksLikeVillageExport(clipboard)) {
-            return fail("Not village data: Missing tag or timestamp")
+            return fail("Not village data: Missing tag or timestamp", SyncFailureCode.NOT_VILLAGE)
         }
         val export = when (val r = ExportParser.parse(clipboard)) {
-            is ParseResult.Invalid -> return fail("Not village data: ${r.reason}")
+            is ParseResult.Invalid -> return fail("Not village data: ${r.reason}", SyncFailureCode.PARSE_ERROR)
             is ParseResult.Success -> r.export
         }
         val previous = old.export
         if (previous != null) {
             if (export.timestamp < previous.timestamp) {
-                return fail("Clipboard export is older than the last sync")
+                return fail("Clipboard export is older than the last sync", SyncFailureCode.OLDER_EXPORT)
             }
             if (export.timestamp == previous.timestamp) {
                 // Identical export timestamp: preserve manual potions/snacks, helper links, and notification marks.
@@ -102,10 +106,8 @@ object SyncLogic {
 
 /** Plain-text summary of a sync outcome for the launcher screen & diagnostics log. */
 fun SyncLogic.Outcome.describe(names: NameMap, strings: CoreStrings = EnglishCoreStrings): String = when (this) {
-    is SyncLogic.Outcome.Failed -> strings.syncFailureSummary(reason)
-    is SyncLogic.Outcome.UpToDate ->
-        if (strings.isChinese) "数据已是最新，无需重复导入 (${export.tag})"
-        else "Already up to date, no need to re-import (${export.tag})"
+    is SyncLogic.Outcome.Failed -> strings.syncFailureCodeMessage(code)
+    is SyncLogic.Outcome.UpToDate -> strings.syncUpToDateDescribe(export.tag)
     is SyncLogic.Outcome.Synced -> strings.syncSuccessSummary(export, names)
 }
 
@@ -117,14 +119,10 @@ fun SyncLogic.Outcome.describeToast(
     accountLabel: String? = null,
     isNewAccount: Boolean = false,
 ): String = when (this) {
-    is SyncLogic.Outcome.Failed -> strings.syncFailureSummary(reason)
+    is SyncLogic.Outcome.Failed -> strings.syncFailureCodeMessage(code)
     is SyncLogic.Outcome.UpToDate -> {
         val label = accountLabel?.takeIf { it.isNotBlank() }
-        if (strings.isChinese) {
-            if (label != null) "$label 数据已是最新，无需重复导入" else "数据已是最新，无需重复导入"
-        } else {
-            if (label != null) "$label already up to date" else "Already up to date, no need to re-import"
-        }
+        strings.syncUpToDateToast(label)
     }
     is SyncLogic.Outcome.Synced -> {
         val e = export
@@ -139,17 +137,9 @@ fun SyncLogic.Outcome.describeToast(
         val nextLeft = finishes.filter { !Finish.isDone(it, checkAt) }.minOrNull()?.let { (it - checkAt).coerceAtLeast(1) }
         val label = accountLabel?.takeIf { it.isNotBlank() }
         buildString {
-            when {
-                isNewAccount && label != null -> append(if (strings.isChinese) "已新增账号 $label" else "Added $label")
-                label != null -> append(if (strings.isChinese) "已同步 $label" else "Synced $label")
-                else -> append(if (strings.isChinese) "已同步" else "Synced")
-            }
-            e.townHallLevel?.let { append(if (strings.isChinese) " ${it}本" else " TH$it") }
-            append(if (strings.isChinese) " · $busy/${total}忙碌" else " · $busy/$total busy")
-            nextLeft?.let {
-                val rem = strings.formatRemaining(it)
-                append(if (strings.isChinese) " · 下项完成 $rem" else " · next done $rem")
-            }
+            append(strings.syncToastHeader(label, isNewAccount))
+            e.townHallLevel?.let { append(" ").append(strings.thShort(it)) }
+            append(strings.syncToastBusyNext(busy, total, nextLeft?.let { strings.formatRemaining(it) }))
         }
     }
 }

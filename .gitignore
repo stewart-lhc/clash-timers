@@ -2,6 +2,7 @@
 .gradle/
 .kotlin/
 .cloudflare/
+.cache/
 build/
 captures/
 .externalNativeBuild/
