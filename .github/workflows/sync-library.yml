@@ -3,12 +3,18 @@ name: Sync Tactical Library
 on:
   schedule:
     - cron: "15 */6 * * *"
+    - cron: "30 3 * * 0"
   workflow_dispatch:
     inputs:
       mode:
-        description: "Sync mode: regular or backfill"
+        description: "Sync mode"
         required: false
+        type: choice
         default: "regular"
+        options:
+          - regular
+          - backfill
+          - lowth_and_enrich
 
 jobs:
   sync:
@@ -21,10 +27,11 @@ jobs:
       - name: Trigger chunked library sync
         env:
           SYNC_ADMIN_TOKEN: ${{ secrets.CCBUDDY_SYNC_SECRET }}
-          MODE: ${{ github.event.inputs.mode || 'regular' }}
+          MODE: ${{ github.event_name == 'schedule' && github.event.schedule == '30 3 * * 0' && 'backfill' || github.event.inputs.mode || 'regular' }}
         run: |
           if [ -z "$SYNC_ADMIN_TOKEN" ]; then
-            echo "CCBUDDY_SYNC_SECRET not configured; skipping."
-            exit 0
+            echo "Error: CCBUDDY_SYNC_SECRET is not configured." >&2
+            exit 1
           fi
+          echo "Running chunked library sync in mode: $MODE"
           node worker/scripts/sync-library.mjs

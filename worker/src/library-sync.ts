@@ -1424,6 +1424,40 @@ export function extractBlueprintArticleArmies(html: string, _articleUrl: string)
   return results;
 }
 
+const BLUEPRINT_FETCH_HEADERS: Record<string, string> = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+};
+
+async function fetchBlueprint(
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs = 9000,
+): Promise<Response> {
+  const attempt = () =>
+    fetchImpl(url, {
+      headers: BLUEPRINT_FETCH_HEADERS,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+  let res: Response;
+  try {
+    res = await attempt();
+  } catch {
+    await new Promise((r) => setTimeout(r, 400));
+    return await attempt();
+  }
+
+  if (res.status === 403 || res.status === 429 || res.status >= 500) {
+    await res.body?.cancel().catch(() => {});
+    await new Promise((r) => setTimeout(r, 400));
+    return await attempt();
+  }
+  return res;
+}
+
 export async function syncBlueprintArmies(
   env: WorkerEnv,
   fetchImpl: typeof fetch,
@@ -1432,13 +1466,10 @@ export async function syncBlueprintArmies(
   const db = env.LIBRARY_DB;
   if (!db) return 0;
 
-  const smRes = await fetchImpl("https://blueprintcoc.com/sitemap_articles_1.xml", {
-    headers: { "User-Agent": "CCBuddy-Sync/1.0" },
-    signal: AbortSignal.timeout(9000),
-  });
+  const smRes = await fetchBlueprint("https://blueprintcoc.com/sitemap_articles_1.xml", fetchImpl, 9000);
   if (!smRes.ok) {
     await smRes.body?.cancel();
-    return 0;
+    throw new Error(`Blueprint sitemap HTTP ${smRes.status}`);
   }
   const smXml = await smRes.text();
   const entries = [...smXml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>(?:\s*<lastmod>([^<]+)<\/lastmod>)?/g)]
@@ -1458,17 +1489,18 @@ export async function syncBlueprintArmies(
   const picked = entries.slice(start, start + maxArticles);
   const oembedCache = new Map<string, YoutubeOEmbedResult>();
   let upserted = 0;
+  let fetchedOkCount = 0;
+  let lastHttpStatus: number | null = null;
 
   for (const article of picked) {
     try {
-      const res = await fetchImpl(article.loc, {
-        headers: { "User-Agent": "CCBuddy-Sync/1.0" },
-        signal: AbortSignal.timeout(8000),
-      });
+      const res = await fetchBlueprint(article.loc, fetchImpl, 8000);
       if (!res.ok) {
+        lastHttpStatus = res.status;
         await res.body?.cancel();
         continue;
       }
+      fetchedOkCount += 1;
       const html = await res.text();
       const armies = extractBlueprintArticleArmies(html, article.loc);
       if (armies.length === 0) continue;
@@ -1580,6 +1612,10 @@ export async function syncBlueprintArmies(
     }
   }
 
+  if (picked.length > 0 && fetchedOkCount === 0 && lastHttpStatus !== null) {
+    throw new Error(`Blueprint articles blocked (HTTP ${lastHttpStatus})`);
+  }
+
   return upserted;
 }
 
@@ -1599,13 +1635,24 @@ function normalizeBlueprintImgSrc(rawSrc: string): string {
   return trimmed;
 }
 
+function scoreBlueprintOverheadImg(alt: string, src: string): number {
+  const text = `${alt} ${src}`;
+  if (/\bscout\b/i.test(text)) return 3;
+  if (!/\b(?:trap|skeleton)\b/i.test(text)) return 2;
+  if (/\btrap\b/i.test(text)) return 1;
+  return 0;
+}
+
 export function extractBlueprintArticleBases(html: string, _articleUrl: string): ParsedBlueprintBaseEntry[] {
   const pageTitle = unescapeHtmlEntities(
     html.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s*[-–|]\s*Blueprint.*$/i, "").trim() ?? "",
   );
 
   const mainMatch = /<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)>/i.exec(html);
-  const scopeHtml = mainMatch?.[1] && /action=OpenLayout/i.test(mainMatch[1]) ? mainMatch[1] : html;
+  const rawScopeHtml = mainMatch?.[1] && /action=OpenLayout/i.test(mainMatch[1]) ? mainMatch[1] : html;
+  const scopeHtml = rawScopeHtml
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ");
 
   const videoMatches: Array<{ index: number; ytId: string }> = [];
   const ytRegex = /(?:https?:)?\/\/(?:www\.)?(?:youtube\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([A-Za-z0-9_-]{11})/gi;
@@ -1615,7 +1662,7 @@ export function extractBlueprintArticleBases(html: string, _articleUrl: string):
   }
   const uniqueYtIds = [...new Set(videoMatches.map((v) => v.ytId))];
 
-  const imgCandidates: Array<{ index: number; src: string }> = [];
+  const imgCandidates: Array<{ index: number; src: string; alt: string }> = [];
   const imgRegex = /<img\b[^>]*>/gi;
   let im: RegExpExecArray | null;
   while ((im = imgRegex.exec(scopeHtml)) !== null) {
@@ -1628,7 +1675,7 @@ export function extractBlueprintArticleBases(html: string, _articleUrl: string):
     if (/\/cdn\/shop\/articles\/|ytimg\.com|youtube\.com/i.test(src)) continue;
     const alt = unescapeHtmlEntities(tag.match(/\balt=["']([^"']*)["']/i)?.[1] ?? "");
     if (BP_NON_BASE_IMG_RE.test(src) || BP_NON_BASE_IMG_RE.test(alt)) continue;
-    imgCandidates.push({ index: im.index, src });
+    imgCandidates.push({ index: im.index, src, alt });
   }
 
   const headings: Array<{ index: number; text: string }> = [];
@@ -1641,36 +1688,83 @@ export function extractBlueprintArticleBases(html: string, _articleUrl: string):
     }
   }
 
-  const results: ParsedBlueprintBaseEntry[] = [];
-  const seenCopyUrls = new Set<string>();
-  const usedImgIndices = new Set<number>();
-  let prevLinkEnd = 0;
+  const linkMatches: Array<{ index: number; end: number; cleanUrl: string; rawTag: string; isAnchor: boolean }> = [];
   const openRegex = /<a\b[^>]*href=["'](https:\/\/link\.clashofclans\.com\/[^"']*action=OpenLayout[^"']*)["'][^>]*>|https:\/\/link\.clashofclans\.com\/[^\s<"'\])]+action=OpenLayout[^\s<"'\])]+/gi;
   let om: RegExpExecArray | null;
-
   while ((om = openRegex.exec(scopeHtml)) !== null) {
     const rawUrl = om[1] ?? om[0];
-    const cleanUrl = unescapeHtmlEntities(rawUrl);
-    if (seenCopyUrls.has(cleanUrl)) {
-      prevLinkEnd = om.index + om[0].length;
+    linkMatches.push({
+      index: om.index,
+      end: om.index + om[0].length,
+      cleanUrl: unescapeHtmlEntities(rawUrl),
+      rawTag: om[0],
+      isAnchor: Boolean(om[1]),
+    });
+  }
+
+  const orderedEntries: ParsedBlueprintBaseEntry[] = [];
+  const entryByUrl = new Map<string, ParsedBlueprintBaseEntry>();
+  const usedImgIndices = new Set<number>();
+  let prevLinkEnd = 0;
+
+  for (let i = 0; i < linkMatches.length; i += 1) {
+    const match = linkMatches[i]!;
+    const existing = entryByUrl.get(match.cleanUrl);
+    if (existing && existing.imageUrl) {
+      prevLinkEnd = match.end;
       continue;
     }
-    seenCopyUrls.add(cleanUrl);
 
-    const minImgIndex = Math.max(prevLinkEnd, om.index - 2500);
+    const precedingSectionHeading = [...headings]
+      .reverse()
+      .find((h) => h.index < match.index && !/\b(?:copy|base)\b[\s\S]{0,25}\blink\b/i.test(h.text));
+    const minImgIndex = Math.max(prevLinkEnd, precedingSectionHeading?.index ?? 0, match.index - 2500);
     let imageUrl: string | null = null;
     for (let j = imgCandidates.length - 1; j >= 0; j -= 1) {
       const cand = imgCandidates[j]!;
       if (cand.index < minImgIndex) break;
-      if (cand.index < om.index && !usedImgIndices.has(cand.index)) {
+      if (
+        cand.index < match.index &&
+        !usedImgIndices.has(cand.index) &&
+        !/\b(?:defense|defending|hit\s*\d+|replay)\b/i.test(`${cand.alt} ${cand.src}`)
+      ) {
         usedImgIndices.add(cand.index);
         imageUrl = cand.src;
         break;
       }
     }
-    prevLinkEnd = om.index + om[0].length;
 
-    const precedingVideos = videoMatches.filter((v) => v.index < om!.index);
+    if (!imageUrl) {
+      let nextDistinctLinkStart = scopeHtml.length;
+      for (let k = i + 1; k < linkMatches.length; k += 1) {
+        if (linkMatches[k]!.cleanUrl !== match.cleanUrl) {
+          nextDistinctLinkStart = linkMatches[k]!.index;
+          break;
+        }
+      }
+      const nextHeadingStart = headings.find((h) => h.index > match.end)?.index ?? scopeHtml.length;
+      const maxImgIndex = Math.min(nextDistinctLinkStart, nextHeadingStart, match.end + 1800);
+      const forwardCandidates = imgCandidates.filter(
+        (cand) => cand.index > match.end && cand.index < maxImgIndex && !usedImgIndices.has(cand.index),
+      );
+      if (forwardCandidates.length > 0) {
+        const overhead = forwardCandidates.filter(
+          (cand) => !/\b(?:defense|hit\s*\d+|replay)\b/i.test(`${cand.alt} ${cand.src}`),
+        );
+        const pool = overhead.length > 0 ? overhead : forwardCandidates;
+        pool.sort((a, b) => {
+          const scoreDiff = scoreBlueprintOverheadImg(b.alt, b.src) - scoreBlueprintOverheadImg(a.alt, a.src);
+          return scoreDiff !== 0 ? scoreDiff : a.index - b.index;
+        });
+        const best = pool[0]!;
+        usedImgIndices.add(best.index);
+        imageUrl = best.src;
+      }
+    }
+
+    prevLinkEnd = match.end;
+
+    const precedingVideos = videoMatches.filter((v) => v.index < match.index);
     let ytId: string | null = null;
     if (precedingVideos.length > 0) {
       ytId = precedingVideos[precedingVideos.length - 1]?.ytId ?? null;
@@ -1678,8 +1772,10 @@ export function extractBlueprintArticleBases(html: string, _articleUrl: string):
       ytId = uniqueYtIds[0] ?? null;
     }
 
-    const anchorTitle = om[1] ? unescapeHtmlEntities(om[0].match(/title=["']([^"']+)["']/i)?.[1] ?? "") : "";
-    const precedingHeadings = headings.filter((h) => h.index < om!.index);
+    const anchorTitle = match.isAnchor
+      ? unescapeHtmlEntities(match.rawTag.match(/title=["']([^"']+)["']/i)?.[1] ?? "")
+      : "";
+    const precedingHeadings = headings.filter((h) => h.index < match.index);
     const sectionTitle = precedingHeadings[precedingHeadings.length - 1]?.text;
     const chosenHeading = sectionTitle && sectionTitle.length <= 90 ? sectionTitle : pageTitle || "Blueprint Pro Base";
     const title =
@@ -1687,15 +1783,28 @@ export function extractBlueprintArticleBases(html: string, _articleUrl: string):
         ? anchorTitle
         : chosenHeading;
 
-    results.push({
-      title,
-      copyUrl: cleanUrl,
-      ytId,
-      imageUrl,
-    });
+    if (existing) {
+      if (imageUrl) {
+        existing.imageUrl = imageUrl;
+        if (!existing.ytId && ytId) existing.ytId = ytId;
+        const genericFallback = pageTitle || "Blueprint Pro Base";
+        if (existing.title === genericFallback && title !== genericFallback) {
+          existing.title = title;
+        }
+      }
+    } else {
+      const entry: ParsedBlueprintBaseEntry = {
+        title,
+        copyUrl: match.cleanUrl,
+        ytId,
+        imageUrl,
+      };
+      orderedEntries.push(entry);
+      entryByUrl.set(match.cleanUrl, entry);
+    }
   }
 
-  return results;
+  return orderedEntries;
 }
 
 export async function syncBlueprintBases(
@@ -1707,13 +1816,10 @@ export async function syncBlueprintBases(
   const db = env.LIBRARY_DB;
   if (!db) return 0;
 
-  const smRes = await fetchImpl("https://blueprintcoc.com/sitemap_articles_1.xml", {
-    headers: { "User-Agent": "CCBuddy-Sync/1.0" },
-    signal: AbortSignal.timeout(9000),
-  });
+  const smRes = await fetchBlueprint("https://blueprintcoc.com/sitemap_articles_1.xml", fetchImpl, 9000);
   if (!smRes.ok) {
     await smRes.body?.cancel();
-    return 0;
+    throw new Error(`Blueprint sitemap HTTP ${smRes.status}`);
   }
   const smXml = await smRes.text();
   const entries = [...smXml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>(?:\s*<lastmod>([^<]+)<\/lastmod>)?/g)]
@@ -1730,24 +1836,25 @@ export async function syncBlueprintBases(
     })
     .sort((a, b) => b.lastmod.localeCompare(a.lastmod));
 
-  const maxArticles = options.limit ?? (options.mode === "cron" ? 2 : 10);
+  const maxArticles = options.limit ?? (options.mode === "cron" ? 6 : 10);
   const page = Math.max(1, options.page ?? 1);
   const start = (page - 1) * maxArticles;
   const picked = entries.slice(start, start + maxArticles);
   const existingR2Map = await loadExistingBaseR2Keys(db, "blueprint");
   const oembedCache = new Map<string, YoutubeOEmbedResult>();
   let upserted = 0;
+  let fetchedOkCount = 0;
+  let lastHttpStatus: number | null = null;
 
   for (const article of picked) {
     try {
-      const res = await fetchImpl(article.loc, {
-        headers: { "User-Agent": "CCBuddy-Sync/1.0" },
-        signal: AbortSignal.timeout(9000),
-      });
+      const res = await fetchBlueprint(article.loc, fetchImpl, 9000);
       if (!res.ok) {
+        lastHttpStatus = res.status;
         await res.body?.cancel();
         continue;
       }
+      fetchedOkCount += 1;
       const html = await res.text();
       const bases = extractBlueprintArticleBases(html, article.loc);
       if (bases.length === 0) continue;
@@ -1837,9 +1944,16 @@ export async function syncBlueprintBases(
         });
         upserted += 1;
       }
+      if (options.mode === "cron" && !options.limit && (upserted >= 6 || budget.remaining <= 0)) {
+        break;
+      }
     } catch {
       // Skip failing article and continue.
     }
+  }
+
+  if (picked.length > 0 && fetchedOkCount === 0 && lastHttpStatus !== null) {
+    throw new Error(`Blueprint articles blocked (HTTP ${lastHttpStatus})`);
   }
 
   return upserted;

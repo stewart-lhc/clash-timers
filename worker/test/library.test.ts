@@ -16,6 +16,7 @@ import {
   extractCocbasesImageUrl,
   parseClashlyPayload,
   parseCocBaseDropPayload,
+  runLibrarySync,
 } from "../src/library-sync.ts";
 import { isArmyVideoAligned } from "../src/library.ts";
 import type { WorkerEnv } from "../src/types.ts";
@@ -985,5 +986,63 @@ describe("Library Worker Endpoints", () => {
         },
       ),
     ).toBe(true);
+  });
+
+  it("extracts Blueprint forward-placed Scout view image, ignores JSON-LD script copy links, and stops at next heading", () => {
+    const html = `
+      <html><head><title>Best TH13 Hybrid Base - Blueprint CoC</title></head><body>
+      <main>
+        <script type="application/ld+json">{"url":"https://link.clashofclans.com/en/?action=OpenLayout&id=TH13%3AHV%3AAAAJHP123456"}</script>
+        <h2>The ULTIMATE TH13 HYBRID Base</h2>
+        <a href="https://link.clashofclans.com/en/?action=OpenLayout&amp;id=TH13%3AHV%3AAAAJHP123456">Base Link</a>
+        <a href="https://link.clashofclans.com/en/?action=OpenLayout&amp;id=TH13%3AHV%3AAAAJHP123456">Copy Link</a>
+        <img alt="Skeleton view" src="https://cdn.shopify.com/s/files/1/0472/7265/7051/files/TH13-HB-Skeleton_view_600x600.jpg" />
+        <img alt="Scout view" src="https://cdn.shopify.com/s/files/1/0472/7265/7051/files/TH13-HB-Scout_view_600x600.jpg" />
+        <img alt="Trap view" src="https://cdn.shopify.com/s/files/1/0472/7265/7051/files/TH13-HB-Trap_view_600x600.jpg" />
+        <h3>QC Hybrid defense</h3>
+        <img alt="QC Hybrid defense" src="https://cdn.shopify.com/s/files/1/0472/7265/7051/files/TH13-HB-QC_Hybrid_defense_600x600.jpg" />
+        <h3>Second Base Without Image</h3>
+        <a href="https://link.clashofclans.com/en/?action=OpenLayout&amp;id=TH13%3AHV%3AAAAJHP999999">Second Link</a>
+      </main></body></html>
+    `;
+    const entries = extractBlueprintArticleBases(
+      html,
+      "https://blueprintcoc.com/blogs/town-hall-13/best-th13-hybrid-base",
+    );
+    expect(entries).toEqual([
+      {
+        title: "The ULTIMATE TH13 HYBRID Base",
+        copyUrl: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH13%3AHV%3AAAAJHP123456",
+        ytId: null,
+        imageUrl: "https://cdn.shopify.com/s/files/1/0472/7265/7051/files/TH13-HB-Scout_view_600x600.jpg",
+      },
+      {
+        title: "Second Base Without Image",
+        copyUrl: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH13%3AHV%3AAAAJHP999999",
+        ytId: null,
+        imageUrl: null,
+      },
+    ]);
+  });
+
+  it("reports Blueprint HTTP 403 sitemap blocks as error instead of silent ok/0", async () => {
+    const { env, db } = setupMockEnv();
+    const blockedFetch: typeof fetch = async () => new Response("Forbidden", { status: 403 });
+    const summary = await runLibrarySync(env, blockedFetch, {
+      mode: "cron",
+      source: "blueprint_bases",
+    });
+    expect(summary.reports).toHaveLength(1);
+    expect(summary.reports[0]).toMatchObject({
+      source: "blueprint_bases",
+      ok: false,
+      upserted: 0,
+    });
+    expect(summary.reports[0]?.error).toMatch(/HTTP 403/);
+    expect(db.syncRuns[0]).toMatchObject({
+      source_name: "blueprint_bases",
+      last_status: "error",
+      items_upserted: 0,
+    });
   });
 });
