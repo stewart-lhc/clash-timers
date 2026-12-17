@@ -95,6 +95,17 @@ class MockLibraryD1 {
   videos: Array<Record<string, unknown>> = [];
   syncRuns: Array<Record<string, unknown>> = [];
 
+  batchCalls = 0;
+
+  async batch(stmts: Array<{ run: () => Promise<unknown> }>): Promise<unknown[]> {
+    this.batchCalls += 1;
+    const out: unknown[] = [];
+    for (const stmt of stmts) {
+      out.push(await stmt.run());
+    }
+    return out;
+  }
+
   prepare(sql: string): {
     bind: (...args: unknown[]) => {
       first: <T>() => Promise<T | null>;
@@ -221,6 +232,57 @@ class MockLibraryD1 {
           const row = { id, platform, external_id, title, channel_name, thumbnail_url, duration_sec, lang, th_level, kind, archetype_key, published_at };
           if (idx >= 0) db.videos[idx] = row;
           else db.videos.push(row);
+        } else if (norm.startsWith("INSERT INTO base_layouts")) {
+          const [
+            id,
+            dedup_key,
+            village,
+            th_level,
+            region,
+            category,
+            tags_json,
+            title_zh,
+            title_en,
+            image_r2_key,
+            image_source_url,
+            copy_url,
+            cn_short_code,
+            author_name,
+            source_name,
+            source_url,
+            video_id,
+            video_start_sec,
+            published_at,
+            synced_at,
+          ] = params;
+          const idx = db.bases.findIndex((b) => b.dedup_key === dedup_key || b.id === id);
+          const row = {
+            id,
+            dedup_key,
+            village,
+            th_level,
+            region,
+            category,
+            tags_json,
+            title_zh,
+            title_en,
+            image_r2_key,
+            image_source_url,
+            copy_url,
+            cn_short_code,
+            author_name,
+            source_name,
+            source_url,
+            video_id,
+            video_start_sec,
+            copy_count: idx >= 0 ? Number(db.bases[idx]?.copy_count ?? 0) : 0,
+            report_broken_count: idx >= 0 ? Number(db.bases[idx]?.report_broken_count ?? 0) : 0,
+            status: "active",
+            published_at,
+            synced_at,
+          };
+          if (idx >= 0) db.bases[idx] = row;
+          else db.bases.push(row);
         } else if (norm.startsWith("INSERT INTO sync_runs")) {
           const [source_name, last_run_at, last_status, items_upserted, last_error] = params;
           const idx = db.syncRuns.findIndex((s) => s.source_name === source_name);
@@ -1044,5 +1106,128 @@ describe("Library Worker Endpoints", () => {
       last_status: "error",
       items_upserted: 0,
     });
+  });
+
+  it("supports prefetchedHtml on /v1/library/admin/sync for clashly without calling clashly.app from Worker", async () => {
+    const { env, db } = setupMockEnv();
+    env.SYNC_ADMIN_TOKEN = "secret-sync-token";
+    const fetchedUrls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      fetchedUrls.push(u);
+      return new Response(new Uint8Array([1, 2, 3, 4]), {
+        status: 200,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+    };
+
+    const samplePayload = JSON.stringify({
+      id: "cl_th19_1",
+      shareUrl: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH19%3AHV%3AAAAAClashlyTest1",
+      imageUrl: "https://storage.clashly.app/test_th19.jpg",
+      hall: "th19",
+      baseTag: "War",
+      defenseTags: ["Anti 3 Star"],
+      structuralTags: [],
+      weekDownloads: 120,
+      createdAt: "$D2026-12-10T00:00:00.000Z",
+      refreshedAt: "$D2026-12-17T00:00:00.000Z",
+      author: { name: "ClashlyBuilder" },
+    });
+    const html = `<script>self.__next_f.push([1,${JSON.stringify(samplePayload)}])</script>`;
+
+    const handler = createHandler(mockFetch);
+    const res = await handler.fetch!(
+      new Request("https://api.test/v1/library/admin/sync?source=clashly&village=home&th=19&limit=5", {
+        method: "POST",
+        headers: {
+          "X-Sync-Secret": "secret-sync-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ prefetchedHtml: [html] }),
+      }),
+      env,
+      createTestContext(),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { reports: Array<{ source: string; ok: boolean; upserted: number }> };
+    expect(body.reports[0]).toMatchObject({ source: "clashly", ok: true, upserted: 1 });
+    expect(fetchedUrls.some((u) => u.includes("clashly.app/bases/"))).toBe(false);
+    expect(db.bases.some((b) => b.dedup_key === "clashly:TH19:HV:AAAAClashlyTest1")).toBe(true);
+    expect(db.batchCalls).toBeGreaterThan(0);
+  });
+
+  it("reports Clashly HTTP 403 blocks as error instead of silent ok/0", async () => {
+    const { env, db } = setupMockEnv();
+    const blockedFetch: typeof fetch = async () => new Response("Forbidden", { status: 403 });
+    const summary = await runLibrarySync(env, blockedFetch, {
+      mode: "manual",
+      source: "clashly",
+      village: "home",
+      th: 19,
+    });
+    expect(summary.reports[0]).toMatchObject({
+      source: "clashly",
+      ok: false,
+      upserted: 0,
+    });
+    expect(summary.reports[0]?.error).toMatch(/HTTP 403/);
+    expect(db.syncRuns[0]).toMatchObject({
+      source_name: "clashly",
+      last_status: "error",
+    });
+  });
+
+  it("mirrors AiCOC images concurrently and batches D1 upserts", async () => {
+    const { env, db, r2 } = setupMockEnv();
+    const mockFetch: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (u.startsWith("https://aicoc.xyz/api/layouts")) {
+        return new Response(
+          JSON.stringify({
+            layouts: [
+              {
+                id: 101,
+                hall: 18,
+                category: "war",
+                title: "18本测试阵型1",
+                share_url: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AWB%3AAAAAiCocBatchOne",
+                image_url: "/previews/site/101.webp",
+                created_at: "2026-12-16T00:00:00Z",
+                client: "global",
+              },
+              {
+                id: 102,
+                hall: 18,
+                category: "trophy",
+                title: "18本测试阵型2",
+                share_url: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AHV%3AAAAAiCocBatchTwo",
+                image_url: "/previews/site/102.webp",
+                created_at: "2026-12-16T01:00:00Z",
+                client: "global",
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(new Uint8Array([9, 8, 7, 6]), {
+        status: 200,
+        headers: { "Content-Type": "image/webp" },
+      });
+    };
+
+    const summary = await runLibrarySync(env, mockFetch, {
+      mode: "manual",
+      source: "aicoc",
+      region: "global",
+      limit: 10,
+    });
+    expect(summary.reports[0]).toMatchObject({ source: "aicoc", ok: true, upserted: 2 });
+    expect(db.batchCalls).toBe(1);
+    expect(await r2.head("bases/aicoc_101.webp")).not.toBeNull();
+    expect(await r2.head("bases/aicoc_102.webp")).not.toBeNull();
+    expect(db.bases.some((b) => b.dedup_key === "aicoc:global:TH18:WB:AAAAiCocBatchOne")).toBe(true);
+    expect(db.bases.some((b) => b.dedup_key === "aicoc:global:TH18:HV:AAAAiCocBatchTwo")).toBe(true);
   });
 });

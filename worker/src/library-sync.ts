@@ -34,6 +34,7 @@ export interface SyncOptions {
   limit?: number;
   page?: number;
   th?: number;
+  prefetchedHtml?: string[];
 }
 
 interface MirrorBudget {
@@ -242,31 +243,30 @@ async function upsertVideo(
     .run();
 }
 
-async function upsertBaseLayout(
-  db: D1Database,
-  row: {
-    id: string;
-    dedupKey: string;
-    village: "home" | "builder";
-    thLevel: number;
-    region: "global" | "cn";
-    category: string;
-    tags: string[];
-    titleZh: string;
-    titleEn: string;
-    imageR2Key: string | null;
-    imageSourceUrl: string | null;
-    copyUrl: string | null;
-    cnShortCode: string | null;
-    authorName: string;
-    sourceName: string;
-    sourceUrl: string | null;
-    videoId: string | null;
-    videoStartSec: number;
-    publishedAt: number;
-  },
-): Promise<void> {
-  await db
+interface BaseLayoutUpsertRow {
+  id: string;
+  dedupKey: string;
+  village: "home" | "builder";
+  thLevel: number;
+  region: "global" | "cn";
+  category: string;
+  tags: string[];
+  titleZh: string;
+  titleEn: string;
+  imageR2Key: string | null;
+  imageSourceUrl: string | null;
+  copyUrl: string | null;
+  cnShortCode: string | null;
+  authorName: string;
+  sourceName: string;
+  sourceUrl: string | null;
+  videoId: string | null;
+  videoStartSec: number;
+  publishedAt: number;
+}
+
+function buildUpsertBaseLayoutStmt(db: D1Database, row: BaseLayoutUpsertRow): D1PreparedStatement {
+  return db
     .prepare(
       `INSERT INTO base_layouts
         (id, dedup_key, village, th_level, region, category, tags_json, title_zh, title_en, image_r2_key, image_source_url, copy_url, cn_short_code, author_name, source_name, source_url, video_id, video_start_sec, published_at, synced_at)
@@ -305,8 +305,49 @@ async function upsertBaseLayout(
       row.videoStartSec,
       row.publishedAt,
       nowEpochSec(),
-    )
-    .run();
+    );
+}
+
+async function runBaseLayoutBatch(db: D1Database, stmts: D1PreparedStatement[]): Promise<void> {
+  if (stmts.length === 0) return;
+  if (typeof db.batch === "function") {
+    for (let i = 0; i < stmts.length; i += 40) {
+      await db.batch(stmts.slice(i, i + 40));
+    }
+    return;
+  }
+  for (const stmt of stmts) {
+    await stmt.run();
+  }
+}
+
+async function mirrorImagesInParallel(
+  env: WorkerEnv,
+  tasks: Array<{ dedupKey: string; imageUrl: string; r2Key: string }>,
+  fetchImpl: typeof fetch,
+  budget: MirrorBudget,
+  maxItems: number,
+): Promise<Map<string, string | null>> {
+  const results = new Map<string, string | null>();
+  const cap = Math.max(0, Math.min(maxItems, budget.remaining));
+  if (cap === 0 || !env.LIBRARY_MEDIA || tasks.length === 0) return results;
+
+  const slice = tasks.slice(0, cap);
+  budget.remaining -= slice.length;
+  for (let i = 0; i < slice.length; i += 4) {
+    const chunk = slice.slice(i, i + 4);
+    await Promise.all(
+      chunk.map(async (task) => {
+        const key = await mirrorImageToR2(env, task.imageUrl, task.r2Key, fetchImpl, { remaining: 1 });
+        results.set(task.dedupKey, key);
+      }),
+    );
+  }
+  return results;
+}
+
+async function upsertBaseLayout(db: D1Database, row: BaseLayoutUpsertRow): Promise<void> {
+  await buildUpsertBaseLayoutStmt(db, row).run();
 }
 
 async function upsertArmyComp(
@@ -572,7 +613,7 @@ export async function syncAicocBases(
   });
   if (!res.ok) {
     await res.body?.cancel();
-    return 0;
+    throw new Error(`AiCOC API HTTP ${res.status}`);
   }
 
   const payload = (await res.json()) as {
@@ -637,8 +678,27 @@ export async function syncAicocBases(
 
   const maxItems = options.limit ? options.limit : isCron ? 50 : candidates.length;
   const picked = candidates.slice(0, maxItems);
-  let upserted = 0;
+  const mirrorTasks: Array<{ dedupKey: string; imageUrl: string; r2Key: string }> = [];
+  for (const entry of picked) {
+    if (entry.hasR2 || !entry.raw.image_url) continue;
+    const imgSrc = entry.raw.image_url.startsWith("http")
+      ? entry.raw.image_url
+      : `https://aicoc.xyz${entry.raw.image_url}`;
+    mirrorTasks.push({
+      dedupKey: entry.dedupKey,
+      imageUrl: imgSrc,
+      r2Key: `bases/aicoc_${entry.raw.id}.webp`,
+    });
+  }
+  const mirroredMap = await mirrorImagesInParallel(
+    env,
+    mirrorTasks,
+    fetchImpl,
+    budget,
+    isCron ? 10 : 16,
+  );
 
+  const stmts: D1PreparedStatement[] = [];
   for (const entry of picked) {
     const { raw: item, parsedRef, region, thLevel, dedupKey } = entry;
     const rawUrl = item.share_url?.trim() || "";
@@ -665,33 +725,34 @@ export async function syncAicocBases(
         : `https://aicoc.xyz${item.image_url}`
       : null;
     const existingR2Key = existingR2Map.get(dedupKey) ?? null;
-    const r2Key = existingR2Key
-      ?? (imgSrc ? await mirrorImageToR2(env, imgSrc, `bases/aicoc_${item.id}.webp`, fetchImpl, budget) : null);
+    const r2Key = existingR2Key ?? (mirroredMap.get(dedupKey) ?? null);
 
-    await upsertBaseLayout(db, {
-      id: stableId("base", dedupKey),
-      dedupKey,
-      village,
-      thLevel,
-      region,
-      category,
-      tags: enrichedTags,
-      titleZh,
-      titleEn,
-      imageR2Key: r2Key,
-      imageSourceUrl: imgSrc,
-      copyUrl: rawUrl || parsedRef?.copyUrl || null,
-      cnShortCode: rawCode || parsedRef?.cnShortCode || null,
-      authorName: "阵型工坊 (aicoc.xyz)",
-      sourceName: "aicoc",
-      sourceUrl: `https://aicoc.xyz/layouts/th-${thLevel}`,
-      videoId: null,
-      videoStartSec: 0,
-      publishedAt: parseIsoEpochSec(item.created_at),
-    });
-    upserted += 1;
+    stmts.push(
+      buildUpsertBaseLayoutStmt(db, {
+        id: stableId("base", dedupKey),
+        dedupKey,
+        village,
+        thLevel,
+        region,
+        category,
+        tags: enrichedTags,
+        titleZh,
+        titleEn,
+        imageR2Key: r2Key,
+        imageSourceUrl: imgSrc,
+        copyUrl: rawUrl || parsedRef?.copyUrl || null,
+        cnShortCode: rawCode || parsedRef?.cnShortCode || null,
+        authorName: "阵型工坊 (aicoc.xyz)",
+        sourceName: "aicoc",
+        sourceUrl: `https://aicoc.xyz/layouts/th-${thLevel}`,
+        videoId: null,
+        videoStartSec: 0,
+        publishedAt: parseIsoEpochSec(item.created_at),
+      }),
+    );
   }
-  return upserted;
+  await runBaseLayoutBatch(db, stmts);
+  return stmts.length;
 }
 
 export async function syncCocbasesGlobal(
@@ -1451,8 +1512,9 @@ async function fetchBlueprint(
   }
 
   if (res.status === 403 || res.status === 429 || res.status >= 500) {
+    const delayMs = res.status === 429 ? 800 : 400;
     await res.body?.cancel().catch(() => {});
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, delayMs));
     return await attempt();
   }
   return res;
@@ -2237,53 +2299,71 @@ export async function syncClashlyBases(
   }> = [];
   const seenLayoutIds = new Set<string>();
 
-  for (const routeUrl of routes) {
-    try {
-      const res = await fetchImpl(routeUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-          Accept: "text/html,application/xhtml+xml",
-        },
-        signal: AbortSignal.timeout(9000),
+  const collectFromHtml = (html: string) => {
+    for (const entry of parseClashlyPayload(html)) {
+      const parsedRef = parseBaseLinkOrCode(entry.shareUrl);
+      if (!parsedRef || !parsedRef.copyUrl) continue;
+      if (options.village && parsedRef.village !== options.village) continue;
+      if (options.th && parsedRef.thLevel !== options.th) continue;
+      if (options.region && parsedRef.region !== options.region) continue;
+      if (seenLayoutIds.has(parsedRef.layoutId)) continue;
+
+      const isBuilder = parsedRef.village === "builder";
+      const isLowTh = parsedRef.thLevel >= 1 && parsedRef.thLevel <= 9;
+      const isFresh2026 = isBuilder || isLowTh
+        ? entry.refreshedAtSec >= FRESHNESS_MIN_EPOCH_SEC || entry.createdAtSec >= FRESHNESS_MIN_EPOCH_SEC
+        : entry.createdAtSec >= FRESHNESS_MIN_EPOCH_SEC ||
+          (entry.refreshedAtSec >= FRESHNESS_MIN_EPOCH_SEC && entry.weekDownloads >= 20);
+      if (!isFresh2026) continue;
+
+      const publishedAt = isLowTh
+        ? Math.max(entry.createdAtSec, entry.refreshedAtSec)
+        : entry.createdAtSec >= FRESHNESS_MIN_EPOCH_SEC
+          ? entry.createdAtSec
+          : entry.refreshedAtSec;
+      const dedupKey = `clashly:${parsedRef.layoutId}`;
+      seenLayoutIds.add(parsedRef.layoutId);
+      collected.push({
+        entry,
+        parsedRef,
+        dedupKey,
+        publishedAt,
+        hasR2: existingR2Map.has(dedupKey),
       });
-      if (!res.ok) {
-        await res.body?.cancel();
-        continue;
-      }
-      const html = await res.text();
-      for (const entry of parseClashlyPayload(html)) {
-        const parsedRef = parseBaseLinkOrCode(entry.shareUrl);
-        if (!parsedRef || !parsedRef.copyUrl) continue;
-        if (options.village && parsedRef.village !== options.village) continue;
-        if (options.th && parsedRef.thLevel !== options.th) continue;
-        if (options.region && parsedRef.region !== options.region) continue;
-        if (seenLayoutIds.has(parsedRef.layoutId)) continue;
+    }
+  };
 
-        const isBuilder = parsedRef.village === "builder";
-        const isLowTh = parsedRef.thLevel >= 1 && parsedRef.thLevel <= 9;
-        const isFresh2026 = isBuilder || isLowTh
-          ? entry.refreshedAtSec >= FRESHNESS_MIN_EPOCH_SEC || entry.createdAtSec >= FRESHNESS_MIN_EPOCH_SEC
-          : entry.createdAtSec >= FRESHNESS_MIN_EPOCH_SEC ||
-            (entry.refreshedAtSec >= FRESHNESS_MIN_EPOCH_SEC && entry.weekDownloads >= 20);
-        if (!isFresh2026) continue;
-
-        const publishedAt = isLowTh
-          ? Math.max(entry.createdAtSec, entry.refreshedAtSec)
-          : entry.createdAtSec >= FRESHNESS_MIN_EPOCH_SEC
-            ? entry.createdAtSec
-            : entry.refreshedAtSec;
-        const dedupKey = `clashly:${parsedRef.layoutId}`;
-        seenLayoutIds.add(parsedRef.layoutId);
-        collected.push({
-          entry,
-          parsedRef,
-          dedupKey,
-          publishedAt,
-          hasR2: existingR2Map.has(dedupKey),
+  if (options.prefetchedHtml && options.prefetchedHtml.length > 0) {
+    for (const html of options.prefetchedHtml) {
+      collectFromHtml(html);
+    }
+  } else {
+    let fetchedOkCount = 0;
+    let lastHttpStatus: number | null = null;
+    for (const routeUrl of routes) {
+      try {
+        const res = await fetchImpl(routeUrl, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            Accept: "text/html,application/xhtml+xml",
+            "Accept-Language": "en-US,en;q=0.9",
+          },
+          signal: AbortSignal.timeout(9000),
         });
+        if (!res.ok) {
+          lastHttpStatus = res.status;
+          await res.body?.cancel();
+          continue;
+        }
+        fetchedOkCount += 1;
+        const html = await res.text();
+        collectFromHtml(html);
+      } catch {
+        // Skip failing Clashly route.
       }
-    } catch {
-      // Skip failing Clashly route.
+    }
+    if (routes.length > 0 && fetchedOkCount === 0 && lastHttpStatus !== null) {
+      throw new Error(`Clashly routes blocked (HTTP ${lastHttpStatus})`);
     }
   }
 
@@ -2300,7 +2380,25 @@ export async function syncClashlyBases(
   const start = (page - 1) * pageSize;
   const picked = collected.slice(start, start + pageSize);
 
-  let upserted = 0;
+  const mirrorTasks: Array<{ dedupKey: string; imageUrl: string; r2Key: string }> = [];
+  for (const item of picked) {
+    if (existingR2Map.has(item.dedupKey) || !item.entry.imageUrl) continue;
+    const cleanId = item.entry.id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
+    mirrorTasks.push({
+      dedupKey: item.dedupKey,
+      imageUrl: item.entry.imageUrl,
+      r2Key: `bases/clashly_${cleanId}.jpg`,
+    });
+  }
+  const mirroredMap = await mirrorImagesInParallel(
+    env,
+    mirrorTasks,
+    fetchImpl,
+    budget,
+    isCron ? 10 : 16,
+  );
+
+  const stmts: D1PreparedStatement[] = [];
   for (const item of picked) {
     const { entry, parsedRef, dedupKey, publishedAt } = item;
     const thLevel = parsedRef.thLevel || Number(entry.hall.replace(/^(?:th|bh)/i, "")) || 17;
@@ -2332,37 +2430,36 @@ export async function syncClashlyBases(
       hasExactVideo: false,
     });
 
-    const cleanId = entry.id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
     const existingR2 = existingR2Map.get(dedupKey) ?? null;
-    const r2Key =
-      existingR2 ??
-      (entry.imageUrl ? await mirrorImageToR2(env, entry.imageUrl, `bases/clashly_${cleanId}.jpg`, fetchImpl, budget) : null);
+    const r2Key = existingR2 ?? (mirroredMap.get(dedupKey) ?? null);
 
-    await upsertBaseLayout(db, {
-      id: stableId("base", dedupKey),
-      dedupKey,
-      village: parsedRef.village,
-      thLevel,
-      region: parsedRef.region,
-      category,
-      tags: enrichedTags,
-      titleZh,
-      titleEn,
-      imageR2Key: r2Key,
-      imageSourceUrl: entry.imageUrl,
-      copyUrl: parsedRef.copyUrl,
-      cnShortCode: parsedRef.cnShortCode,
-      authorName: entry.authorName,
-      sourceName: "clashly",
-      sourceUrl: `https://clashly.app/layout/${entry.id}`,
-      videoId: null,
-      videoStartSec: 0,
-      publishedAt,
-    });
-    upserted += 1;
+    stmts.push(
+      buildUpsertBaseLayoutStmt(db, {
+        id: stableId("base", dedupKey),
+        dedupKey,
+        village: parsedRef.village,
+        thLevel,
+        region: parsedRef.region,
+        category,
+        tags: enrichedTags,
+        titleZh,
+        titleEn,
+        imageR2Key: r2Key,
+        imageSourceUrl: entry.imageUrl,
+        copyUrl: parsedRef.copyUrl,
+        cnShortCode: parsedRef.cnShortCode,
+        authorName: entry.authorName,
+        sourceName: "clashly",
+        sourceUrl: `https://clashly.app/layout/${entry.id}`,
+        videoId: null,
+        videoStartSec: 0,
+        publishedAt,
+      }),
+    );
   }
+  await runBaseLayoutBatch(db, stmts);
 
-  return upserted;
+  return stmts.length;
 }
 
 export interface ParsedExternalBasePage {

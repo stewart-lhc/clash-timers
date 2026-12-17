@@ -1083,6 +1083,25 @@ export async function handleAdminSync(
   const pageParam = Number(url.searchParams.get("page") ?? "0");
   const thParam = Number(url.searchParams.get("th") ?? "0");
   const maxLimit = rawSource === "enrich" ? 300 : 100;
+
+  let prefetchedHtml: string[] | undefined;
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (contentType.includes("application/json")) {
+    try {
+      const body = (await request.json()) as { prefetchedHtml?: unknown } | null;
+      if (Array.isArray(body?.prefetchedHtml)) {
+        const cleaned = body.prefetchedHtml
+          .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+          .slice(0, 8);
+        if (cleaned.length > 0) {
+          prefetchedHtml = cleaned;
+        }
+      }
+    } catch {
+      // Ignore empty or invalid JSON body.
+    }
+  }
+
   const opts: SyncOptions = {
     mode: "manual",
     source: rawSource as SyncOptions["source"],
@@ -1091,6 +1110,7 @@ export async function handleAdminSync(
     ...(limitParam > 0 ? { limit: Math.min(maxLimit, limitParam) } : {}),
     ...(pageParam > 0 ? { page: pageParam } : {}),
     ...(thParam > 0 ? { th: thParam } : {}),
+    ...(prefetchedHtml ? { prefetchedHtml } : {}),
   };
 
   const summary = await runLibrarySync(env, fetchImpl, opts);
