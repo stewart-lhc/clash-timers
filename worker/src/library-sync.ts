@@ -2280,6 +2280,18 @@ export async function syncClashlyBases(
     for (const th of [19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4]) {
       routes.push(`https://clashly.app/bases/th${th}`);
     }
+  } else if (isCron) {
+    const cronSlots: string[][] = [
+      ["th19", "th18", "th17", "bh10"],
+      ["th19", "th16", "th15", "th14", "bh9"],
+      ["th19", "th18", "th13", "th12", "th11", "bh8"],
+      ["th10", "th9", "th8", "th7", "bh7"],
+      ["th6", "th5", "th4", "bh6", "bh5", "bh4"],
+    ];
+    const slot = Math.floor(Date.now() / (4 * 3600 * 1000)) % cronSlots.length;
+    for (const hall of cronSlots[slot] ?? cronSlots[0]!) {
+      routes.push(`https://clashly.app/bases/${hall}`);
+    }
   } else {
     routes.push(
       "https://clashly.app/bases/th19",
@@ -2367,7 +2379,7 @@ export async function syncClashlyBases(
     }
   }
 
-  const pageSize = options.limit ?? (isCron ? 12 : 30);
+  const pageSize = options.limit ?? (isCron ? 16 : 30);
   const page = Math.max(1, options.page ?? 1);
   if (!options.page) {
     collected.sort((a, b) => {

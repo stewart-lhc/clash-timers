@@ -172,10 +172,7 @@ const regularChunks = [
   "source=blueprint_bases&page=1&limit=8",
   "source=aicoc&region=cn&limit=60",
   "source=aicoc&region=global&limit=60",
-  "source=clashly&village=home&th=19&page=1&limit=25",
-  "source=clashly&village=home&th=18&page=1&limit=25",
-  "source=clashly&village=home&th=17&page=1&limit=25",
-  "source=clashly&village=builder&th=10&page=1&limit=25",
+  // Clashly blocks Azure/GitHub Actions IPs with WAF 403 and is rotated across all TH4–TH19 / BH4–BH10 tiers by Worker Cron (0 */4 * * *).
   "source=basemelon&village=home&th=19&page=1&limit=15",
   "source=basemelon&village=home&th=18&page=1&limit=15",
   "source=basemelon&village=builder&th=10&page=1&limit=15",
@@ -315,8 +312,14 @@ async function main() {
           ? parsed.reports.find((r) => r.ok === false)
           : null;
         if (failedReport) {
-          failures += 1;
-          console.error(`[FAIL REPORT] (${i + 1}/${chunks.length}) ${query}: ${result.text}`);
+          if (isClashly && /HTTP 403/i.test(String(failedReport.error || ""))) {
+            console.warn(
+              `[WARN WAF 403] (${i + 1}/${chunks.length}) ${query}: skipped on this runner (synced by Worker Cron)`,
+            );
+          } else {
+            failures += 1;
+            console.error(`[FAIL REPORT] (${i + 1}/${chunks.length}) ${query}: ${result.text}`);
+          }
         } else {
           console.log(`[OK] (${i + 1}/${chunks.length}) ${query}: ${result.text}`);
         }
