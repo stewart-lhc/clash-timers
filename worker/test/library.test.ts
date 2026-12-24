@@ -96,6 +96,7 @@ class MockLibraryD1 {
   syncRuns: Array<Record<string, unknown>> = [];
 
   batchCalls = 0;
+  executedSqls: string[] = [];
 
   async batch(stmts: Array<{ run: () => Promise<unknown> }>): Promise<unknown[]> {
     this.batchCalls += 1;
@@ -117,6 +118,7 @@ class MockLibraryD1 {
     run: () => Promise<{ success: boolean }>;
   } {
     const db = this;
+    db.executedSqls.push(sql.replace(/\s+/g, " ").trim());
     const exec = (params: unknown[]) => ({
       async first<T>(): Promise<T | null> {
         const res = await this.all<T>();
@@ -1229,5 +1231,43 @@ describe("Library Worker Endpoints", () => {
     expect(await r2.head("bases/aicoc_102.webp")).not.toBeNull();
     expect(db.bases.some((b) => b.dedup_key === "aicoc:global:TH18:WB:AAAAiCocBatchOne")).toBe(true);
     expect(db.bases.some((b) => b.dedup_key === "aicoc:global:TH18:HV:AAAAiCocBatchTwo")).toBe(true);
+  });
+
+  it("sorts bases and armies chronologically on sort=newest and blends recency on sort=recommended", async () => {
+    const { env, db } = setupMockEnv();
+    const handler = createHandler(fetch);
+
+    db.executedSqls = [];
+    const baseNewestRes = await handler.fetch!(
+      new Request("https://api.test/v1/library/bases?sort=newest&limit=5"),
+      env,
+      createTestContext(),
+    );
+    expect(baseNewestRes.status).toBe(200);
+    const baseNewestSql = db.executedSqls.find((s) => s.includes("FROM base_layouts") && s.includes("ORDER BY")) ?? "";
+    const baseNewestOrder = baseNewestSql.split("ORDER BY")[1] ?? "";
+    expect(baseNewestOrder).toContain("published_at DESC");
+    expect(baseNewestOrder).not.toContain("video_id IS NOT NULL");
+
+    db.executedSqls = [];
+    const baseRecRes = await handler.fetch!(
+      new Request("https://api.test/v1/library/bases?sort=recommended&limit=5"),
+      env,
+      createTestContext(),
+    );
+    expect(baseRecRes.status).toBe(200);
+    const baseRecSql = db.executedSqls.find((s) => s.includes("FROM base_layouts") && s.includes("ORDER BY")) ?? "";
+    const baseRecOrder = baseRecSql.split("ORDER BY")[1] ?? "";
+    expect(baseRecOrder).toContain("published_at - 1767225600");
+
+    db.executedSqls = [];
+    const armyNewestRes = await handler.fetch!(
+      new Request("https://api.test/v1/library/armies?sort=newest&limit=5"),
+      env,
+      createTestContext(),
+    );
+    expect(armyNewestRes.status).toBe(200);
+    const armyNewestSql = db.executedSqls.find((s) => s.includes("FROM army_comps") && s.includes("ORDER BY")) ?? "";
+    expect(armyNewestSql).toContain("ORDER BY published_at DESC, upvotes DESC LIMIT ? OFFSET ?");
   });
 });

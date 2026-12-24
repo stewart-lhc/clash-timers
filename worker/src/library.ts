@@ -743,19 +743,16 @@ export async function handleListBases(url: URL, env: WorkerEnv): Promise<Respons
   const whereSql = clauses.join(" AND ");
   const hasRealBaseMapExpr =
     "(CASE WHEN source_name != 'youtube' AND ((image_r2_key IS NOT NULL AND image_r2_key != '') OR (image_source_url IS NOT NULL AND image_source_url != '')) THEN 1 ELSE 0 END)";
-  const hasExactVideoExpr = "(CASE WHEN video_id IS NOT NULL AND video_id != '' THEN 1 ELSE 0 END)";
-  const authorityRankExpr =
-    "(CASE WHEN source_name IN ('cocbasedrop', 'blueprint') AND video_id IS NOT NULL AND video_id != '' THEN 4 WHEN source_name IN ('cocbasedrop', 'blueprint') THEN 3 WHEN source_name IN ('clashly', 'aicoc') THEN 3 ELSE 2 END)";
+  const recommendedScoreExpr =
+    "(CASE WHEN source_name IN ('cocbasedrop', 'blueprint') THEN 24 WHEN source_name IN ('clashly', 'aicoc') THEN 16 ELSE 8 END + CASE WHEN video_id IS NOT NULL AND video_id != '' THEN 24 ELSE 0 END + MIN(60, copy_count * 4) + CAST(MAX(0, published_at - 1767225600) / 7200 AS INTEGER))";
+  const hotScoreExpr =
+    "(copy_count * 10 + CASE WHEN video_id IS NOT NULL AND video_id != '' THEN 15 ELSE 0 END + CAST(MAX(0, published_at - 1767225600) / 86400 AS INTEGER))";
   const orderSql =
     sort === "recommended"
-      ? `${authorityRankExpr} DESC, ${hasExactVideoExpr} DESC, published_at DESC, copy_count DESC`
-      : hasVideo
-        ? sort === "hot"
-          ? `${hasRealBaseMapExpr} DESC, copy_count DESC, published_at DESC`
-          : `${hasRealBaseMapExpr} DESC, published_at DESC, copy_count DESC`
-        : sort === "hot"
-          ? `${hasRealBaseMapExpr} DESC, ${hasExactVideoExpr} DESC, copy_count DESC, published_at DESC`
-          : `${hasRealBaseMapExpr} DESC, ${hasExactVideoExpr} DESC, published_at DESC, copy_count DESC`;
+      ? `${hasRealBaseMapExpr} DESC, ${recommendedScoreExpr} DESC, published_at DESC, copy_count DESC`
+      : sort === "hot"
+        ? `${hasRealBaseMapExpr} DESC, ${hotScoreExpr} DESC, published_at DESC`
+        : `${hasRealBaseMapExpr} DESC, published_at DESC, copy_count DESC`;
 
   const countRow = await db
     .prepare(`SELECT COUNT(*) AS cnt FROM base_layouts WHERE ${whereSql}`)
@@ -849,12 +846,11 @@ export async function handleListArmies(url: URL, env: WorkerEnv): Promise<Respon
   }
 
   const whereSql = clauses.join(" AND ");
-  const hasExactVideoExpr = "(CASE WHEN video_id IS NOT NULL AND video_id != '' THEN 1 ELSE 0 END)";
   const orderSql =
     sort === "recommended"
-      ? `(CASE WHEN source_name IN ('blueprint', 'youtube') THEN 120 ELSE 0 END + CASE WHEN video_id IS NOT NULL AND video_id != '' THEN 80 ELSE 0 END + upvotes * 2 + copy_count * 3 + CAST(MAX(0, published_at - 1767225600) / 86400 AS INTEGER)) DESC, published_at DESC`
+      ? `(CASE WHEN source_name IN ('blueprint', 'youtube') THEN 36 ELSE 0 END + CASE WHEN video_id IS NOT NULL AND video_id != '' THEN 24 ELSE 0 END + MIN(80, upvotes * 2 + copy_count * 3) + CAST(MAX(0, published_at - 1767225600) / 7200 AS INTEGER)) DESC, published_at DESC`
       : sort === "newest"
-        ? `${hasExactVideoExpr} DESC, published_at DESC, upvotes DESC`
+        ? `published_at DESC, upvotes DESC`
         : `(upvotes + copy_count * 2 + CASE WHEN video_id IS NOT NULL AND video_id != '' THEN 40 ELSE 0 END + CAST(MAX(0, published_at - 1767225600) / 86400 AS INTEGER)) DESC, published_at DESC`;
 
   const fetchLimit = hasVideo ? Math.min(120, limit * 4) : limit;
