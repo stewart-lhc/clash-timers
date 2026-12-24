@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHandler } from "../src/index.ts";
-import { parseSupercellBlogHtml } from "../src/news-sync.ts";
+import {
+  classifySeasonalEventKind,
+  mergeSeasonalEvents,
+  parseSupercellBlogHtml,
+  parseSupercellSeasonEventsEn,
+  parseSupercellSeasonEventsZh,
+} from "../src/news-sync.ts";
 import type { WorkerEnv } from "../src/types.ts";
 
 class MockSpan {
@@ -42,6 +48,7 @@ function makeJsonResponse(body: unknown, status = 200): Response {
 function makeMockSnapshotsDb(): D1Database {
   const snapshotRows: Array<Record<string, unknown>> = [];
   const newsRows: Array<Record<string, unknown>> = [];
+  const seasonalEventRows: Array<Record<string, unknown>> = [];
 
   const createStatement = (sql: string, args: unknown[] = []) => ({
     bind(...nextArgs: unknown[]) {
@@ -89,11 +96,52 @@ function makeMockSnapshotsDb(): D1Database {
         if (idx >= 0) snapshotRows[idx] = row;
         else snapshotRows.push(row);
       } else if (sql.includes("INSERT INTO official_news")) {
-        const [id, title, url, category, thumbnail_url, published_at, synced_at] = args;
+        const [id, title, url, title_zh, url_zh, category, thumbnail_url, published_at, synced_at] = args;
         const idx = newsRows.findIndex((r) => r.id === id);
-        const row = { id, title, url, category, thumbnail_url, published_at, synced_at };
+        const row = { id, title, url, title_zh, url_zh, category, thumbnail_url, published_at, synced_at };
         if (idx >= 0) newsRows[idx] = row;
         else newsRows.push(row);
+      } else if (sql.includes("INSERT INTO seasonal_events")) {
+        const [
+          id,
+          title_en,
+          title_zh,
+          summary_en,
+          summary_zh,
+          kind,
+          start_at,
+          end_at,
+          source_url_en,
+          source_url_zh,
+          season_title_en,
+          season_title_zh,
+          synced_at,
+        ] = args;
+        const idx = seasonalEventRows.findIndex((r) => r.id === id);
+        const row = {
+          id,
+          title_en,
+          title_zh,
+          summary_en,
+          summary_zh,
+          kind,
+          start_at,
+          end_at,
+          source_url_en,
+          source_url_zh,
+          season_title_en,
+          season_title_zh,
+          synced_at,
+        };
+        if (idx >= 0) seasonalEventRows[idx] = row;
+        else seasonalEventRows.push(row);
+      } else if (sql.includes("DELETE FROM seasonal_events WHERE end_at < ?")) {
+        const cutoff = Number(args[0] ?? 0);
+        for (let i = seasonalEventRows.length - 1; i >= 0; i -= 1) {
+          if (Number(seasonalEventRows[i]!.end_at ?? 0) < cutoff) {
+            seasonalEventRows.splice(i, 1);
+          }
+        }
       }
       return { success: true, meta: {} } as D1Result;
     },
@@ -103,6 +151,13 @@ function makeMockSnapshotsDb(): D1Database {
     async all<T>() {
       if (sql.includes("FROM official_news")) {
         return { results: newsRows as T[], success: true, meta: {} } as D1Result<T>;
+      }
+      if (sql.includes("FROM seasonal_events")) {
+        const cutoff = Number(args[0] ?? 0);
+        const filtered = seasonalEventRows
+          .filter((r) => Number(r.end_at ?? 0) >= cutoff)
+          .sort((a, b) => Number(a.start_at ?? 0) - Number(b.start_at ?? 0));
+        return { results: filtered as T[], success: true, meta: {} } as D1Result<T>;
       }
       if (sql.includes("FROM player_daily_snapshots") && sql.includes("WHERE player_tag = ?")) {
         const tag = args[0];
@@ -193,6 +248,182 @@ describe("Extended Worker Insights, WarLog, Events, Static Lookup, and Snapshots
     expect(json.maintenance).toBe(false);
     expect(json.goldPass.endTime).toBeGreaterThan(json.goldPass.startTime!);
     expect(json.news[0]?.title).toBe("TH19 Winter Update");
+  });
+
+  it("parses bilingual Supercell season events and serves them via /v1/events/meta", async () => {
+    const enSeasonHtml = `<html><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: {
+        pageProps: {
+          title: "The Winter Hunt Has Begun!",
+          publishDate: "2026-12-01T08:00:14.314Z",
+          bodyCollection: {
+            items: [
+              {
+                text: {
+                  json: {
+                    content: [
+                      {
+                        nodeType: "paragraph",
+                        content: [{ value: "December 1-January 1: Gold Pass. Unlock rewards and claim Grouch Duke." }],
+                      },
+                      {
+                        nodeType: "paragraph",
+                        content: [{ value: "December 15: Frost Age Cosmetics Return. Missed last year’s December cosmetics? Look cool." }],
+                      },
+                      {
+                        nodeType: "paragraph",
+                        content: [{ value: "December 23-January 1: Controllable Hunt Challenge. Take direct control of your Heroes." }],
+                      },
+                      {
+                        nodeType: "paragraph",
+                        content: [{ value: "December 28–29: Mass Troops: [Mega C.O.O.K.I.E]. The Clashmas baking has gotten out of hand." }],
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    })}</script></body></html>`;
+
+    const zhSeasonHtml = `<html><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: {
+        pageProps: {
+          title: "冬日猎场开启！",
+          publishDate: "2026-12-01T08:00:14.687Z",
+          bodyCollection: {
+            items: [
+              {
+                text: {
+                  json: {
+                    content: [
+                      {
+                        nodeType: "paragraph",
+                        content: [{ value: "**12月1日至1月1日：黄金令牌。**解锁奖励并领取专属皮肤。" }],
+                      },
+                      {
+                        nodeType: "paragraph",
+                        content: [{ value: "12月15日：冰霜时代装扮返场。再给你一次装_冷酷_的机会。" }],
+                      },
+                      {
+                        nodeType: "paragraph",
+                        content: [{ value: "**12月23日至1月1日：可控狩猎挑战。**在特别挑战中直接操控你的英雄。" }],
+                      },
+                      {
+                        nodeType: "paragraph",
+                        content: [{ value: "**12月28至29日：兵种大狂欢——超大饼干皮卡。**Clash圣诞节的烘焙已经失控了。" }],
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    })}</script></body></html>`;
+
+    const enUrl = "https://supercell.com/en/games/clashofclans/blog/news/the-winter-hunt-has-begun";
+    const zhUrl = encodeURI("https://supercell.com/en/games/clashofclans/zh-hans/blog/news/冬日-猎场-开启");
+    const enParsed = parseSupercellSeasonEventsEn(enSeasonHtml, enUrl);
+    const zhParsed = parseSupercellSeasonEventsZh(zhSeasonHtml, zhUrl);
+    expect(enParsed.events).toHaveLength(4);
+    expect(zhParsed.events).toHaveLength(4);
+
+    const merged = mergeSeasonalEvents(
+      "3DKnosUeI5VW4AZUXtZY10",
+      enParsed.title,
+      zhParsed.title,
+      enUrl,
+      zhUrl,
+      enParsed.events,
+      zhParsed.events,
+    );
+    expect(merged[0]?.kind).toBe("cycle");
+    expect(merged[1]?.kind).toBe("cosmetic");
+    expect(merged[1]!.endAt - merged[1]!.startAt).toBe(86400);
+    expect(merged[1]?.summaryZh).toContain("装冷酷的机会");
+    expect(merged[2]?.kind).toBe("event");
+    expect(merged[2]?.startAt).toBe(Math.floor(Date.UTC(2026, 11, 23, 8, 0, 0) / 1000));
+    expect(merged[2]?.endAt).toBe(Math.floor(Date.UTC(2027, 0, 1, 8, 0, 0) / 1000));
+    expect(merged[2]?.titleZh).toBe("可控狩猎挑战");
+    expect(merged[3]?.kind).toBe("event");
+    expect(merged[3]?.titleEn).toBe("Mass Troops: Mega C.O.O.K.I.E");
+    expect(merged[3]?.titleZh).toBe("兵种大狂欢——超大饼干皮卡");
+    expect(merged[3]?.startAt).toBe(Math.floor(Date.UTC(2026, 11, 28, 8, 0, 0) / 1000));
+    expect(merged[3]?.endAt).toBe(Math.floor(Date.UTC(2026, 11, 29, 8, 0, 0) / 1000));
+    expect(classifySeasonalEventKind("Jingle Prince (Minion Prince)", "颂铃王子（亡灵王子皮肤）")).toBe("cosmetic");
+
+    const enIndexHtml = `<html><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: {
+        pageProps: {
+          articles: [
+            {
+              id: "3DKnosUeI5VW4AZUXtZY10",
+              title: "The Winter Hunt Has Begun!",
+              linkUrl: "/en/games/clashofclans/blog/news/the-winter-hunt-has-begun",
+              publishDate: new Date().toISOString(),
+              category: "News",
+            },
+          ],
+        },
+      },
+    })}</script></body></html>`;
+
+    const zhIndexHtml = `<html><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: {
+        pageProps: {
+          articles: [
+            {
+              id: "3DKnosUeI5VW4AZUXtZY10",
+              title: "冬日猎场开启！",
+              linkUrl: "/en/games/clashofclans/zh-hans/blog/news/冬日-猎场-开启",
+              publishDate: new Date().toISOString(),
+              category: "新闻",
+            },
+          ],
+        },
+      },
+    })}</script></body></html>`;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://supercell.com/en/games/clashofclans/blog/") {
+        return new Response(enIndexHtml, { status: 200, headers: { "Content-Type": "text/html" } });
+      }
+      if (url === "https://supercell.com/en/games/clashofclans/zh-hans/blog/") {
+        return new Response(zhIndexHtml, { status: 200, headers: { "Content-Type": "text/html" } });
+      }
+      if (url === enUrl) {
+        return new Response(enSeasonHtml, { status: 200, headers: { "Content-Type": "text/html" } });
+      }
+      if (url === zhUrl) {
+        return new Response(zhSeasonHtml, { status: 200, headers: { "Content-Type": "text/html" } });
+      }
+      return makeJsonResponse({}, 404);
+    });
+
+    const env: WorkerEnv = {
+      UPSTREAM_BASE_URL: "https://cocproxy.royaleapi.dev/v1",
+      LIBRARY_DB: makeMockSnapshotsDb(),
+    };
+    const handler = createHandler(fetchMock);
+    const { ctx } = createTestContext();
+    const res = await handler.fetch!(new Request("https://ccbuddy-api.workers.dev/v1/events/meta?refresh=1"), env, ctx);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      news: Array<{ title: string; titleZh: string | null; urlZh: string | null }>;
+      seasonalEvents: Array<{ titleZh: string; kind: string; endAt: number }>;
+    };
+    expect(json.news[0]?.titleZh).toBe("冬日猎场开启！");
+    expect(json.news[0]?.urlZh).toBe(zhUrl);
+    const nowSec = Math.floor(Date.now() / 1000);
+    expect(json.seasonalEvents.length).toBeGreaterThanOrEqual(3);
+    expect(json.seasonalEvents.every((e) => e.endAt >= nowSec - 7 * 86400)).toBe(true);
+    expect(json.seasonalEvents.some((e) => e.titleZh === "可控狩猎挑战" && e.kind === "event")).toBe(true);
+    expect(json.seasonalEvents.some((e) => e.titleZh === "兵种大狂欢——超大饼干皮卡" && e.kind === "event")).toBe(true);
   });
 
   it("handles /v1/clan/:tag/warlog for both public and private logs", async () => {
