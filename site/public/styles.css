@@ -355,6 +355,7 @@ a {
 .hero-phone-stage {
   position: relative;
   display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
   perspective: 1400px;
