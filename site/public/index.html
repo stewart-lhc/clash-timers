@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CC Buddy — 部落冲突全能战备伴侣</title>
+  <meta name="description" content="部落冲突 Android 全能伴侣：双村实时倒计时、四大帮手推演、部落战/联赛/突袭雷达、全村满防与矿石规划、真实阵型配兵库与五款战报海报。">
+  <meta property="og:title" content="CC Buddy — 部落冲突全能战备伴侣">
+  <meta property="og:description" content="双村战备，一眼掌控。免费无广告，国服与国际服通用。">
+  <meta property="og:image" content="https://cc-buddy.pages.dev/assets/showcase/hero-citadel.webp">
+  <meta property="og:url" content="https://cc-buddy.pages.dev/">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/webp" href="/assets/ic_launcher.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body data-page="home">
+  <!-- Floating Borderless Header -->
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <a href="/" class="brand">
+        <img src="/assets/ic_launcher.webp" alt="CC Buddy" class="brand__icon">
+        <span class="brand__name">CC Buddy</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#themes" data-i18n="navThemes">双主题</a>
+        <a href="#timers" data-i18n="navTimers">实时计时</a>
+        <a href="#war" data-i18n="navWar">部落战</a>
+        <a href="#progress" data-i18n="navProgress">满防规划</a>
+        <a href="#library" data-i18n="navLibrary">阵型配兵</a>
+        <a href="#posters" data-i18n="navPosters">战报海报</a>
+        <a href="/changelog" data-i18n="navChangelog">更新日志</a>
+      </nav>
+
+      <div class="topbar__actions">
+        <div class="lang-toggle" role="group" aria-label="Language Switcher">
+          <button type="button" id="btn-lang-zh" class="is-active">中文</button>
+          <button type="button" id="btn-lang-en">EN</button>
+        </div>
+        <a href="https://github.com/stewart-lhc/clash-timers/releases/latest/download/CCBuddy-latest.apk" class="dl-btn dl-btn--sm" data-apk-link>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+          <span>Download</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- SCENE 1: Full-Bleed Cinematic Hero -->
+    <section class="hero">
+      <div class="hero__bg" aria-hidden="true"></div>
+      <canvas id="ember-canvas" class="ember-canvas" aria-hidden="true"></canvas>
+
+      <div class="container hero__grid">
+        <div>
+          <div class="hero__kicker">
+            <span data-i18n="heroKicker">Clash of Clans Companion · 国服 / 国际服</span>
+          </div>
+
+          <h1 class="hero__h1 clash-display">
+            <span data-i18n="heroH1a">你的部落冲突</span><br>
+            <span class="gold-grad" data-i18n="heroH1b">随身指挥官</span>
+          </h1>
+
+          <p class="hero__desc" data-i18n="heroDesc">
+            不用反复启动游戏，桌面小部件实时掌控双村工期与四大帮手；集齐部落战雷达、9 维满防规划、热门阵型配兵库与五款 Clash 原味战报海报。
+          </p>
+
+          <div class="hero__cta-wrap">
+            <a href="https://github.com/stewart-lhc/clash-timers/releases/latest/download/CCBuddy-latest.apk" class="dl-btn" data-apk-link>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+              <span>Download</span>
+            </a>
+            <span class="hero__subnote" data-i18n="heroSubnote">Android 8.0+ · 免费无广告 · 不登游戏账号</span>
+          </div>
+        </div>
+
+        <!-- Floating 3D Phone with Real ADB Dashboard Screenshot -->
+        <div class="hero-phone-stage">
+          <div class="ambient-aura ambient-aura--emerald"></div>
+          <img src="/assets/icons/builder_potion.webp" alt="" class="prop-float prop-float--tr" aria-hidden="true">
+          <img src="/assets/icons/th_19.webp" alt="" class="prop-float prop-float--bl" aria-hidden="true">
+
+          <div class="phone-mockup phone-mockup--float" id="hero-phone">
+            <div class="phone-screen">
+              <img src="/assets/showcase/screens/zh/dark/dash.webp" data-screen="dash" alt="CC Buddy 村庄总览实机截图">
+            </div>
+          </div>
+
+          <div class="hero-theme-switch" role="group" aria-label="App Theme Switcher">
+            <button type="button" class="hero-theme-btn is-active" data-app-theme-btn="dark" data-i18n="heroThemeDark">🌙 暖胡桃深色</button>
+            <button type="button" class="hero-theme-btn" data-app-theme-btn="light" data-i18n="heroThemeLight">☀️ 雪花石浅色</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seamless Clash Icon Marquee -->
+    <div class="marquee-band" aria-hidden="true">
+      <div class="marquee-track">
+        <span class="marquee-item"><img src="/assets/icons/apprentice.webp" alt=""><span>Builder's Apprentice</span></span>
+        <span class="marquee-item"><img src="/assets/icons/lab_assistant.webp" alt=""><span>Lab Assistant</span></span>
+        <span class="marquee-item"><img src="/assets/icons/alchemist.webp" alt=""><span>Alchemist</span></span>
+        <span class="marquee-item"><img src="/assets/icons/prospector.webp" alt=""><span>Prospector</span></span>
+        <span class="marquee-item"><img src="/assets/icons/builder_potion.webp" alt=""><span>Builder Potion 10×</span></span>
+        <span class="marquee-item"><img src="/assets/icons/study_soup.webp" alt=""><span>Study Soup 4×</span></span>
+        <span class="marquee-item"><img src="/assets/icons/clock_tower.webp" alt=""><span>Clock Tower 10×</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ore_shiny.webp" alt=""><span>Shiny Ore</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ore_glowy.webp" alt=""><span>Glowy Ore</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ore_starry.webp" alt=""><span>Starry Ore</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ui_cwl.webp" alt=""><span>Clan War Leagues</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ui_raid_medals.webp" alt=""><span>Capital Raid</span></span>
+        <span class="marquee-item"><img src="/assets/icons/28000001.webp" alt=""><span>Archer Queen</span></span>
+        <span class="marquee-item"><img src="/assets/icons/28000007.webp" alt=""><span>Dragon Duke</span></span>
+        <!-- Loop copy -->
+        <span class="marquee-item"><img src="/assets/icons/apprentice.webp" alt=""><span>Builder's Apprentice</span></span>
+        <span class="marquee-item"><img src="/assets/icons/lab_assistant.webp" alt=""><span>Lab Assistant</span></span>
+        <span class="marquee-item"><img src="/assets/icons/alchemist.webp" alt=""><span>Alchemist</span></span>
+        <span class="marquee-item"><img src="/assets/icons/prospector.webp" alt=""><span>Prospector</span></span>
+        <span class="marquee-item"><img src="/assets/icons/builder_potion.webp" alt=""><span>Builder Potion 10×</span></span>
+        <span class="marquee-item"><img src="/assets/icons/study_soup.webp" alt=""><span>Study Soup 4×</span></span>
+        <span class="marquee-item"><img src="/assets/icons/clock_tower.webp" alt=""><span>Clock Tower 10×</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ore_shiny.webp" alt=""><span>Shiny Ore</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ore_glowy.webp" alt=""><span>Glowy Ore</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ore_starry.webp" alt=""><span>Starry Ore</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ui_cwl.webp" alt=""><span>Clan War Leagues</span></span>
+        <span class="marquee-item"><img src="/assets/icons/ui_raid_medals.webp" alt=""><span>Capital Raid</span></span>
+        <span class="marquee-item"><img src="/assets/icons/28000001.webp" alt=""><span>Archer Queen</span></span>
+        <span class="marquee-item"><img src="/assets/icons/28000007.webp" alt=""><span>Dragon Duke</span></span>
+      </div>
+    </div>
+
+    <!-- SCENE 1.5: Dual Theme Showcase (Warm Walnut Dark vs Alabaster Stone Light) -->
+    <section class="scene scene--themes" id="themes">
+      <div class="container scene-grid">
+        <div data-reveal>
+          <div class="scene-kicker">
+            <img src="/assets/icons/th_19.webp" alt="">
+            <span data-i18n="thKicker">官方 2026 双主题视觉 · 3 款小部件皮肤</span>
+          </div>
+          <h2 class="scene-h2 clash-display" data-i18n="thTitle">暖胡桃深色 &amp; 雪花石浅色，随心切换</h2>
+          <p class="scene-lead" data-i18n="thLead">
+            完整还原部落冲突 2026 官方材质与光影：夜间自动切入暖胡桃木深色，日间呈现雪花石白浅色；桌面小部件更内置 3 款皮肤任你搭配。
+          </p>
+
+          <div class="theme-cards">
+            <button type="button" class="theme-card is-active" data-focus-theme="dark">
+              <div class="swatch-row" aria-hidden="true">
+                <span class="swatch-dot" style="background:#2C231D"></span>
+                <span class="swatch-dot" style="background:#3C3027"></span>
+                <span class="swatch-dot" style="background:#FFD84D"></span>
+                <span class="swatch-dot" style="background:#82D62C"></span>
+              </div>
+              <h3 data-i18n="thDarkTitle">🌙 暖胡桃木深色</h3>
+              <p data-i18n="thDarkDesc">灵感源自官方建造抽屉，暖棕木纹低眩光护眼，夜间查工期更沉浸。</p>
+            </button>
+
+            <button type="button" class="theme-card" data-focus-theme="light">
+              <div class="swatch-row" aria-hidden="true">
+                <span class="swatch-dot" style="background:#ECE8E0"></span>
+                <span class="swatch-dot" style="background:#FAF8F4"></span>
+                <span class="swatch-dot" style="background:#9A6305"></span>
+                <span class="swatch-dot" style="background:#2F7D0B"></span>
+              </div>
+              <h3 data-i18n="thLightTitle">☀️ 雪花石白浅色</h3>
+              <p data-i18n="thLightDesc">还原官方档案与设置页，清透温润石材底色，户外强光下依旧清晰锐利。</p>
+            </button>
+          </div>
+
+          <div class="screen-pills" role="tablist" aria-label="Theme Comparison Screen">
+            <button type="button" class="screen-pill is-active" data-theme-screen="dash" data-i18n="thScreenDash">村庄总览</button>
+            <button type="button" class="screen-pill" data-theme-screen="war" data-i18n="thScreenWar">部落战</button>
+            <button type="button" class="screen-pill" data-theme-screen="army" data-i18n="thScreenArmy">满防战力</button>
+            <button type="button" class="screen-pill" data-theme-screen="library_base" data-i18n="thScreenLib">战术阵型</button>
+          </div>
+        </div>
+
+        <div class="stage-col" data-reveal>
+          <div class="dual-phones dual-phones--themes">
+            <div class="ambient-aura ambient-aura--gold"></div>
+            <div class="phone-mockup dual-phone dual-phone--front" id="theme-phone-dark" data-theme-card="dark" role="button" tabindex="0">
+              <div class="phone-screen phone-screen--dark">
+                <img src="/assets/showcase/screens/zh/dark/dash.webp" data-theme-compare-img data-fixed-theme="dark" alt="CC Buddy 暖胡桃木深色主题实机截图">
+              </div>
+            </div>
+            <div class="phone-mockup dual-phone dual-phone--back" id="theme-phone-light" data-theme-card="light" role="button" tabindex="0">
+              <div class="phone-screen phone-screen--light">
+                <img src="/assets/showcase/screens/zh/light/dash.webp" data-theme-compare-img data-fixed-theme="light" alt="CC Buddy 雪花石白浅色主题实机截图">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 2: Dual-Village Timers & Desktop Widget -->
+    <section class="scene" id="timers">
+      <div class="container scene-grid">
+        <div class="stage-col stage-col--first-mobile" data-reveal>
+          <div class="screen-pills" role="tablist">
+            <button type="button" class="screen-pill is-active" data-timer-view="compare" data-i18n="pillWidgetCompare">桌面药水对比</button>
+            <button type="button" class="screen-pill" data-timer-view="widgets" data-i18n="pillWidgetWood">经典木纹</button>
+            <button type="button" class="screen-pill" data-timer-view="widgets_slate" data-i18n="pillWidgetSlate">深色玄石</button>
+            <button type="button" class="screen-pill" data-timer-view="widgets_compact" data-i18n="pillWidgetCompact">精简前三</button>
+          </div>
+
+          <div id="timer-view-compare">
+            <div class="compare-stage" data-compare>
+              <img src="/assets/screenshots/hero.png" alt="CC Buddy 常规桌面小部件" class="compare-img">
+              <div class="compare-after">
+                <img src="/assets/screenshots/potion-active.png" alt="开启建筑药水加速后" class="compare-img">
+              </div>
+              <div class="compare-divider"></div>
+              <div class="compare-knob" aria-hidden="true">⇄</div>
+              <input type="range" min="0" max="100" value="54" class="compare-range" aria-label="Drag to compare potion boost">
+              <span class="compare-tag compare-tag--l" data-i18n="cmpBefore">常规状态</span>
+              <span class="compare-tag compare-tag--r" data-i18n="cmpAfter">建筑药水 10×</span>
+            </div>
+          </div>
+
+          <div id="timer-view-app" class="phone-stage-wrap" hidden>
+            <div class="ambient-aura ambient-aura--gold"></div>
+            <div class="phone-mockup">
+              <div class="phone-screen">
+                <img src="/assets/showcase/screens/zh/dark/widgets.webp" id="widgets-phone-img" data-screen="widgets" alt="CC Buddy 桌面小部件预览与主题设置">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div data-reveal>
+          <div class="scene-kicker">
+            <img src="/assets/icons/builder_potion.webp" alt="">
+            <span data-i18n="tKicker">双村计时 · 桌面小部件</span>
+          </div>
+          <h2 class="scene-h2 clash-display" data-i18n="tTitle">解锁手机，全村工期一眼看清</h2>
+          <p class="scene-lead" data-i18n="tLead">
+            游戏内的倒计时看不到即将触发的帮手加速，CC Buddy 直接为你推演到真实完工那一秒。
+          </p>
+
+          <div class="feature-points">
+            <div class="feature-point">
+              <img src="/assets/icons/1000015.webp" alt="">
+              <div>
+                <h3 data-i18n="tP1Title">双村 6 工人 + 哥布林工匠全覆盖</h3>
+                <p data-i18n="tP1Desc">家乡工人、实验室、战宠屋、夜世界（建筑大师 + 奥仔）与活动哥布林工人同步跟踪，多账号按标签独立存档。</p>
+              </div>
+            </div>
+            <div class="feature-point">
+              <img src="/assets/icons/study_soup.webp" alt="">
+              <div>
+                <h3 data-i18n="tP2Title">药水 / 小吃一键重算 + 浪费预警</h3>
+                <p data-i18n="tP2Desc">桌面直接点按 10× 建筑药水、4× 研究浓汤、建筑小吃与 10× 时光钟塔，剩余工期不足时主动提醒避免空转。</p>
+              </div>
+            </div>
+            <div class="feature-point">
+              <img src="/assets/icons/ui_helper_hut.webp" alt="">
+              <div>
+                <h3 data-i18n="tP3Title">三大主题小部件 · 下拉磁贴 3 秒同步</h3>
+                <p data-i18n="tP3Desc">经典木纹、深空玄石、精简前三随心切换；游戏内复制导出后点小部件或通知栏快捷磁贴即可极速刷新。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="helpers-row">
+            <div class="helper-chip"><img src="/assets/icons/apprentice.webp" alt=""><span data-i18n="icApprentice">建筑学徒</span></div>
+            <div class="helper-chip"><img src="/assets/icons/lab_assistant.webp" alt=""><span data-i18n="icAssistant">实验助手</span></div>
+            <div class="helper-chip"><img src="/assets/icons/alchemist.webp" alt=""><span data-i18n="icAlchemist">炼金术士</span></div>
+            <div class="helper-chip"><img src="/assets/icons/prospector.webp" alt=""><span data-i18n="icProspector">探矿者</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 3: Full-Bleed War, CWL & Capital Raid -->
+    <section class="scene" id="war">
+      <div class="scene__backdrop scene__backdrop--war" aria-hidden="true"></div>
+      <div class="container scene-grid">
+        <div data-reveal>
+          <div class="scene-kicker">
+            <img src="/assets/icons/ui_clan_war.webp" alt="">
+            <span data-i18n="wKicker">部落战 · CWL 联赛 · 都城突袭</span>
+          </div>
+          <h2 class="scene-h2 clash-display" data-i18n="wTitle">多号执勤，绝不漏掉一刀</h2>
+          <p class="scene-lead" data-i18n="wLead">
+            管理多个号打部落战、联赛与周末都城突袭？所有战事状态在一屏之内清清楚楚。
+          </p>
+
+          <div class="feature-points">
+            <div class="feature-point">
+              <img src="/assets/icons/ui_war_star.webp" alt="">
+              <div>
+                <h3 data-i18n="wP1Title">实时战况 &amp; 未打满催刀名单</h3>
+                <p data-i18n="wP1Desc">实时展示双方星数与摧毁率、己方未出刀成员、敌方未三星残局目标，并可一键侦察对手历史战绩。</p>
+              </div>
+            </div>
+            <div class="feature-point">
+              <img src="/assets/icons/ui_cwl.webp" alt="">
+              <div>
+                <h3 data-i18n="wP2Title">8 部落联赛积分 &amp; 额外奖章推荐</h3>
+                <p data-i18n="wP2Desc">完整跟踪小组排行与每日出刀表现，自动列出客观透明的额外联赛奖章候选榜，发群分红不再纠结。</p>
+              </div>
+            </div>
+            <div class="feature-point">
+              <img src="/assets/icons/ui_raid_attack.webp" alt="">
+              <div>
+                <h3 data-i18n="wP3Title">都城突袭 5+1 刀 &amp; 子区实时进度</h3>
+                <p data-i18n="wP3Desc">实时追踪剩余进攻次数、每个子区摧毁百分比、预计突袭奖章及近 6 周收益记录。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-col" data-reveal>
+          <div class="screen-pills" role="tablist">
+            <button type="button" class="screen-pill is-active" data-war-view="war" data-i18n="pillWarLive">实时部落战</button>
+            <button type="button" class="screen-pill" data-war-view="war_cwl" data-i18n="pillWarCwl">联赛与突袭</button>
+          </div>
+          <div class="phone-stage-wrap">
+            <div class="ambient-aura ambient-aura--crimson"></div>
+            <div class="phone-mockup">
+              <div class="phone-screen">
+                <img src="/assets/showcase/screens/zh/dark/war.webp" id="war-phone-img" data-screen="war" alt="CC Buddy 部落战与突袭实机截图">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 4: Full-Bleed Village Maxing, Ore Planner & Tools -->
+    <section class="scene" id="progress">
+      <div class="scene__backdrop scene__backdrop--legend" aria-hidden="true"></div>
+      <div class="container scene-grid">
+        <div class="stage-col stage-col--first-mobile" data-reveal>
+          <div class="screen-pills" role="tablist">
+            <button type="button" class="screen-pill is-active" data-army-view="army" data-i18n="pillArmyMax">全村满防总览</button>
+            <button type="button" class="screen-pill" data-army-view="army_tools" data-i18n="pillArmyOre">装备矿石规划</button>
+          </div>
+          <div class="phone-stage-wrap">
+            <div class="ambient-aura ambient-aura--elixir"></div>
+            <img src="/assets/icons/ore_starry.webp" alt="" class="prop-float prop-float--tr" aria-hidden="true">
+            <img src="/assets/icons/ore_glowy.webp" alt="" class="prop-float prop-float--bl" aria-hidden="true">
+            <div class="phone-mockup">
+              <div class="phone-screen">
+                <img src="/assets/showcase/screens/zh/dark/army.webp" id="army-phone-img" data-screen="army" alt="CC Buddy 全村满防与矿石规划实机截图">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div data-reveal>
+          <div class="scene-kicker">
+            <img src="/assets/icons/ui_blacksmith.webp" alt="">
+            <span data-i18n="pKicker">9 维满防 · 矿石规划 · 战略工具箱</span>
+          </div>
+          <h2 class="scene-h2 clash-display" data-i18n="pTitle">满防工期与矿石，算得明明白白</h2>
+          <p class="scene-lead" data-i18n="pLead">
+            离全村满本还有多少天、多少资源、多少矿石？打开即可看到每一项的精确答案。
+          </p>
+
+          <div class="feature-points">
+            <div class="feature-point">
+              <img src="/assets/icons/th_19.webp" alt="">
+              <div>
+                <h3 data-i18n="pP1Title">9 大维度满防百分比 &amp; 黄金令牌减免</h3>
+                <p data-i18n="pP1Desc">涵盖防御、陷阱、建筑、城墙、英雄、装备、实验室、战宠与夜世界，支持 0%–20% 月卡减免与工人撞车错峰提示。</p>
+              </div>
+            </div>
+            <div class="feature-point">
+              <img src="/assets/icons/ore_shiny.webp" alt="">
+              <div>
+                <h3 data-i18n="pP2Title">英雄装备矿石规划器</h3>
+                <p data-i18n="pP2Desc">按每周部落战场次与商人购买估算闪亮、璀璨、星辉矿石缺口与攒矿天数，精准规划史诗装备升级。</p>
+              </div>
+            </div>
+            <div class="feature-point">
+              <img src="/assets/icons/26000000.webp" alt="">
+              <div>
+                <h3 data-i18n="pP3Title">闪震计算器 · 魔法书顾问 · 活动日历</h3>
+                <p data-i18n="pP3Desc">离线计算各防御所需闪电+地震法术格数、魔法书/万能之锤最高收益目标、成就宝石助手与官方活动季末提醒。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 5: Tactical Base & Army Library (Dual Floating Phones) -->
+    <section class="scene" id="library">
+      <div class="scene__backdrop scene__backdrop--tactics" aria-hidden="true"></div>
+      <div class="container scene-grid">
+        <div data-reveal>
+          <div class="scene-kicker">
+            <img src="/assets/icons/4000110.webp" alt="">
+            <span data-i18n="lKicker">阵型配兵库 · 私人战术库</span>
+          </div>
+          <h2 class="scene-h2 clash-display" data-i18n="lTitle">热门阵型与配兵，一键复制入游</h2>
+          <p class="scene-lead" data-i18n="lLead">
+            涵盖主世界 4–19 本与夜世界 4–10 本，点击右侧两部手机随时切换预览阵型与配兵流派。
+          </p>
+
+          <div class="feature-points">
+            <div class="feature-point">
+              <img src="/assets/icons/1000014.webp" alt="">
+              <div>
+                <h3 data-i18n="lP1Title">100% 真实俯视阵型图（国服 + 国际服）</h3>
+                <p data-i18n="lP1Desc">按大本营、冲杯/部落战/护资源精准筛选，支持职业精选阵型与对应实测视频演示。</p>
+              </div>
+            </div>
+            <div class="feature-point">
+              <img src="/assets/icons/4000008.webp" alt="">
+              <div>
+                <h3 data-i18n="lP2Title">980+ 套热门配兵 + 练度就绪度检测</h3>
+                <p data-i18n="lP2Desc">对比你当前账号的兵种、法术、英雄与装备等级，自动标注「缺几项 / 几项偏低」，支持一键复制配兵进游戏。</p>
+              </div>
+            </div>
+            <div class="feature-point">
+              <img src="/assets/icons/book_everything.webp" alt="">
+              <div>
+                <h3 data-i18n="lP3Title">私人战术库 &amp; 实战胜负记录</h3>
+                <p data-i18n="lP3Desc">收藏自己常用的阵型链接、国服口令与得意配兵流派，记录实战胜负并导出海报分享。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="screen-pills" role="tablist">
+            <button type="button" class="screen-pill is-active" data-lib-focus="base" data-i18n="pillLibBase">防守阵型</button>
+            <button type="button" class="screen-pill" data-lib-focus="army" data-i18n="pillLibArmy">进攻配兵</button>
+          </div>
+        </div>
+
+        <div class="stage-col" data-reveal>
+          <div class="dual-phones">
+            <div class="ambient-aura ambient-aura--gold"></div>
+            <div class="phone-mockup dual-phone dual-phone--front" id="lib-phone-base" role="button" tabindex="0">
+              <div class="phone-screen">
+                <img src="/assets/showcase/screens/zh/dark/library_base.webp" data-screen="library_base" alt="CC Buddy 防守阵型库实机截图">
+              </div>
+            </div>
+            <div class="phone-mockup dual-phone dual-phone--back" id="lib-phone-army" role="button" tabindex="0">
+              <div class="phone-screen">
+                <img src="/assets/showcase/screens/zh/dark/library_army.webp" data-screen="library_army" alt="CC Buddy 进攻配兵库实机截图">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 6: Interactive 3D Fan-Out Share Posters -->
+    <section class="scene" id="posters">
+      <div class="container">
+        <div class="posters-head" data-reveal>
+          <div class="scene-kicker" style="justify-content:center;">
+            <img src="/assets/art/emblem_crown_gold.webp" alt="">
+            <span data-i18n="psKicker">五款 Clash 原味战报海报</span>
+          </div>
+          <h2 class="scene-h2 clash-display" data-i18n="psTitle">部落群催刀装杯，一键出图</h2>
+          <p class="scene-lead" data-i18n="psLead">
+            支持一键隐藏玩家标签隐私打码，生成高清 1080px 战报海报直接发微信 / QQ / Discord。
+          </p>
+          <button type="button" class="privacy-pill" id="btn-privacy-mask">
+            <span id="privacy-switch-label" data-i18n="pMaskOff">👁️ 点击体验隐私打码：#P8V2Q9J</span>
+          </button>
+        </div>
+
+        <div class="poster-stage" data-reveal>
+          <div class="poster-fan">
+            <button type="button" class="poster-thumb is-active" data-poster-idx="0">
+              <img src="/assets/showcase/posters/preview_village_resume.webp" alt="首领简历海报">
+              <span class="poster-thumb__label" data-i18n="pName0">首领简历</span>
+            </button>
+            <button type="button" class="poster-thumb" data-poster-idx="1">
+              <img src="/assets/showcase/posters/preview_war_reminder.webp" alt="部落战催刀海报">
+              <span class="poster-thumb__label" data-i18n="pName1">部落战催刀</span>
+            </button>
+            <button type="button" class="poster-thumb" data-poster-idx="2">
+              <img src="/assets/showcase/posters/preview_cwl_summary.webp" alt="联赛积分奖励榜">
+              <span class="poster-thumb__label" data-i18n="pName2">联赛奖励榜</span>
+            </button>
+            <button type="button" class="poster-thumb" data-poster-idx="3">
+              <img src="/assets/showcase/posters/preview_legend_day.webp" alt="传奇日战报">
+              <span class="poster-thumb__label" data-i18n="pName3">传奇日战报</span>
+            </button>
+            <button type="button" class="poster-thumb" data-poster-idx="4">
+              <img src="/assets/showcase/posters/preview_library_army.webp" alt="配兵战术卡">
+              <span class="poster-thumb__label" data-i18n="pName4">配兵战术卡</span>
+            </button>
+          </div>
+
+          <div class="poster-caption">
+            <span class="poster-tag tnum" id="spotlight-tag">#P8V2Q9J · 官方认证</span>
+            <h3 id="spotlight-title">首领档案 &amp; 9 维满防简历</h3>
+            <p id="spotlight-desc">一图秀出大本星级、9 维满防百分比、五大英雄等级与官方认证徽章。</p>
+            <div class="soft-tags" id="spotlight-pills"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 7: Full-Bleed Finale & Clean Download CTA -->
+    <section class="finale">
+      <div class="finale__bg" aria-hidden="true"></div>
+      <div class="container" data-reveal>
+        <img src="/assets/ic_launcher.webp" alt="CC Buddy" class="finale__icon">
+        <h2 class="clash-display" data-i18n="ctaTitle">准备好了吗，首领？</h2>
+        <p data-i18n="ctaSub">不登录游戏账号 · 零广告零追踪 · 核心计时 100% 离线可用 · 国服国际服通用</p>
+        <a href="https://github.com/stewart-lhc/clash-timers/releases/latest/download/CCBuddy-latest.apk" class="dl-btn" data-apk-link>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+          <span>Download</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-links">
+        <a href="#themes" data-i18n="navThemes">双主题</a>
+        <a href="#timers" data-i18n="navTimers">实时计时</a>
+        <a href="#war" data-i18n="navWar">部落战</a>
+        <a href="#progress" data-i18n="navProgress">满防规划</a>
+        <a href="#library" data-i18n="navLibrary">阵型配兵</a>
+        <a href="/changelog" data-i18n="navChangelog">更新日志</a>
+      </div>
+      <div data-i18n="footDisclaimer">
+        非官方粉丝项目，未与 Supercell 关联或获得赞助，Supercell 对此不承担任何责任（www.supercell.com/fan-content-policy）。
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

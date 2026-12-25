@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +35,7 @@ import com.kuswa.clashtimer.crash.CrashReport
 import com.kuswa.clashtimer.crash.CrashReporter
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
+import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashTheme
 
 @Composable
@@ -44,18 +46,51 @@ fun CrashSection() {
     var expanded by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.last_crash_title),
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             if (report == null) {
                 MicroPill(
                     text = stringResource(R.string.last_crash_none),
                     bgColor = ClashEmerald.copy(alpha = 0.14f),
-                    textColor = ClashEmerald,
+                    textColor = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            val r = report
+            if (r != null) {
+                ClashIconButton(
+                    iconRes = R.drawable.ic_copy,
+                    contentDescription = stringResource(R.string.btn_copy),
+                    onClick = {
+                        context.getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("CC Buddy crash", r))
+                    },
+                    style = ClashIconButtonStyle.TONAL,
+                    size = 32.dp,
+                    iconSize = 15.dp,
+                )
+                ClashIconButton(
+                    iconRes = R.drawable.ic_external_link,
+                    contentDescription = stringResource(R.string.btn_open_crash),
+                    onClick = { context.startActivity(CrashActivity.intent(context)) },
+                    style = ClashIconButtonStyle.TONAL,
+                    size = 32.dp,
+                    iconSize = 15.dp,
+                )
+                ClashIconButton(
+                    iconRes = R.drawable.ic_delete,
+                    contentDescription = stringResource(R.string.btn_clear),
+                    onClick = {
+                        CrashReporter.clear(context)
+                        report = null
+                        expanded = false
+                    },
+                    style = ClashIconButtonStyle.DANGER,
+                    size = 32.dp,
+                    iconSize = 15.dp,
                 )
             }
         }
@@ -64,7 +99,7 @@ fun CrashSection() {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(ClashCrimson.copy(alpha = 0.1f))
                     .padding(10.dp),
             ) {
@@ -74,39 +109,22 @@ fun CrashSection() {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ClashButton(onClick = {
-                    context.getSystemService(ClipboardManager::class.java)
-                        ?.setPrimaryClip(ClipData.newPlainText("CC Buddy crash", r))
-                }, tone = ClashButtonTone.OAK, compact = true) { Text(stringResource(R.string.btn_copy)) }
-                ClashButton(onClick = { expanded = !expanded }, tone = ClashButtonTone.OAK, compact = true) {
-                    Text(stringResource(if (expanded) R.string.btn_hide else R.string.btn_show))
-                }
-                ClashButton(onClick = {
-                    CrashReporter.clear(context)
-                    report = null
-                    expanded = false
-                }, tone = ClashButtonTone.CRIMSON, compact = true) { Text(stringResource(R.string.btn_clear)) }
-            }
-            if (expanded) {
+            ClashExpandableRow(
+                title = stringResource(R.string.btn_open_crash),
+                expanded = expanded,
+                onToggle = { expanded = !expanded },
+            ) {
                 SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {
                     Text(r, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false, color = palette.textPrimary)
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (r != null) {
-                ClashButton(onClick = { context.startActivity(CrashActivity.intent(context)) }, tone = ClashButtonTone.OAK, compact = true) {
-                    Text(stringResource(R.string.btn_open_crash))
-                }
-            }
-            ClashButton(
-                onClick = { throw RuntimeException("Test crash from the Diagnostics button (not a real error)") },
-                tone = ClashButtonTone.OAK,
-                compact = true,
-            ) {
-                Text(stringResource(R.string.btn_test_crash))
-            }
+        ClashButton(
+            onClick = { throw RuntimeException("Test crash from the Diagnostics button (not a real error)") },
+            tone = ClashButtonTone.OAK,
+            compact = true,
+        ) {
+            Text(stringResource(R.string.btn_test_crash))
         }
     }
 }

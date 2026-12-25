@@ -9,6 +9,7 @@ import java.time.temporal.TemporalAdjusters
 enum class CalendarEventKind {
     GOLD_PASS,
     CWL,
+    RANKED_TOURNAMENT,
     CLAN_GAMES,
     RAID_WEEKEND,
     TRADER_RESET,
@@ -36,6 +37,7 @@ object GameCalendar {
     ): List<CalendarEventStatus> = listOf(
         goldPass(nowEpochSec, goldPassEndTime),
         cwl(nowEpochSec),
+        rankedTournament(nowEpochSec),
         clanGames(nowEpochSec),
         raidWeekend(nowEpochSec, raid),
         traderReset(nowEpochSec),
@@ -81,6 +83,37 @@ object GameCalendar {
             val startSec = nextStart.toEpochSecond()
             CalendarEventStatus(
                 kind = CalendarEventKind.CWL,
+                isActiveNow = false,
+                targetEpochSec = startSec,
+                secondsLeft = (startSec - nowEpochSec).coerceAtLeast(0L),
+            )
+        }
+    }
+
+    /**
+     * Weekly Ranked Tournament cycle in UTC:
+     * - Battle Week: Tuesday 05:00 UTC -> next Monday 05:00 UTC (`isActiveNow = true`)
+     * - Settlement / Reset: Monday 05:00 UTC -> Tuesday 05:00 UTC (`isActiveNow = false`)
+     */
+    fun rankedTournament(nowEpochSec: Long): CalendarEventStatus {
+        val zdt = Instant.ofEpochSecond(nowEpochSec).atZone(ZoneOffset.UTC)
+        val monStart = zdt.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            .withHour(5).withMinute(0).withSecond(0).withNano(0)
+        val weekAnchorMon = if (zdt.isBefore(monStart)) monStart.minusWeeks(1) else monStart
+        val tueStart = weekAnchorMon.plusDays(1)
+        val nextMonEnd = weekAnchorMon.plusWeeks(1)
+        return if (!zdt.isBefore(tueStart)) {
+            val endSec = nextMonEnd.toEpochSecond()
+            CalendarEventStatus(
+                kind = CalendarEventKind.RANKED_TOURNAMENT,
+                isActiveNow = true,
+                targetEpochSec = endSec,
+                secondsLeft = (endSec - nowEpochSec).coerceAtLeast(0L),
+            )
+        } else {
+            val startSec = tueStart.toEpochSecond()
+            CalendarEventStatus(
+                kind = CalendarEventKind.RANKED_TOURNAMENT,
                 isActiveNow = false,
                 targetEpochSec = startSec,
                 secondsLeft = (startSec - nowEpochSec).coerceAtLeast(0L),

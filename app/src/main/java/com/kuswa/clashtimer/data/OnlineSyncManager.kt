@@ -121,9 +121,15 @@ object OnlineSyncManager {
         if (!settings.enabled) return
         val existing = repo.currentEventsMeta()
         val now = System.currentTimeMillis() / 1000
-        if (!force && existing != null && (now - existing.fetchedAt) < 6 * 3600L) return
-        OnlineApiClient.fetchEventsMeta(context.applicationContext, settings, forceRefresh = force)
-            .onSuccess { meta -> repo.saveEventsMeta(meta) }
+        val needsUpgradeBackfill = existing != null &&
+            existing.seasonalEvents.isEmpty() &&
+            existing.news.none { !it.titleZh.isNullOrBlank() }
+        if (!force && existing != null && !needsUpgradeBackfill && (now - existing.fetchedAt) < 6 * 3600L) return
+        OnlineApiClient.fetchEventsMeta(
+            context.applicationContext,
+            settings,
+            forceRefresh = force || needsUpgradeBackfill,
+        ).onSuccess { meta -> repo.saveEventsMeta(meta) }
     }
 
     private suspend fun precacheBadges(context: Context, snap: OnlineAccountSnapshot) {

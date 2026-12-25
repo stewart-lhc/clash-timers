@@ -109,6 +109,12 @@
     <string name="event_starts_at">시작 %1$s</string>
     <string name="event_active_rem">진행 중 · %1$s</string>
     <string name="event_blog_title">공식 최신 소식</string>
+    <string name="event_seasonal_title">시즌 한정 이벤트</string>
+    <string name="event_cycles_title">정기 이벤트</string>
+    <string name="event_cosmetics_toggle">시즌 스킨 및 배경 (%1$d)</string>
+    <string name="event_upcoming_in">%1$s 후 시작</string>
+    <string name="event_synced_at">업데이트 %1$s</string>
+    <string name="event_refresh_cd">이벤트 새로고침</string>
     <string name="event_short_gold_pass">골드 패스</string>
     <string name="event_short_cwl">리그전</string>
     <string name="event_short_clan_games">클랜 게임</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">랭크</string>
+    <string name="event_full_ranked">주간 랭크 토너먼트 (화–월)</string>
+    <string name="ranked_card_title">랭크 리그</string>
+    <string name="ranked_tier_label">현재 리그</string>
+    <string name="ranked_weekly_quota">주 %1$d회</string>
+    <string name="ranked_daily_quota">일 %1$d회</string>
+    <string name="ranked_promo_demo_fmt">상위 %1$d%% ↑ · 하위 %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">상위 %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">주 최대 %1$s 메달</string>
+    <string name="ranked_season_wins">시즌 공격 / 방어 승리</string>
+    <string name="ranked_history_title">이전 랭크 기록</string>
+    <string name="ranked_history_empty">아직 저장된 주간 랭크 기록이 없습니다. 공식 API에서는 100명 그룹 순위와 남은 공격 횟수를 제공하지 않습니다.</string>
+    <string name="ranked_cycle_active">진행 중 · %1$s 남음</string>
+    <string name="ranked_cycle_settling">정산 중 · %1$s 후 시작</string>
+    <string name="ranked_legend_career">전설 통산 기록</string>
 </resources>

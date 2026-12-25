@@ -109,6 +109,12 @@
     <string name="event_starts_at">開始於 %1$s</string>
     <string name="event_active_rem">進行中 · %1$s</string>
     <string name="event_blog_title">官方最新動態</string>
+    <string name="event_seasonal_title">當季限時活動</string>
+    <string name="event_cycles_title">常規循環活動</string>
+    <string name="event_cosmetics_toggle">本季造型與場景 (%1$d)</string>
+    <string name="event_upcoming_in">%1$s後開啟</string>
+    <string name="event_synced_at">更新於 %1$s</string>
+    <string name="event_refresh_cd">重新整理活動</string>
     <string name="event_short_gold_pass">黃金令牌</string>
     <string name="event_short_cwl">聯賽</string>
     <string name="event_short_clan_games">競賽</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ 已通過官方 API 認證，海報已顯示認證徽章</string>
     <string name="verify_btn">去認證</string>
     <string name="verify_recheck_btn">重驗</string>
+    <string name="event_short_ranked">排位賽</string>
+    <string name="event_full_ranked">每週排位賽（週二–週一）</string>
+    <string name="ranked_card_title">排位賽資訊</string>
+    <string name="ranked_tier_label">目前段位</string>
+    <string name="ranked_weekly_quota">每週 %1$d 場</string>
+    <string name="ranked_daily_quota">每日 %1$d 場</string>
+    <string name="ranked_promo_demo_fmt">前%1$d%%晉級 · 後%2$d%%降級</string>
+    <string name="ranked_promo_only_fmt">前%1$d%%晉級</string>
+    <string name="ranked_medals_cap_fmt">每週上限 %1$s 排位獎章</string>
+    <string name="ranked_season_wins">本季進攻 / 防守勝場</string>
+    <string name="ranked_history_title">歷屆排位戰績</string>
+    <string name="ranked_history_empty">暫未取得歷屆排位歸檔資料。官方 API 暫未開放本週 100 人排位小組排名與剩餘進攻次數。</string>
+    <string name="ranked_cycle_active">排位進行中 · 剩%1$s</string>
+    <string name="ranked_cycle_settling">排位結算中 · %1$s後開賽</string>
+    <string name="ranked_legend_career">傳奇歷史戰績</string>
 </resources>

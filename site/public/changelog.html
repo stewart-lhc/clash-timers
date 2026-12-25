@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>更新日志 Changelog — CC Buddy</title>
+  <meta name="description" content="CC Buddy 版本更新日志、SHA-256 校验码与安装包下载。">
+  <link rel="icon" type="image/webp" href="/assets/ic_launcher.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body data-page="changelog">
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <a href="/" class="brand">
+        <img src="/assets/ic_launcher.webp" alt="CC Buddy" class="brand__icon">
+        <span class="brand__name">CC Buddy</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="/" data-i18n="navHome">← 返回首页</a>
+        <a href="/#themes" data-i18n="navThemes">双主题</a>
+        <a href="/#timers" data-i18n="navTimers">实时计时</a>
+        <a href="/#war" data-i18n="navWar">部落战</a>
+        <a href="/#library" data-i18n="navLibrary">阵型配兵</a>
+        <a href="/changelog" class="is-current" data-i18n="navChangelog">更新日志</a>
+      </nav>
+
+      <div class="topbar__actions">
+        <div class="lang-toggle" role="group" aria-label="Language Switcher">
+          <button type="button" id="btn-lang-zh" class="is-active">中文</button>
+          <button type="button" id="btn-lang-en">EN</button>
+        </div>
+        <a href="https://github.com/stewart-lhc/clash-timers/releases/latest/download/CCBuddy-latest.apk" class="dl-btn dl-btn--sm" data-apk-link>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+          <span>Download</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="changelog-hero">
+      <div class="container">
+        <div class="hero__kicker">
+          <span data-i18n="clKicker">RELEASE HISTORY</span>
+        </div>
+        <h1 class="hero__h1 clash-display" style="font-size: clamp(2.3rem, 4.5vw, 3.8rem);" data-i18n="clTitle">
+          更新日志 <span class="gold-grad">Changelog</span>
+        </h1>
+        <p class="hero__desc" style="margin-bottom:26px;" data-i18n="clSub">
+          记录 CC Buddy 每一个版本的迭代细节与安装包校验信息。
+        </p>
+
+        <a href="https://github.com/stewart-lhc/clash-timers/releases/latest/download/CCBuddy-latest.apk" class="dl-btn" data-apk-link>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+          <span>Download</span>
+        </a>
+
+        <div class="filter-pills" role="group" aria-label="Release Filter">
+          <button type="button" class="filter-pill is-active" data-filter="all" data-i18n="clFilterAll">全部版本</button>
+          <button type="button" class="filter-pill" data-filter="custom" data-i18n="clFilterCustom">CC Buddy 定制版</button>
+          <button type="button" class="filter-pill" data-filter="upstream" data-i18n="clFilterUpstream">上游基线</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="container" style="padding-top: 24px;">
+      <div id="changelog-list" class="changelog-list"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-links">
+        <a href="/" data-i18n="navHome">← 返回首页</a>
+        <a href="/#timers" data-i18n="navTimers">实时计时</a>
+        <a href="/#war" data-i18n="navWar">部落战</a>
+        <a href="/#library" data-i18n="navLibrary">阵型配兵</a>
+      </div>
+      <div data-i18n="footDisclaimer">
+        非官方粉丝项目，未与 Supercell 关联或获得赞助，Supercell 对此不承担任何责任（www.supercell.com/fan-content-policy）。
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

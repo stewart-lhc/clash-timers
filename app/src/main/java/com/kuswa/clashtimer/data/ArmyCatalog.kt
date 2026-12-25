@@ -36,11 +36,6 @@ class ArmyCatalog internal constructor(
         NAME_ALIASES[key]?.let { alias ->
             entries[alias]?.let { return it }
         }
-        FALLBACK_ICON_ENTRIES[key]?.let { (baseKey, zhLabel) ->
-            entries[baseKey]?.let { base ->
-                return Entry(icon = base.icon, zh = zhLabel)
-            }
-        }
         if (key.endsWith(" squad")) {
             val baseKey = key.removeSuffix(" squad").trim()
             entries[baseKey]?.let { base ->
@@ -106,20 +101,9 @@ class ArmyCatalog internal constructor(
         private val NAME_ALIASES = mapOf(
             "lassi" to "l.a.s.s.i",
             "hog rider doll" to "hog rider puppet",
-        )
-
-        private val FALLBACK_ICON_ENTRIES = mapOf(
-            "wall breaker squad" to ("wall breaker" to "炸弹人小队"),
-            "minion squad" to ("minion" to "亡灵小队"),
-            "balloon squad" to ("balloon" to "气球小队"),
-            "golem witch squad" to ("golem" to "石巫小队"),
-            "hog rider squad" to ("hog rider" to "野猪骑士小队"),
-            "miner squad" to ("miner" to "矿工小队"),
-            "healer squad" to ("healer" to "天使小队"),
-            "p.e.k.k.a titan squad" to ("p.e.k.k.a" to "皮卡泰坦小队"),
-            "dragon squad" to ("dragon" to "飞龙小队"),
-            "baby dragon squad" to ("baby dragon" to "龙宝小队"),
-            "heroic" to ("rage spell" to "英雄法术"),
+            "giant & wizard squad" to "giant wizard squad",
+            "golem & witch squad" to "golem witch squad",
+            "p.e.k.k.a & electro titan squad" to "p.e.k.k.a titan squad",
         )
 
         private fun load(context: Context): ArmyCatalog {
@@ -140,7 +124,7 @@ class ArmyCatalog internal constructor(
         }
 
         fun townHallIcon(level: Int?): String =
-            if (level != null && level in 1..18) "th_$level" else GameIds.TOWN_HALL.toString()
+            if (level != null && level in 1..19) "th_$level" else GameIds.TOWN_HALL.toString()
 
         // Official UI / stat icon keys inside assets/icons/
         const val ICON_BLACKSMITH = "ui_blacksmith"

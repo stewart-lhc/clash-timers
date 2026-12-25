@@ -47,7 +47,7 @@ object LibraryApiClient {
     }
 
     private fun cacheFile(context: Context, fullUrl: String): File {
-        val dir = File(context.cacheDir, "library_cache_v7").apply { mkdirs() }
+        val dir = File(context.cacheDir, "library_cache_v8").apply { mkdirs() }
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(fullUrl.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(it) }

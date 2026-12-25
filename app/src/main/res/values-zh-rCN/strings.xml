@@ -109,6 +109,12 @@
     <string name="event_starts_at">开启于 %1$s</string>
     <string name="event_active_rem">进行中 · %1$s</string>
     <string name="event_blog_title">官方最新动态</string>
+    <string name="event_seasonal_title">当季限时活动</string>
+    <string name="event_cycles_title">常规循环活动</string>
+    <string name="event_cosmetics_toggle">本季皮肤与场景 (%1$d)</string>
+    <string name="event_upcoming_in">%1$s后开启</string>
+    <string name="event_synced_at">更新于 %1$s</string>
+    <string name="event_refresh_cd">刷新活动</string>
     <string name="event_short_gold_pass">黄金令牌</string>
     <string name="event_short_cwl">联赛</string>
     <string name="event_short_clan_games">竞赛</string>
@@ -573,8 +579,23 @@
     <string name="verify_success_msg">官方 API 认证成功，海报徽章已解锁</string>
     <string name="verify_failed_msg">认证失败：令牌无效或当前网络不可达</string>
     <string name="verify_row_title">官方身份认证 (%1$s)</string>
-    <string name="verify_row_desc">认证后在「首席名片」海报显示 ✓ 官方认证 徽章</string>
+    <string name="verify_row_desc">认证后在「首席名片」海报显示「✓ 官方认证」徽章</string>
     <string name="verify_row_done_desc">✓ 已通过官方 API 认证，海报已显示认证徽章</string>
     <string name="verify_btn">去认证</string>
     <string name="verify_recheck_btn">重验</string>
+    <string name="event_short_ranked">排位赛</string>
+    <string name="event_full_ranked">每周排位赛（周二–周一）</string>
+    <string name="ranked_card_title">排位赛信息</string>
+    <string name="ranked_tier_label">当前段位</string>
+    <string name="ranked_weekly_quota">每周 %1$d 场</string>
+    <string name="ranked_daily_quota">每日 %1$d 场</string>
+    <string name="ranked_promo_demo_fmt">前%1$d%%晋级 · 后%2$d%%降级</string>
+    <string name="ranked_promo_only_fmt">前%1$d%%晋级</string>
+    <string name="ranked_medals_cap_fmt">每周上限 %1$s 排位奖章</string>
+    <string name="ranked_season_wins">本季进攻 / 防守胜场</string>
+    <string name="ranked_history_title">历届排位战绩</string>
+    <string name="ranked_history_empty">暂未拉取到历届排位归档数据。官方 API 暂未开放本周 100 人排位小组排名与剩余进攻次数。</string>
+    <string name="ranked_cycle_active">排位进行中 · 剩%1$s</string>
+    <string name="ranked_cycle_settling">排位结算中 · %1$s后开赛</string>
+    <string name="ranked_legend_career">传奇历史战绩</string>
 </resources>

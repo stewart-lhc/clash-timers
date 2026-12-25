@@ -126,7 +126,11 @@ class UnknownItemsTest {
     }
 
     @Test fun `TH19 icons and the Study Soup icon are bundled`() {
-        for (f in listOf("1000106.webp", "1000107.webp", "1000108.webp", "4000195.webp", "study_soup.webp")) {
+        val expected = listOf(
+            "th_19.webp", "1000001.webp", "1000105.webp", "1000106.webp", "1000107.webp",
+            "1000108.webp", "26000153.webp", "study_soup.webp",
+        ) + (4000195..4000206).map { "$it.webp" }
+        for (f in expected) {
             assertTrue("missing $f", f in SampleExports.iconFiles)
         }
         // So the TH19 items in export 5 are not listed under "Unknown items".

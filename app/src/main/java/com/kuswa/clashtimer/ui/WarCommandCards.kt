@@ -80,37 +80,12 @@ fun EnemyCleanupBoardSection(
     val remainingTargets = remember(enemyBases) { enemyBases.count { it.bestStars < 3 } }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { expanded = !expanded }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ClashExpandableRow(
+            title = stringResource(R.string.war_cleanup_title, remainingTargets, enemyBases.size),
+            expanded = expanded,
+            onToggle = { expanded = !expanded },
+            iconRes = R.drawable.ic_sword,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_sword),
-                contentDescription = null,
-                tint = palette.textSecondary,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = stringResource(R.string.war_cleanup_title, remainingTargets, enemyBases.size),
-                style = MaterialTheme.typography.labelLarge,
-                color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                painter = painterResource(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down),
-                contentDescription = null,
-                tint = palette.textSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        AnimatedVisibility(visible = expanded) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 enemyBases.forEach { b ->
                     val starsText = "★".repeat(b.bestStars.coerceIn(0, 3)) +
@@ -123,7 +98,7 @@ fun EnemyCleanupBoardSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(palette.cardInnerBg)
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -186,116 +161,90 @@ fun OpponentScoutSection(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                    expanded = !expanded
-                    if (expanded && warLog == null && !loading) {
-                        loading = true
-                        scope.launch {
-                            OnlineApiClient.fetchWarLog(context, opponentTag, settings)
-                                .onSuccess { warLog = it; failed = false }
-                                .onFailure { failed = true }
-                            loading = false
-                        }
-                    }
+    ClashExpandableRow(
+        title = stringResource(R.string.war_scout_title, opponentName ?: opponentTag),
+        expanded = expanded,
+        onToggle = {
+            expanded = !expanded
+            if (expanded && warLog == null && !loading) {
+                loading = true
+                scope.launch {
+                    OnlineApiClient.fetchWarLog(context, opponentTag, settings)
+                        .onSuccess { warLog = it; failed = false }
+                        .onFailure { failed = true }
+                    loading = false
                 }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_search),
-                contentDescription = null,
-                tint = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
-                modifier = Modifier.size(15.dp),
+            }
+        },
+        iconRes = R.drawable.ic_search,
+        iconTint = if (palette.isDark) ClashGoldBright else ClashGold,
+    ) {
+        when {
+            loading -> Text(
+                text = stringResource(R.string.war_scout_loading),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
             )
-            Text(
-                text = stringResource(R.string.war_scout_title, opponentName ?: opponentTag),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+            failed && warLog == null -> Text(
+                text = stringResource(R.string.net_pull_to_retry),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
             )
-            Icon(
-                painter = painterResource(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down),
-                contentDescription = null,
-                tint = palette.textSecondary,
-                modifier = Modifier.size(18.dp),
+            warLog?.isPrivate == true -> Text(
+                text = stringResource(R.string.war_scout_private),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
             )
-        }
-        AnimatedVisibility(visible = expanded) {
-            when {
-                loading -> Text(
-                    text = stringResource(R.string.war_scout_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                )
-                failed && warLog == null -> Text(
-                    text = stringResource(R.string.net_pull_to_retry),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                )
-                warLog?.isPrivate == true -> Text(
-                    text = stringResource(R.string.war_scout_private),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                )
-                warLog != null -> {
-                    val wl = warLog!!
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            StatMiniBox(
-                                label = stringResource(R.string.war_recent_wlt),
-                                value = stringResource(R.string.war_wlt_fmt, wl.wins, wl.losses, wl.ties),
-                                iconRes = R.drawable.ic_chart,
-                                modifier = Modifier.weight(1f),
-                            )
-                            StatMiniBox(
-                                label = stringResource(R.string.war_win_avg),
-                                value = "${wl.winRatePct}% · ${wl.avgDestruction}%",
-                                iconRes = R.drawable.ic_trophy,
-                                modifier = Modifier.weight(1f),
-                            )
+            warLog != null -> {
+                val wl = warLog!!
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        StatMiniBox(
+                            label = stringResource(R.string.war_recent_wlt),
+                            value = stringResource(R.string.war_wlt_fmt, wl.wins, wl.losses, wl.ties),
+                            iconRes = R.drawable.ic_chart,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatMiniBox(
+                            label = stringResource(R.string.war_win_avg),
+                            value = "${wl.winRatePct}% · ${wl.avgDestruction}%",
+                            iconRes = R.drawable.ic_trophy,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    wl.items.take(5).forEach { w ->
+                        val badge = when (w.result) {
+                            "win" -> stringResource(R.string.war_res_win) to (if (palette.isDark) ClashEmeraldBright else ClashEmerald)
+                            "lose" -> stringResource(R.string.war_res_lose) to (if (palette.isDark) ClashCrimsonBright else ClashCrimson)
+                            else -> stringResource(R.string.war_res_tie) to palette.textSecondary
                         }
-                        wl.items.take(5).forEach { w ->
-                            val badge = when (w.result) {
-                                "win" -> stringResource(R.string.war_res_win) to (if (palette.isDark) ClashEmeraldBright else ClashEmerald)
-                                "lose" -> stringResource(R.string.war_res_lose) to (if (palette.isDark) ClashCrimsonBright else ClashCrimson)
-                                else -> stringResource(R.string.war_res_tie) to palette.textSecondary
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(palette.cardInnerBg)
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                MicroPill(
-                                    text = badge.first,
-                                    bgColor = badge.second.copy(alpha = 0.16f),
-                                    textColor = badge.second,
-                                )
-                                Text(
-                                    text = "${strings.warTypeShort(false, null)} · ${w.opponentName} (${w.teamSize}v${w.teamSize})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = "${w.clanStars}★:${w.opponentStars}★",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = palette.textSecondary,
-                                )
-                            }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.cardInnerBg)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MicroPill(
+                                text = badge.first,
+                                bgColor = badge.second.copy(alpha = 0.16f),
+                                textColor = badge.second,
+                            )
+                            Text(
+                                text = "${strings.warTypeShort(false, null)} · ${w.opponentName} (${w.teamSize}v${w.teamSize})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${w.clanStars}★:${w.opponentStars}★",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = palette.textSecondary,
+                            )
                         }
                     }
                 }
@@ -349,7 +298,9 @@ fun CwlStandingsCard(
             badgeColor = ClashGold,
             trailing = if (standings.isNotEmpty()) {
                 {
-                    ClashButton(
+                    ClashIconButton(
+                        iconRes = R.drawable.ic_share,
+                        contentDescription = stringResource(R.string.share_poster_cwl_btn),
                         onClick = {
                             val ourClan = standings.firstOrNull { it.isOurClan }
                             shareCwlPayload = ShareCardBuilder.buildCwlSummary(
@@ -364,17 +315,10 @@ fun CwlStandingsCard(
                                 minBonuses = leagueInfo?.minBonuses,
                             )
                         },
-                        tone = ClashButtonTone.GOLD,
-                        compact = true,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_share),
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.share_poster_cwl_btn), maxLines = 1)
-                    }
+                        style = ClashIconButtonStyle.ACCENT,
+                        size = 34.dp,
+                        iconSize = 16.dp,
+                    )
                 }
             } else null,
         )
@@ -492,36 +436,15 @@ fun CwlStandingsCard(
         }
         if (bonusCandidates.isNotEmpty()) {
             ClashDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { showBonus = !showBonus }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ClashExpandableRow(
+                title = leagueInfo?.minBonuses?.let { stringResource(R.string.cwl_bonus_title_min, it) }
+                    ?: stringResource(R.string.cwl_bonus_title),
+                expanded = showBonus,
+                onToggle = { showBonus = !showBonus },
+                assetName = ArmyCatalog.ICON_LEAGUE_MEDALS,
+                iconRes = R.drawable.ic_trophy,
+                iconTint = if (palette.isDark) ClashGoldBright else ClashGold,
             ) {
-                AssetArtworkIcon(
-                    assetName = ArmyCatalog.ICON_LEAGUE_MEDALS,
-                    fallbackRes = R.drawable.ic_trophy,
-                    size = 18.dp,
-                    tintFallback = if (palette.isDark) ClashGoldBright else ClashGold,
-                )
-                Text(
-                    text = leagueInfo?.minBonuses?.let { stringResource(R.string.cwl_bonus_title_min, it) }
-                        ?: stringResource(R.string.cwl_bonus_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = palette.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    painter = painterResource(if (showBonus) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down),
-                    contentDescription = null,
-                    tint = palette.textSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            AnimatedVisibility(visible = showBonus) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     bonusCandidates.take(12).forEachIndexed { idx, m ->
                         val thPrefix = strings.thShort(m.townHallLevel)
@@ -529,9 +452,9 @@ fun CwlStandingsCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (isMe) ClashGold.copy(alpha = 0.16f) else palette.cardInnerBg)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -602,8 +525,7 @@ private fun PersonalCwlPerformanceSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(ClashGold.copy(alpha = if (palette.isDark) 0.10f else 0.08f))
-            .border(0.75.dp, ClashGold.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .background(ClashGold.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
             .padding(12.dp),
     ) {
         Row(
@@ -743,10 +665,11 @@ private fun PersonalCwlPerformanceSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
+                            val roundGold = if (palette.isDark) ClashGoldBright else ClashGold
                             MicroPill(
                                 text = "R${r.round}",
-                                bgColor = ClashRoyalBlue.copy(alpha = 0.16f),
-                                textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                                bgColor = roundGold.copy(alpha = 0.14f),
+                                textColor = roundGold,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -1024,14 +947,15 @@ fun ClanGamesTrackerCard(
         loading = false
     }
 
+    val brandGold = if (palette.isDark) ClashGoldBright else ClashGold
     ClashCard {
         SectionHeaderRow(
             title = stringResource(R.string.clan_games_title),
-            accentColor = ClashEmerald,
+            accentColor = brandGold,
             assetName = ArmyCatalog.ICON_CLAN_GAMES,
             fallbackIconRes = R.drawable.ic_calendar,
             badgeText = resp?.month,
-            badgeColor = ClashEmerald,
+            badgeColor = brandGold,
         )
         val members = resp?.members.orEmpty()
         if (loading && resp == null) {
@@ -1095,7 +1019,7 @@ fun ClanRosterAndExternalCard(
         ClashCard {
             SectionHeaderRow(
                 title = stringResource(R.string.clan_roster_title),
-                accentColor = ClashRoyalBlue,
+                accentColor = if (palette.isDark) ClashGoldBright else ClashGold,
                 assetName = ArmyCatalog.ICON_CAPITAL_GOLD,
                 fallbackIconRes = R.drawable.ic_people,
             )
@@ -1117,35 +1041,12 @@ fun ClanRosterAndExternalCard(
             }
             if (clan.memberRoster.isNotEmpty()) {
                 ClashDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showRoster = !showRoster }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ClashExpandableRow(
+                    title = stringResource(R.string.clan_member_list_fmt, clan.memberRoster.size),
+                    expanded = showRoster,
+                    onToggle = { showRoster = !showRoster },
+                    iconRes = R.drawable.ic_people,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_people),
-                        contentDescription = null,
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.clan_member_list_fmt, clan.memberRoster.size),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = palette.textPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        painter = painterResource(if (showRoster) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down),
-                        contentDescription = null,
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                AnimatedVisibility(visible = showRoster) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             ClashChoiceChip(
@@ -1171,9 +1072,9 @@ fun ClanRosterAndExternalCard(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(palette.cardInnerBg)
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -1224,42 +1125,33 @@ fun ClanRosterAndExternalCard(
             }
             val cleanTag = clan.tag.removePrefix("#")
             ClashDivider()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                ClashButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.clashofstats.com/clans/$cleanTag/summary"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }
-                    },
-                    tone = ClashButtonTone.OAK,
-                    compact = true,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(painterResource(R.drawable.ic_external_link), contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.ext_clash_of_stats), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ClashButton(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://clashspot.net/en/clan/$cleanTag/view"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }
-                    },
-                    tone = ClashButtonTone.OAK,
-                    compact = true,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(painterResource(R.drawable.ic_external_link), contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.ext_clashspot), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            ClashSettingRow(
+                title = stringResource(R.string.ext_clash_of_stats),
+                iconRes = R.drawable.ic_external_link,
+                iconTint = if (palette.isDark) ClashGoldBright else ClashGold,
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.clashofstats.com/clans/$cleanTag/summary"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                },
+            )
+            ClashDivider()
+            ClashSettingRow(
+                title = stringResource(R.string.ext_clashspot),
+                iconRes = R.drawable.ic_external_link,
+                iconTint = if (palette.isDark) ClashGoldBright else ClashGold,
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://clashspot.net/en/clan/$cleanTag/view"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                },
+            )
         }
     }
 }

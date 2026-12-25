@@ -387,6 +387,38 @@ def write_extra_names(sd: dict, id_to_tid: dict[int, str], tr: dict) -> None:
             if en_key and en_key not in en_to_tid:
                 en_to_tid[en_key] = tid
 
+    league_tier_tids: dict[str, str] = {}
+    for lt in sd.get("league_tiers", []):
+        if isinstance(lt, dict):
+            name = lt.get("name", "").strip().lower()
+            tid = (lt.get("TID") or {}).get("name")
+            if name and tid:
+                league_tier_tids[name] = tid
+
+    battle_mod_tids: dict[str, str] = {}
+    for bm in sd.get("battle_modifiers", []):
+        if isinstance(bm, dict):
+            name = bm.get("name", "").strip().lower()
+            tid = (bm.get("TID") or {}).get("name")
+            if name and tid:
+                battle_mod_tids[name] = tid
+
+    builder_league_tids: dict[str, str] = {}
+    for bl in sd.get("builder_leagues", []):
+        if isinstance(bl, dict):
+            name = bl.get("name", "").strip().lower()
+            tid = (bl.get("TID") or {}).get("name")
+            if name and tid:
+                builder_league_tids[name] = tid
+
+    capital_league_tids: dict[str, str] = {}
+    for cl in sd.get("capital_leagues", []):
+        if isinstance(cl, dict):
+            name = cl.get("name", "").strip().lower()
+            tid = (cl.get("TID") or {}).get("name")
+            if name and tid:
+                capital_league_tids[name] = tid
+
     war_league_tids: dict[str, str] = {}
     for wl in sd.get("war_leagues", []):
         if isinstance(wl, dict):
@@ -414,9 +446,26 @@ def write_extra_names(sd: dict, id_to_tid: dict[int, str], tr: dict) -> None:
     for code, _, _ in LOCALES_META:
         out: dict[str, str] = {}
 
+        # 0. Ranked League Tiers FIRST (so "unranked" maps to TID_LEAGUE_TIER_UNRANKED)
+        for k, tid in league_tier_tids.items():
+            val = tr.get(tid, {}).get(code)
+            if val:
+                out[k] = clean_official_text(val)
+
+        # 0b. Battle Modifiers, Builder Leagues, Capital Leagues
+        for group_map in (battle_mod_tids, builder_league_tids, capital_league_tids):
+            for k, tid in group_map.items():
+                if k in out:
+                    continue
+                val = tr.get(tid, {}).get(code)
+                if val:
+                    out[k] = clean_official_text(val)
+
         # 1. War Leagues
         for wl in wl_names:
             k = wl.strip().lower()
+            if k in out:
+                continue
             tid = war_league_tids.get(k) or en_to_tid.get(k)
             val = tr.get(tid, {}).get(code) if tid else None
             if val:

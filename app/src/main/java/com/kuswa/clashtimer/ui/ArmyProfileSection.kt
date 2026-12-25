@@ -1,11 +1,18 @@
 package com.kuswa.clashtimer.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,7 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,6 +64,7 @@ import com.kuswa.clashtimer.core.AppSettings
 import com.kuswa.clashtimer.core.AppState
 import com.kuswa.clashtimer.core.ChronicleRecorder
 import com.kuswa.clashtimer.core.CoreStrings
+import com.kuswa.clashtimer.core.GameCatalog
 import com.kuswa.clashtimer.core.GameIds
 import com.kuswa.clashtimer.core.InsightsLegendDay
 import com.kuswa.clashtimer.core.NameMap
@@ -64,6 +78,7 @@ import com.kuswa.clashtimer.core.VillageProgressEngine
 import com.kuswa.clashtimer.core.WidgetModel
 import com.kuswa.clashtimer.core.containsVerifiedTag
 import com.kuswa.clashtimer.data.ArmyCatalog
+import com.kuswa.clashtimer.data.ExtraNames
 import com.kuswa.clashtimer.data.GameCatalogLoader
 import com.kuswa.clashtimer.data.OnlineApiClient
 import com.kuswa.clashtimer.ui.theme.ClashCrimson
@@ -74,6 +89,8 @@ import com.kuswa.clashtimer.ui.theme.ClashEmerald
 import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashGold
 import com.kuswa.clashtimer.ui.theme.ClashGoldBright
+import com.kuswa.clashtimer.ui.theme.ClashGoldDeep
+import com.kuswa.clashtimer.ui.theme.ClashInkDark
 import com.kuswa.clashtimer.ui.theme.ClashRoyalBlue
 import com.kuswa.clashtimer.ui.theme.ClashRoyalBlueBright
 import com.kuswa.clashtimer.ui.theme.ClashTheme
@@ -159,8 +176,8 @@ fun ArmyProfileTab(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             if (state.online == null || state.onlineSyncError != null) {
                 OnlineStatusCard(
@@ -220,237 +237,251 @@ fun ArmyProfileTab(
                 onSelect = onSelectTopTab,
             )
 
-            when (topTab) {
-                ArmyTopTab.OVERVIEW -> {
-                    val overviewScope = rememberCoroutineScope()
-                    var shareResumePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
-                    var shareLegendPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
-                    var showVerifyDialog by remember { mutableStateOf(false) }
-                    var verifyStatusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-                    if (showVerifyDialog && onMarkTagVerified != null) {
-                        VerifyPlayerTokenDialog(
-                            playerTag = player.tag,
-                            onlineSettings = settings.online,
-                            onMarkVerified = onMarkTagVerified,
-                            onResult = { ok, message -> verifyStatusBanner = ok to message },
-                            onDismiss = { showVerifyDialog = false },
-                        )
-                    }
-                    if (shareResumePayload != null) {
-                        SharePosterDialog(
-                            payload = shareResumePayload!!,
-                            zh = strings.isChinese,
-                            onDismiss = { shareResumePayload = null },
-                        )
-                    }
-                    if (shareLegendPayload != null) {
-                        SharePosterDialog(
-                            payload = shareLegendPayload!!,
-                            zh = strings.isChinese,
-                            onDismiss = { shareLegendPayload = null },
-                        )
-                    }
-                    ChiefSummaryCard(
-                        player = player,
-                        customAlias = customAlias,
-                        isVerified = isCurrentVerified,
-                        verifyStatusBanner = verifyStatusBanner,
-                        onClickVerify = if (!isCurrentVerified && onlinePlayer != null && onMarkTagVerified != null) {
-                            { showVerifyDialog = true }
-                        } else null,
-                        strings = strings,
-                        onShareResume = {
-                            val homeHeroes = player.heroes
-                                .filter { it.village != "builderBase" }
-                                .map { h ->
-                                    ShareHeroEntry(
-                                        name = catalog.displayName(h.name, names, extraNames, resolvedLang),
-                                        level = h.level,
-                                        maxLevel = h.maxLevel,
-                                        iconAsset = catalog.iconFor(h.name),
-                                    )
-                                }
-                            shareResumePayload = ShareCardBuilder.buildVillageResume(
+            AnimatedContent(
+                targetState = topTab,
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                label = "army_top_tab",
+            ) { currentTopTab ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (currentTopTab) {
+                        ArmyTopTab.OVERVIEW -> {
+                            val overviewScope = rememberCoroutineScope()
+                            var shareResumePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
+                            var shareLegendPayload by remember { mutableStateOf<ShareCardPayload?>(null) }
+                            var showVerifyDialog by remember { mutableStateOf(false) }
+                            var verifyStatusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+                            if (showVerifyDialog && onMarkTagVerified != null) {
+                                VerifyPlayerTokenDialog(
+                                    playerTag = player.tag,
+                                    onlineSettings = settings.online,
+                                    onMarkVerified = onMarkTagVerified,
+                                    onResult = { ok, message -> verifyStatusBanner = ok to message },
+                                    onDismiss = { showVerifyDialog = false },
+                                )
+                            }
+                            if (shareResumePayload != null) {
+                                SharePosterDialog(
+                                    payload = shareResumePayload!!,
+                                    zh = strings.isChinese,
+                                    onDismiss = { shareResumePayload = null },
+                                )
+                            }
+                            if (shareLegendPayload != null) {
+                                SharePosterDialog(
+                                    payload = shareLegendPayload!!,
+                                    zh = strings.isChinese,
+                                    onDismiss = { shareLegendPayload = null },
+                                )
+                            }
+                            ChiefSummaryCard(
                                 player = player,
-                                progress = progressReport,
-                                cosmeticsText = cosmeticsText,
-                                heroes = homeHeroes,
-                                zh = strings.isChinese,
+                                customAlias = customAlias,
                                 isVerified = isCurrentVerified,
-                            )
-                        },
-                        onShareLegend = if (player.trophies >= 4500 || player.legendTrophies != null) {
-                            {
-                                overviewScope.launch {
-                                    val ins = OnlineApiClient.fetchPlayerInsights(context, player.tag, settings.online).getOrNull()
-                                    val today = ins?.todayLegend?.let { td ->
-                                        if (td.trophies <= 0 && player.trophies > 0) td.copy(trophies = player.trophies) else td
-                                    } ?: InsightsLegendDay(
-                                        day = ShareCardBuilder.todayDateText(),
-                                        trophies = player.trophies,
-                                    )
-                                    shareLegendPayload = ShareCardBuilder.buildLegendDay(
-                                        playerName = player.name,
-                                        playerTag = player.tag,
-                                        townHallLevel = player.townHallLevel,
-                                        leagueIconUrl = player.leagueIconUrl,
-                                        today = today,
-                                        season = ins?.legendSeason,
+                                extraNames = extraNames,
+                                gameCatalog = gameCatalog,
+                                verifyStatusBanner = verifyStatusBanner,
+                                onClickVerify = if (!isCurrentVerified && onlinePlayer != null && onMarkTagVerified != null) {
+                                    { showVerifyDialog = true }
+                                } else null,
+                                strings = strings,
+                                onShareResume = {
+                                    val homeHeroes = player.heroes
+                                        .filter { it.village != "builderBase" }
+                                        .map { h ->
+                                            ShareHeroEntry(
+                                                name = catalog.displayName(h.name, names, extraNames, resolvedLang),
+                                                level = h.level,
+                                                maxLevel = h.maxLevel,
+                                                iconAsset = catalog.iconFor(h.name),
+                                            )
+                                        }
+                                    shareResumePayload = ShareCardBuilder.buildVillageResume(
+                                        player = player,
+                                        progress = progressReport,
+                                        cosmeticsText = cosmeticsText,
+                                        heroes = homeHeroes,
+                                        zh = strings.isChinese,
                                         isVerified = isCurrentVerified,
+                                        localizedLeagueName = player.leagueName?.let { ExtraNames.resolve(extraNames, it) },
                                     )
+                                },
+                                onShareLegend = if (player.isLegendRanked) {
+                                    {
+                                        overviewScope.launch {
+                                            val ins = OnlineApiClient.fetchPlayerInsights(context, player.tag, settings.online).getOrNull()
+                                            val today = ins?.todayLegend?.let { td ->
+                                                if (td.trophies <= 0 && player.trophies > 0) td.copy(trophies = player.trophies) else td
+                                            } ?: InsightsLegendDay(
+                                                day = ShareCardBuilder.todayDateText(),
+                                                trophies = player.trophies,
+                                            )
+                                            shareLegendPayload = ShareCardBuilder.buildLegendDay(
+                                                playerName = player.name,
+                                                playerTag = player.tag,
+                                                townHallLevel = player.townHallLevel,
+                                                leagueIconUrl = player.leagueIconUrl,
+                                                today = today,
+                                                season = ins?.legendSeason,
+                                                isVerified = isCurrentVerified,
+                                            )
+                                        }
+                                    }
+                                } else null,
+                            )
+
+                            if (player.activeSuperTroops.isNotEmpty()) {
+                                val goldAccent = if (palette.isDark) ClashGoldBright else ClashGold
+                                ClashCard(contentPadding = PaddingValues(14.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        AssetArtworkIcon(
+                                            assetName = ArmyCatalog.ICON_SUPER_POTION,
+                                            fallbackRes = R.drawable.ic_flame,
+                                            size = 18.dp,
+                                            tintFallback = goldAccent,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.army_super_active),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = goldAccent,
+                                        )
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        player.activeSuperTroops.forEach { superName ->
+                                            val localized = catalog.displayName(superName, names, extraNames, resolvedLang)
+                                            MicroPill(
+                                                text = localized,
+                                                bgColor = (if (palette.isDark) ClashElixirBright else ClashElixir).copy(alpha = 0.16f),
+                                                textColor = if (palette.isDark) ClashElixirBright else ClashElixir,
+                                                iconRes = R.drawable.ic_flame,
+                                                assetName = catalog.iconFor(superName),
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        } else null,
-                    )
 
-                    if (player.activeSuperTroops.isNotEmpty()) {
-                        val goldAccent = if (palette.isDark) ClashGoldBright else ClashGold
-                        ClashCard(contentPadding = PaddingValues(12.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                AssetArtworkIcon(
-                                    assetName = ArmyCatalog.ICON_SUPER_POTION,
-                                    fallbackRes = R.drawable.ic_flame,
-                                    size = 18.dp,
-                                    tintFallback = goldAccent,
-                                )
-                                Text(
-                                    text = stringResource(R.string.army_super_active),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = goldAccent,
+                            if (progressReport != null) {
+                                FullVillageProgressCard(
+                                    report = progressReport,
+                                    cosmeticsText = cosmeticsText,
+                                    strings = strings,
                                 )
                             }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                player.activeSuperTroops.forEach { superName ->
-                                    val localized = catalog.displayName(superName, names, extraNames, resolvedLang)
-                                    MicroPill(
-                                        text = localized,
-                                        bgColor = (if (palette.isDark) ClashElixirBright else ClashElixir).copy(alpha = 0.16f),
-                                        textColor = if (palette.isDark) ClashElixirBright else ClashElixir,
-                                        iconRes = R.drawable.ic_flame,
-                                        assetName = catalog.iconFor(superName),
-                                    )
+
+                            val maxing = player.maxing
+                            val siegePetsPct = remember(maxing) {
+                                val maxSum = maxing.siegeMachines.maxedCount + maxing.pets.maxedCount
+                                val totSum = maxing.siegeMachines.totalCount + maxing.pets.totalCount
+                                if (totSum > 0) (maxSum * 100) / totSum else 0
+                            }
+                            val tabItems = listOf(
+                                ArmyCategoryPill(ArmySectionTab.HEROES, stringResource(R.string.army_cat_heroes), maxing.heroes.pct, "28000000", R.drawable.ic_coc_nav_army),
+                                ArmyCategoryPill(ArmySectionTab.EQUIPMENT, stringResource(R.string.army_cat_equipment), maxing.equipment.pct, ArmyCatalog.ICON_BLACKSMITH, R.drawable.ic_sword),
+                                ArmyCategoryPill(ArmySectionTab.TROOP, stringResource(R.string.army_cat_troops), maxing.homeTroops.pct, "1000006", R.drawable.ic_cat_troop),
+                                ArmyCategoryPill(ArmySectionTab.SPELL, stringResource(R.string.army_cat_spells), maxing.spells.pct, "1000020", R.drawable.ic_cat_spell),
+                                ArmyCategoryPill(ArmySectionTab.SIEGE_PET, stringResource(R.string.army_cat_siege_pet), siegePetsPct, GameIds.PET_HOUSE.toString(), R.drawable.ic_cat_pet),
+                                ArmyCategoryPill(ArmySectionTab.BUILDER, stringResource(R.string.army_cat_bb), maxing.builderBase.pct, GameIds.BUILDER_HALL.toString(), R.drawable.ic_cat_building),
+                            )
+                            ArmyCategoryStrip(
+                                items = tabItems,
+                                selected = sectionTab,
+                                onSelect = onSelectSectionTab,
+                            )
+
+                            if (sectionTab == ArmySectionTab.HEROES) {
+                                val homeHeroes = remember(player.heroes) {
+                                    player.heroes.filter { it.village != "builderBase" }
                                 }
+                                HeroesFocusedCard(
+                                    heroes = homeHeroes,
+                                    catalog = catalog,
+                                    names = names,
+                                    extraNames = extraNames,
+                                    resolvedLang = resolvedLang,
+                                )
+                            } else {
+                                RosterGridCard(
+                                    player = player,
+                                    tab = sectionTab,
+                                    catalog = catalog,
+                                    names = names,
+                                    extraNames = extraNames,
+                                    resolvedLang = resolvedLang,
+                                    onlyUnmaxed = onlyUnmaxed,
+                                    onToggleUnmaxed = { onToggleUnmaxed(!onlyUnmaxed) },
+                                )
                             }
                         }
-                    }
 
-                    if (progressReport != null) {
-                        FullVillageProgressCard(
-                            report = progressReport,
-                            cosmeticsText = cosmeticsText,
-                            strings = strings,
-                        )
-                    }
-
-                    val maxing = player.maxing
-                    val siegePetsPct = remember(maxing) {
-                        val maxSum = maxing.siegeMachines.maxedCount + maxing.pets.maxedCount
-                        val totSum = maxing.siegeMachines.totalCount + maxing.pets.totalCount
-                        if (totSum > 0) (maxSum * 100) / totSum else 0
-                    }
-                    val tabItems = listOf(
-                        ArmyCategoryPill(ArmySectionTab.HEROES, stringResource(R.string.army_cat_heroes), maxing.heroes.pct, "28000000", R.drawable.ic_coc_nav_army),
-                        ArmyCategoryPill(ArmySectionTab.EQUIPMENT, stringResource(R.string.army_cat_equipment), maxing.equipment.pct, ArmyCatalog.ICON_BLACKSMITH, R.drawable.ic_sword),
-                        ArmyCategoryPill(ArmySectionTab.TROOP, stringResource(R.string.army_cat_troops), maxing.homeTroops.pct, "1000006", R.drawable.ic_cat_troop),
-                        ArmyCategoryPill(ArmySectionTab.SPELL, stringResource(R.string.army_cat_spells), maxing.spells.pct, "1000020", R.drawable.ic_cat_spell),
-                        ArmyCategoryPill(ArmySectionTab.SIEGE_PET, stringResource(R.string.army_cat_siege_pet), siegePetsPct, GameIds.PET_HOUSE.toString(), R.drawable.ic_cat_pet),
-                        ArmyCategoryPill(ArmySectionTab.BUILDER, stringResource(R.string.army_cat_bb), maxing.builderBase.pct, GameIds.BUILDER_HALL.toString(), R.drawable.ic_cat_building),
-                    )
-                    ArmyCategoryStrip(
-                        items = tabItems,
-                        selected = sectionTab,
-                        onSelect = onSelectSectionTab,
-                    )
-
-                    if (sectionTab == ArmySectionTab.HEROES) {
-                        val homeHeroes = remember(player.heroes) {
-                            player.heroes.filter { it.village != "builderBase" }
-                        }
-                        HeroesFocusedCard(
-                            heroes = homeHeroes,
-                            catalog = catalog,
-                            names = names,
-                            extraNames = extraNames,
-                            resolvedLang = resolvedLang,
-                        )
-                    } else {
-                        RosterGridCard(
-                            player = player,
-                            tab = sectionTab,
-                            catalog = catalog,
-                            names = names,
-                            extraNames = extraNames,
-                            resolvedLang = resolvedLang,
-                            onlyUnmaxed = onlyUnmaxed,
-                            onToggleUnmaxed = { onToggleUnmaxed(!onlyUnmaxed) },
-                        )
-                    }
-                }
-
-                ArmyTopTab.PLANNER -> {
-                    OrePlannerCard(
-                        export = export,
-                        onlinePlayer = onlinePlayer,
-                        catalog = gameCatalog,
-                        extraNames = extraNames,
-                        strings = strings,
-                    )
-                    if (progressReport != null) {
-                        MagicItemRoiCard(
-                            report = progressReport,
-                            strings = strings,
-                        )
-                    }
-                    AchievementGemCard(
-                        onlinePlayer = onlinePlayer,
-                        catalog = gameCatalog,
-                        extraNames = extraNames,
-                        strings = strings,
-                    )
-                }
-
-                ArmyTopTab.INSIGHTS -> {
-                    val activeTag = export?.tag ?: player.tag
-                    val accountChronicle = chronicles.forTag(activeTag)
-                    VillageChronicleCard(
-                        chronicle = accountChronicle,
-                        currentExport = export,
-                        strings = strings,
-                        onRecordTodayNow = if (export != null && onRecordChronicleToday != null) {
-                            {
-                                val snap = ChronicleRecorder.snapshotOf(export, gameCatalog, onlinePlayer)
-                                onRecordChronicleToday(export.tag, snap)
+                        ArmyTopTab.PLANNER -> {
+                            OrePlannerCard(
+                                export = export,
+                                onlinePlayer = onlinePlayer,
+                                catalog = gameCatalog,
+                                extraNames = extraNames,
+                                strings = strings,
+                            )
+                            if (progressReport != null) {
+                                MagicItemRoiCard(
+                                    report = progressReport,
+                                    strings = strings,
+                                )
                             }
-                        } else null,
-                    )
-                    PlayerInsightsTabContent(
-                        playerTag = player.tag,
-                        playerName = player.name,
-                        townHallLevel = player.townHallLevel,
-                        leagueIconUrl = player.leagueIconUrl,
-                        currentTrophies = player.trophies,
-                        legendTrophies = player.legendTrophies,
-                        isVerified = isCurrentVerified,
-                        settings = settings.online,
-                        refreshNonce = refreshNonce,
-                        strings = strings,
-                    )
-                }
+                            AchievementGemCard(
+                                onlinePlayer = onlinePlayer,
+                                catalog = gameCatalog,
+                                extraNames = extraNames,
+                                strings = strings,
+                            )
+                        }
 
-                ArmyTopTab.TOOLS -> {
-                    ZapQuakeCard(
-                        export = export,
-                        onlinePlayer = onlinePlayer,
-                        catalog = gameCatalog,
-                        names = names,
-                        strings = strings,
-                    )
+                        ArmyTopTab.INSIGHTS -> {
+                            val activeTag = export?.tag ?: player.tag
+                            val accountChronicle = chronicles.forTag(activeTag)
+                            VillageChronicleCard(
+                                chronicle = accountChronicle,
+                                currentExport = export,
+                                strings = strings,
+                                onRecordTodayNow = if (export != null && onRecordChronicleToday != null) {
+                                    {
+                                        val snap = ChronicleRecorder.snapshotOf(export, gameCatalog, onlinePlayer)
+                                        onRecordChronicleToday(export.tag, snap)
+                                    }
+                                } else null,
+                            )
+                            PlayerInsightsTabContent(
+                                playerTag = player.tag,
+                                playerName = player.name,
+                                townHallLevel = player.townHallLevel,
+                                leagueIconUrl = player.leagueIconUrl,
+                                currentTrophies = player.trophies,
+                                legendTrophies = player.legendTrophies,
+                                isVerified = isCurrentVerified,
+                                settings = settings.online,
+                                refreshNonce = refreshNonce,
+                                strings = strings,
+                                player = player,
+                                extraNames = extraNames,
+                                gameCatalog = gameCatalog,
+                            )
+                        }
+
+                        ArmyTopTab.TOOLS -> {
+                            ZapQuakeCard(
+                                export = export,
+                                onlinePlayer = onlinePlayer,
+                                catalog = gameCatalog,
+                                names = names,
+                                strings = strings,
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -464,6 +495,8 @@ private fun ChiefSummaryCard(
     player: OnlinePlayer,
     customAlias: String?,
     isVerified: Boolean,
+    extraNames: Map<String, String> = emptyMap(),
+    @Suppress("UNUSED_PARAMETER") gameCatalog: GameCatalog = GameCatalog.EMPTY,
     verifyStatusBanner: Pair<Boolean, String>? = null,
     onClickVerify: (() -> Unit)? = null,
     strings: CoreStrings,
@@ -478,119 +511,157 @@ private fun ChiefSummaryCard(
     } else {
         if (palette.isDark) ClashGoldBright else ClashGold
     }
+    var showShareMenu by remember { mutableStateOf(false) }
 
-    ClashCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+    if (showShareMenu && onShareLegend != null) {
+        ClashBottomSheet(
+            title = stringResource(R.string.share_poster_title),
+            onDismissRequest = { showShareMenu = false },
         ) {
-            RemoteBadgeImage(
-                url = player.leagueIconUrl,
-                assetFallbackName = ArmyCatalog.townHallIcon(player.townHallLevel),
-                fallbackRes = R.drawable.ic_shield,
-                size = 44.dp,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ClashSettingRow(
+                    title = stringResource(R.string.share_poster_resume_btn),
+                    iconRes = R.drawable.ic_share,
+                    iconTint = if (palette.isDark) ClashGoldBright else ClashGold,
+                    onClick = {
+                        showShareMenu = false
+                        onShareResume()
+                    },
+                )
+                ClashDivider()
+                ClashSettingRow(
+                    title = stringResource(R.string.share_poster_legend_btn),
+                    assetName = ArmyCatalog.ICON_TROPHY,
+                    iconRes = R.drawable.ic_trophy,
+                    iconTint = if (palette.isDark) ClashGoldBright else ClashGold,
+                    onClick = {
+                        showShareMenu = false
+                        onShareLegend()
+                    },
+                )
+            }
+        }
+    }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+    ClashCard(
+        contentPadding = PaddingValues(0.dp),
+        borderColor = palette.heroBorder.copy(alpha = 0.72f),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            BundledShareArtImage(
+                assetKey = "bg_legend_arena",
+                fallbackColors = listOf(Color(0xFF331F49), Color(0xFF1A1026)),
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xBF140C1C), Color(0x9A170D21), Color(0xBC140C1C)),
+                        ),
+                    ),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                Box(
+                    modifier = Modifier.size(44.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = player.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                    RemoteBadgeImage(
+                        url = player.leagueIconUrl,
+                        assetFallbackName = ArmyCatalog.townHallIcon(player.townHallLevel),
+                        fallbackRes = R.drawable.ic_shield,
+                        size = 42.dp,
                     )
-                    if (isVerified) {
-                        VerifiedPillBadge(zh = zh, compact = true)
-                    } else if (onClickVerify != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.slotBg)
-                                .border(0.75.dp, palette.cardBorder, RoundedCornerShape(999.dp))
-                                .clickable(onClick = onClickVerify)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_shield),
-                                contentDescription = null,
-                                tint = palette.textSecondary,
-                                modifier = Modifier.size(11.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.verify_btn),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                            )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = player.name,
+                            color = Color(0xFFFFFBF2),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isVerified) {
+                            VerifiedSealIcon(size = 15.dp)
                         }
+                    }
+
+                    val subLine = remember(player.name, player.tag, player.clan?.name, customAlias) {
+                        listOfNotNull(
+                            player.tag.takeIf { it.isNotBlank() && !it.equals(player.name, ignoreCase = true) },
+                            player.clan?.name?.takeIf { it.isNotBlank() },
+                            customAlias?.let { "($it)" },
+                        ).joinToString(" · ")
+                    }
+                    if (subLine.isNotEmpty()) {
+                        Text(
+                            text = subLine,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                            color = Color(0xFFE0D4C3),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
 
-                val subLine = remember(player.tag, player.clan?.name, customAlias) {
-                    listOfNotNull(
-                        player.tag.takeIf { it.isNotBlank() },
-                        player.clan?.name?.takeIf { it.isNotBlank() },
-                        customAlias?.let { "($it)" },
-                    ).joinToString(" · ")
-                }
-                if (subLine.isNotEmpty()) {
-                    Text(
-                        text = subLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (!isVerified && onClickVerify != null) {
+                    ClashIconButton(
+                        iconRes = R.drawable.ic_shield,
+                        contentDescription = stringResource(R.string.verify_btn),
+                        onClick = onClickVerify,
+                        style = ClashIconButtonStyle.TONAL,
+                        size = 32.dp,
+                        iconSize = 15.dp,
+                        onDarkBar = true,
                     )
                 }
-            }
-
-            if (onShareLegend == null) {
-                val goldAccent = if (palette.isDark) ClashGoldBright else ClashGold
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ClashGold.copy(alpha = if (palette.isDark) 0.18f else 0.13f))
-                        .border(0.8.dp, goldAccent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                        .clickable(onClick = onShareResume)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_share),
-                        contentDescription = null,
-                        tint = goldAccent,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.share_poster_resume_btn),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = goldAccent,
-                        maxLines = 1,
-                    )
-                }
+                ClashIconButton(
+                    iconRes = R.drawable.ic_share,
+                    contentDescription = stringResource(R.string.share_poster_resume_btn),
+                    onClick = {
+                        if (onShareLegend != null) showShareMenu = true else onShareResume()
+                    },
+                    style = ClashIconButtonStyle.ACCENT,
+                    size = 32.dp,
+                    iconSize = 15.dp,
+                )
             }
         }
 
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.75.dp)
+                .background(palette.heroBorder.copy(alpha = 0.45f)),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             val thText = buildString {
                 append(strings.thShort(player.townHallLevel))
@@ -598,29 +669,45 @@ private fun ChiefSummaryCard(
             }
             MicroPill(
                 text = thText,
-                bgColor = ClashGold.copy(alpha = if (palette.isDark) 0.16f else 0.12f),
-                textColor = if (palette.isDark) ClashGoldBright else ClashGold,
+                bgColor = ClashGold.copy(alpha = if (palette.isDark) 0.18f else 0.14f),
+                textColor = palette.goldAccent,
+                borderColor = ClashGold.copy(alpha = 0.42f),
                 iconRes = R.drawable.ic_cat_building,
                 assetName = ArmyCatalog.townHallIcon(player.townHallLevel),
             )
             MicroPill(
                 text = stringResource(R.string.player_lv_fmt, player.expLevel),
                 bgColor = palette.slotBg,
-                textColor = palette.textSecondary,
+                textColor = palette.textPrimary,
+                borderColor = palette.slotBorder,
                 iconRes = R.drawable.ic_star_filled,
                 assetName = ArmyCatalog.ICON_XP,
             )
-            player.warPreference?.let { pref ->
-                val optedIn = pref == "in"
-                val warColor = if (optedIn) {
-                    if (palette.isDark) ClashEmeraldBright else ClashEmerald
+            player.leagueName?.takeIf { it.isNotBlank() }?.let { rawLeague ->
+                val leagueBg = if (player.isLegendRanked) ClashElixir else ClashGold
+                val leagueFg = if (player.isLegendRanked) {
+                    if (palette.isDark) ClashElixirBright else ClashElixir
                 } else {
-                    if (palette.isDark) ClashCrimsonBright else ClashCrimson
+                    palette.goldAccent
                 }
                 MicroPill(
+                    text = ExtraNames.resolve(extraNames, rawLeague),
+                    bgColor = leagueBg.copy(alpha = if (palette.isDark) 0.18f else 0.13f),
+                    textColor = leagueFg,
+                    borderColor = leagueBg.copy(alpha = 0.38f),
+                    iconRes = R.drawable.ic_trophy,
+                    assetName = ArmyCatalog.ICON_TROPHY,
+                )
+            }
+            player.warPreference?.let { pref ->
+                val optedIn = pref == "in"
+                val warBg = if (optedIn) ClashEmerald else ClashCrimson
+                val warColor = if (optedIn) palette.emeraldAccent else palette.crimsonAccent
+                MicroPill(
                     text = stringResource(if (optedIn) R.string.army_war_in else R.string.army_war_out),
-                    bgColor = warColor.copy(alpha = 0.14f),
+                    bgColor = warBg.copy(alpha = if (palette.isDark) 0.18f else 0.12f),
                     textColor = warColor,
+                    borderColor = warBg.copy(alpha = 0.36f),
                     iconRes = R.drawable.ic_sword,
                     assetName = ArmyCatalog.ICON_CLAN_WAR,
                 )
@@ -633,15 +720,11 @@ private fun ChiefSummaryCard(
                 text = msg,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (ok) {
-                    if (palette.isDark) ClashEmeraldBright else ClashEmerald
-                } else {
-                    if (palette.isDark) ClashCrimsonBright else ClashCrimson
-                },
+                color = if (ok) palette.emeraldAccent else palette.crimsonAccent,
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -649,62 +732,24 @@ private fun ChiefSummaryCard(
             ) {
                 Text(
                     text = stringResource(R.string.army_overall_progress),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = palette.textSecondary,
                 )
                 Text(
                     text = "${overall.maxedCount}/${overall.totalCount} · ${overall.pct}%",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
-                    color = progressColor,
+                    color = if (overall.pct >= 100) palette.emeraldAccent else palette.goldAccent,
                 )
             }
             ClashProgressBar(
                 progress = (overall.pct / 100f).coerceIn(0f, 1f),
-                topColor = progressColor,
-                height = 6.dp,
+                topColor = if (overall.pct >= 100) ClashEmerald else ClashGold,
+                height = 7.dp,
             )
         }
 
-        if (onShareLegend != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ClashButton(
-                    onClick = onShareResume,
-                    tone = ClashButtonTone.GOLD,
-                    compact = true,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_share),
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.share_poster_resume_btn), maxLines = 1)
-                }
-                ClashButton(
-                    onClick = onShareLegend,
-                    tone = ClashButtonTone.OAK,
-                    compact = true,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    AssetArtworkIcon(
-                        assetName = ArmyCatalog.ICON_TROPHY,
-                        fallbackRes = R.drawable.ic_trophy,
-                        size = 14.dp,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (zh) "传奇战报图" else "Legend Report", maxLines = 1)
-                }
-            }
-        }
-
-        ClashDivider()
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -744,6 +789,7 @@ private fun ChiefSummaryCard(
                 )
             }
         }
+        }
     }
 }
 
@@ -758,24 +804,25 @@ private fun IconStatTile(
     val palette = ClashTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(palette.cardInnerBg)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(9.dp))
+            .background(palette.slotBg)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
     ) {
         AssetArtworkIcon(assetName = assetName, fallbackRes = fallbackRes, size = 18.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum", fontSize = 13.sp),
+                fontWeight = FontWeight.Bold,
                 color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -791,35 +838,46 @@ private fun ArmyCategoryStrip(
     onSelect: (ArmySectionTab) -> Unit,
 ) {
     val palette = ClashTheme.colors
-    val activeBg = if (palette.isDark) ClashGoldBright else ClashGold
-    val activeTxt = if (palette.isDark) Color(0xFF141814) else Color.White
+    val haptic = rememberHapticTick()
 
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        contentPadding = PaddingValues(horizontal = 1.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(items, key = { it.tab.name }) { item ->
             val isSelected = item.tab == selected
-            val contentColor = if (isSelected) activeTxt else palette.textPrimary
+            val shape = RoundedCornerShape(8.dp)
+            val contentColor = if (isSelected) {
+                if (palette.isDark) ClashGoldBright else Color(0xFF262320)
+            } else palette.textSecondary
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) activeBg else palette.cardBg)
-                    .then(
-                        if (!isSelected) Modifier.border(0.75.dp, palette.cardBorder, RoundedCornerShape(10.dp))
-                        else Modifier,
+                    .height(30.dp)
+                    .clip(shape)
+                    .background(
+                        if (isSelected) {
+                            if (palette.isDark) Color(0xFF5A4A3E) else Color.White
+                        } else {
+                            palette.slotBg
+                        },
                     )
-                    .clickable { if (!isSelected) onSelect(item.tab) }
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                    .clickable {
+                        if (!isSelected) {
+                            haptic()
+                            onSelect(item.tab)
+                        }
+                    }
+                    .padding(horizontal = 9.dp),
             ) {
                 if (item.assetName != null) {
                     AssetArtworkIcon(
                         assetName = item.assetName,
                         fallbackRes = item.iconRes,
-                        size = 16.dp,
+                        size = 14.dp,
                         tintFallback = contentColor,
                     )
                 } else {
@@ -827,20 +885,23 @@ private fun ArmyCategoryStrip(
                         painter = painterResource(item.iconRes),
                         contentDescription = null,
                         tint = contentColor,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
                 Text(
                     text = item.label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = contentColor,
                     maxLines = 1,
                 )
                 Text(
                     text = "${item.pct}%",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = if (isSelected) activeTxt.copy(alpha = 0.85f) else palette.textSecondary,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontSize = 10.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isSelected) {
+                        if (palette.isDark) Color(0xFFF5DFB0) else Color(0xFF4A2D09)
+                    } else palette.textSecondary,
                     maxLines = 1,
                 )
             }
@@ -898,16 +959,24 @@ private fun HeroesFocusedCard(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        AssetArtworkIcon(
-                            assetName = heroIcon,
-                            fallbackRes = R.drawable.ic_coc_nav_army,
-                            size = 46.dp,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.slotBg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AssetArtworkIcon(
+                                assetName = heroIcon,
+                                fallbackRes = R.drawable.ic_coc_nav_army,
+                                size = 34.dp,
+                            )
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -917,7 +986,7 @@ private fun HeroesFocusedCard(
                                 Text(
                                     text = heroDisplay,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -925,48 +994,45 @@ private fun HeroesFocusedCard(
                                 )
                                 Text(
                                     text = "${stringResource(R.string.player_lv_fmt, hero.level)}/${hero.maxLevel}",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                    color = if (maxed) {
-                                        if (palette.isDark) ClashEmeraldBright else ClashEmerald
-                                    } else {
-                                        palette.textSecondary
-                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (maxed) palette.emeraldAccent else palette.goldAccent,
                                 )
                             }
                             ClashProgressBar(
                                 progress = progress,
-                                topColor = barColor,
-                                height = 5.dp,
+                                topColor = if (maxed) ClashEmerald else ClashGold,
+                                height = 5.5.dp,
                             )
                         }
                     }
 
                     if (hero.equipment.isNotEmpty()) {
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             hero.equipment.forEach { eq ->
                                 val eqMaxed = eq.maxLevel > 0 && eq.level >= eq.maxLevel
                                 val eqIcon = catalog.iconFor(eq.name) ?: ArmyCatalog.ICON_BLACKSMITH
                                 val eqName = catalog.displayName(eq.name, names, extraNames, resolvedLang)
                                 val chipBg = if (eq.isEpic) {
-                                    ClashElixir.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
+                                    ClashElixir.copy(alpha = if (palette.isDark) 0.22f else 0.12f)
                                 } else {
-                                    palette.cardInnerBg
+                                    palette.slotBg
                                 }
                                 val lvColor = when {
-                                    eqMaxed -> if (palette.isDark) ClashEmeraldBright else ClashEmerald
-                                    eq.isEpic -> if (palette.isDark) ClashElixirBright else ClashElixir
-                                    else -> if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue
+                                    eqMaxed -> palette.emeraldAccent
+                                    eq.isEpic -> palette.elixirAccent
+                                    else -> palette.goldAccent
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .clip(RoundedCornerShape(7.dp))
                                         .background(chipBg)
-                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                        .padding(horizontal = 7.dp, vertical = 4.dp),
                                 ) {
                                     AssetArtworkIcon(
                                         assetName = eqIcon,
@@ -1122,12 +1188,14 @@ private fun RosterGridCard(
                 palette.textSecondary
             },
             trailing = {
-                ClashChoiceChip(
-                    label = stringResource(R.string.army_only_unmaxed),
-                    selected = onlyUnmaxed,
+                ClashIconButton(
+                    iconRes = R.drawable.ic_filter,
+                    contentDescription = stringResource(R.string.army_only_unmaxed),
                     onClick = onToggleUnmaxed,
-                    activeTone = ClashButtonTone.ROYAL_BLUE,
-                    leadingIconRes = R.drawable.ic_filter,
+                    style = if (onlyUnmaxed) ClashIconButtonStyle.ACCENT else ClashIconButtonStyle.TONAL,
+                    size = 34.dp,
+                    iconSize = 16.dp,
+                    badgeDot = onlyUnmaxed,
                 )
             },
         )
@@ -1188,10 +1256,10 @@ private fun RosterIconTile(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(tileBg)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+            .padding(11.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1231,26 +1299,16 @@ private fun RosterIconTile(
                         val epicColor = if (palette.isDark) ClashElixirBright else ClashElixir
                         Icon(
                             painter = painterResource(R.drawable.ic_star_filled),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.army_epic_tag),
                             tint = epicColor,
-                            modifier = Modifier.size(10.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.army_epic_tag),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = epicColor,
+                            modifier = Modifier.size(11.dp),
                         )
                     } else if (item.isMaxed) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
+                            painter = painterResource(R.drawable.ic_check_mono),
+                            contentDescription = stringResource(R.string.army_max_tag),
                             tint = barColor,
-                            modifier = Modifier.size(10.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.army_max_tag),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = barColor,
+                            modifier = Modifier.size(11.dp),
                         )
                     }
                 }

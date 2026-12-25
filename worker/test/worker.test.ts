@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { aggregateCwlGroup, normalizeRaidSeason, normalizeTag, parseCocTime } from "../src/coc.ts";
+import { aggregateCwlGroup, normalizePlayer, normalizeRaidSeason, normalizeTag, parseCocTime } from "../src/coc.ts";
 import { createHandler } from "../src/index.ts";
 import type {
   BundleResponse,
@@ -942,5 +942,20 @@ describe("ccbuddy-api Worker endpoints", () => {
     expect(ps.rounds[0]?.defenseAttackerTownHall).toBe(16);
     expect(ps.rounds[2]?.state).toBe("preparation");
     expect(ps.rounds[2]?.attacked).toBe(false);
+  });
+
+  it("prefers modern leagueTier over legacy league and exposes leagueTierId", () => {
+    const p = normalizePlayer({
+      ...samplePlayer(),
+      league: { id: 29000000, name: "Unranked" },
+      leagueTier: {
+        id: 105000032,
+        name: "Electro League 32",
+        iconUrls: { small: "https://example.com/electro32.png" },
+      },
+    });
+    expect(p.leagueTierId).toBe(105000032);
+    expect(p.leagueName).toBe("Electro League 32");
+    expect(p.leagueIconUrl).toBe("https://example.com/electro32.png");
   });
 });

@@ -109,6 +109,12 @@
     <string name="event_starts_at">開始 %1$s</string>
     <string name="event_active_rem">開催中 · %1$s</string>
     <string name="event_blog_title">公式最新情報</string>
+    <string name="event_seasonal_title">シーズン期間限定イベント</string>
+    <string name="event_cycles_title">定期イベント</string>
+    <string name="event_cosmetics_toggle">シーズンスキン・背景 (%1$d)</string>
+    <string name="event_upcoming_in">%1$s後に開始</string>
+    <string name="event_synced_at">更新：%1$s</string>
+    <string name="event_refresh_cd">イベントを更新</string>
     <string name="event_short_gold_pass">ゴールドパス</string>
     <string name="event_short_cwl">リーグ</string>
     <string name="event_short_clan_games">クランゲーム</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">ランク</string>
+    <string name="event_full_ranked">週間ランク戦（火〜月）</string>
+    <string name="ranked_card_title">ランクリーグ情報</string>
+    <string name="ranked_tier_label">現在のリーグ</string>
+    <string name="ranked_weekly_quota">週 %1$d 戦</string>
+    <string name="ranked_daily_quota">1日 %1$d 戦</string>
+    <string name="ranked_promo_demo_fmt">上位%1$d%% ↑ · 下位%2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">上位%1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">週上限 %1$s メダル</string>
+    <string name="ranked_season_wins">今季 攻撃 / 防衛勝利</string>
+    <string name="ranked_history_title">過去のランク戦績</string>
+    <string name="ranked_history_empty">週間ランク戦の履歴はまだありません。公式APIでは100人グループの順位と残り攻撃回数は取得できません。</string>
+    <string name="ranked_cycle_active">開催中 · 残り%1$s</string>
+    <string name="ranked_cycle_settling">集計中 · 次回%1$s後</string>
+    <string name="ranked_legend_career">レジェンド通算戦績</string>
 </resources>

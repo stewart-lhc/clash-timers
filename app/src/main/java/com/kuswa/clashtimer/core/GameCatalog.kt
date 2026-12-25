@@ -78,6 +78,21 @@ data class WarLeagueInfo(
 )
 
 @Serializable
+data class RankedLeagueTierInfo(
+    val id: Int = 0,
+    val tier: Int = 0,
+    val groupSize: Int = 100,
+    val battleCount: Int = 0,
+    val promotePct: Int = 0,
+    val demotePct: Int = 0,
+    val maxWeeklyMedals: Int = 0,
+    val battleModifier: String? = null,
+) {
+    val isLegendTier: Boolean get() = tier >= 34
+    val isTopLegendDaily: Boolean get() = tier >= 36
+}
+
+@Serializable
 data class AchievementTierInfo(
     val tier: Int,
     val req: Long = 0L,
@@ -113,6 +128,7 @@ data class GameCatalogData(
     val starBonusByTh: Map<String, OreIncomeEntry> = emptyMap(),
     val warOreByTh: Map<String, OreIncomeEntry> = emptyMap(),
     val warLeagues: Map<String, WarLeagueInfo> = emptyMap(),
+    val leagueTiers: Map<String, RankedLeagueTierInfo> = emptyMap(),
     val achievements: Map<String, List<AchievementTierInfo>> = emptyMap(),
     val zapQuake: ZapQuakeData = ZapQuakeData(),
 )
@@ -136,6 +152,12 @@ class GameCatalog(val data: GameCatalogData) {
 
     private val warLeaguesByNameLower: Map<String, WarLeagueInfo> =
         data.warLeagues.entries.associate { (k, v) -> k.trim().lowercase(Locale.US) to v }
+
+    private val leagueTiersByNameLower: Map<String, RankedLeagueTierInfo> =
+        data.leagueTiers.entries.associate { (k, v) -> k.trim().lowercase(Locale.US) to v }
+
+    private val leagueTiersById: Map<Int, RankedLeagueTierInfo> =
+        data.leagueTiers.values.filter { it.id > 0 }.associateBy { it.id }
 
     private val achievementsByNameLower: Map<String, List<AchievementTierInfo>> =
         data.achievements.entries.associate { (k, v) -> k.trim().lowercase(Locale.US) to v }
@@ -168,6 +190,10 @@ class GameCatalog(val data: GameCatalogData) {
 
     fun warLeague(name: String?): WarLeagueInfo? =
         name?.trim()?.lowercase(Locale.US)?.let { warLeaguesByNameLower[it] }
+
+    fun rankedLeagueTier(name: String? = null, id: Int? = null): RankedLeagueTierInfo? =
+        (if (id != null && id > 0) leagueTiersById[id] else null)
+            ?: name?.trim()?.lowercase(Locale.US)?.let { leagueTiersByNameLower[it] }
 
     fun achievementTiers(name: String): List<AchievementTierInfo>? =
         achievementsByNameLower[name.trim().lowercase(Locale.US)]

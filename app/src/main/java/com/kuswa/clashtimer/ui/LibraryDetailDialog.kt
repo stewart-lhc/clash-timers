@@ -197,22 +197,14 @@ fun LibraryDetailDialog(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(palette.slotBg)
-                        .border(0.75.dp, palette.cardBorder, CircleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_back),
-                        contentDescription = stringResource(R.string.btn_close),
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                ClashIconButton(
+                    iconRes = R.drawable.ic_back,
+                    contentDescription = stringResource(R.string.btn_close),
+                    onClick = onDismiss,
+                    style = ClashIconButtonStyle.TONAL,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                )
                 Text(
                     text = base?.localizedTitle(useZhContent) ?: army?.localizedTitle(useZhContent).orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
@@ -222,113 +214,93 @@ fun LibraryDetailDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(palette.slotBg)
-                        .border(0.75.dp, palette.cardBorder, CircleShape)
-                        .clickable {
-                            if (base != null) {
-                                val card = ShareCardBuilder.buildBaseShareCard(
-                                    base = base,
-                                    zh = useZhContent,
-                                    categoryLabel = resolvedBaseCategory,
-                                )
-                                shareCopyUrl = card.copyUrl
-                                shareCaption = buildString {
-                                    append(card.title)
-                                    card.copyUrl?.let { append("\n").append(it) }
-                                }
-                                shareLibraryPayload = card
-                            } else if (army != null) {
-                                val parsed = army.parsedArmy
-                                val unitList = buildList {
-                                    parsed?.heroes?.forEach { h ->
-                                        add(
-                                            LibraryShareUnit(
-                                                name = catalog.displayName(h.name, names, extraNames, resolvedLang),
-                                                iconAsset = catalog.iconFor(h.name),
-                                                count = 1,
-                                                kind = "hero",
-                                            ),
-                                        )
-                                    }
-                                    parsed?.troops?.forEach { u ->
-                                        add(
-                                            LibraryShareUnit(
-                                                name = catalog.displayName(u.name, names, extraNames, resolvedLang),
-                                                iconAsset = catalog.iconFor(u.name),
-                                                count = u.count,
-                                                kind = "troop",
-                                            ),
-                                        )
-                                    }
-                                    parsed?.spells?.forEach { u ->
-                                        add(
-                                            LibraryShareUnit(
-                                                name = catalog.displayName(u.name, names, extraNames, resolvedLang),
-                                                iconAsset = catalog.iconFor(u.name),
-                                                count = u.count,
-                                                kind = "spell",
-                                            ),
-                                        )
-                                    }
-                                    parsed?.sieges?.forEach { u ->
-                                        add(
-                                            LibraryShareUnit(
-                                                name = catalog.displayName(u.name, names, extraNames, resolvedLang),
-                                                iconAsset = catalog.iconFor(u.name),
-                                                count = u.count,
-                                                kind = "siege",
-                                            ),
-                                        )
-                                    }
-                                }
-                                val card = ShareCardBuilder.buildArmyShareCard(
-                                    army = army,
-                                    zh = useZhContent,
-                                    styleLabel = army.style,
-                                    units = unitList.take(12),
-                                    readiness = resolvedArmyReadiness,
-                                )
-                                shareCopyUrl = card.copyUrl
-                                shareCaption = buildString {
-                                    append(card.title)
-                                    card.copyUrl?.let { append("\n").append(it) }
-                                }
-                                shareLibraryPayload = card
+                ClashIconButton(
+                    iconRes = R.drawable.ic_share,
+                    contentDescription = stringResource(R.string.share_poster_btn),
+                    onClick = {
+                        if (base != null) {
+                            val card = ShareCardBuilder.buildBaseShareCard(
+                                base = base,
+                                zh = useZhContent,
+                                categoryLabel = resolvedBaseCategory,
+                            )
+                            shareCopyUrl = card.copyUrl
+                            shareCaption = buildString {
+                                append(card.title)
+                                card.copyUrl?.let { append("\n").append(it) }
                             }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_share),
-                        contentDescription = stringResource(R.string.share_poster_btn),
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(if (isFavorited) ClashGold.copy(alpha = 0.2f) else palette.slotBg)
-                        .border(
-                            0.75.dp,
-                            if (isFavorited) ClashGold else palette.cardBorder,
-                            CircleShape,
-                        )
-                        .clickable(onClick = onToggleFavorite),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(if (isFavorited) R.drawable.ic_star_filled else R.drawable.ic_star_outline),
-                        contentDescription = null,
-                        tint = if (isFavorited) (if (palette.isDark) ClashGoldBright else ClashGold) else palette.textPrimary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
+                            shareLibraryPayload = card
+                        } else if (army != null) {
+                            val parsed = army.parsedArmy
+                            val unitList = buildList {
+                                parsed?.heroes?.forEach { h ->
+                                    add(
+                                        LibraryShareUnit(
+                                            name = catalog.displayName(h.name, names, extraNames, resolvedLang),
+                                            iconAsset = catalog.iconFor(h.name),
+                                            count = 1,
+                                            kind = "hero",
+                                        ),
+                                    )
+                                }
+                                parsed?.troops?.forEach { u ->
+                                    add(
+                                        LibraryShareUnit(
+                                            name = catalog.displayName(u.name, names, extraNames, resolvedLang),
+                                            iconAsset = catalog.iconFor(u.name),
+                                            count = u.count,
+                                            kind = "troop",
+                                        ),
+                                    )
+                                }
+                                parsed?.spells?.forEach { u ->
+                                    add(
+                                        LibraryShareUnit(
+                                            name = catalog.displayName(u.name, names, extraNames, resolvedLang),
+                                            iconAsset = catalog.iconFor(u.name),
+                                            count = u.count,
+                                            kind = "spell",
+                                        ),
+                                    )
+                                }
+                                parsed?.sieges?.forEach { u ->
+                                    add(
+                                        LibraryShareUnit(
+                                            name = catalog.displayName(u.name, names, extraNames, resolvedLang),
+                                            iconAsset = catalog.iconFor(u.name),
+                                            count = u.count,
+                                            kind = "siege",
+                                        ),
+                                    )
+                                }
+                            }
+                            val card = ShareCardBuilder.buildArmyShareCard(
+                                army = army,
+                                zh = useZhContent,
+                                styleLabel = army.style,
+                                units = unitList.take(12),
+                                readiness = resolvedArmyReadiness,
+                            )
+                            shareCopyUrl = card.copyUrl
+                            shareCaption = buildString {
+                                append(card.title)
+                                card.copyUrl?.let { append("\n").append(it) }
+                            }
+                            shareLibraryPayload = card
+                        }
+                    },
+                    style = ClashIconButtonStyle.TONAL,
+                    size = 36.dp,
+                    iconSize = 17.dp,
+                )
+                ClashIconButton(
+                    iconRes = if (isFavorited) R.drawable.ic_star_filled else R.drawable.ic_star_outline,
+                    contentDescription = stringResource(R.string.library_title_saved),
+                    onClick = onToggleFavorite,
+                    style = if (isFavorited) ClashIconButtonStyle.ACCENT else ClashIconButtonStyle.TONAL,
+                    size = 36.dp,
+                    iconSize = 17.dp,
+                )
             }
             ClashDivider()
 
@@ -340,26 +312,26 @@ fun LibraryDetailDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (!feedbackBanner.isNullOrBlank()) {
+                    val bannerGold = if (palette.isDark) ClashGoldBright else ClashGold
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ClashEmerald.copy(alpha = 0.16f))
-                            .border(0.75.dp, ClashEmerald.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                            .background(bannerGold.copy(alpha = 0.14f))
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_check),
+                            painter = painterResource(R.drawable.ic_check_mono),
                             contentDescription = null,
-                            tint = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                            tint = bannerGold,
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
                             text = feedbackBanner!!,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
+                            color = bannerGold,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
@@ -397,24 +369,24 @@ fun LibraryDetailDialog(
                                     color = palette.textPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
-                                ClashButton(
+                                ClashIconButton(
+                                    iconRes = R.drawable.ic_copy,
+                                    contentDescription = stringResource(R.string.lib_copy_only),
                                     onClick = {
                                         ClashDeepLinkLauncher.copyToClipboard(context, "COC CN Layout", base.cnShortCode)
                                         feedbackBanner = copiedCodeMsg
                                     },
-                                    tone = ClashButtonTone.OAK,
-                                    compact = true,
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.lib_copy_only))
-                                }
+                                    style = ClashIconButtonStyle.TONAL,
+                                    size = 34.dp,
+                                    iconSize = 15.dp,
+                                )
                             }
                         }
                     }
 
                     val tier = base.qualityTier
-                    if (tier == "pro" || base.sourceLabel.isNotBlank() || base.tags.isNotEmpty()) {
+                    val publishedDate = formatLibraryDate(base.publishedAt)
+                    if (tier == "pro" || base.sourceLabel.isNotBlank() || publishedDate.isNotEmpty() || base.tags.isNotEmpty()) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -429,10 +401,19 @@ fun LibraryDetailDialog(
                                 )
                             }
                             if (base.sourceLabel.isNotBlank()) {
+                                val brandGold = if (palette.isDark) ClashGoldBright else ClashGold
                                 ClashBadge(
                                     text = base.sourceLabel,
-                                    bgColor = ClashRoyalBlue.copy(alpha = 0.14f),
-                                    textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                                    bgColor = brandGold.copy(alpha = 0.14f),
+                                    textColor = brandGold,
+                                )
+                            }
+                            if (publishedDate.isNotEmpty()) {
+                                ClashBadge(
+                                    text = publishedDate,
+                                    bgColor = palette.slotBg,
+                                    textColor = palette.textSecondary,
+                                    leadingIconRes = R.drawable.ic_calendar,
                                 )
                             }
                             for (tag in base.tags.take(8)) {
@@ -487,12 +468,15 @@ fun LibraryDetailDialog(
                             }
                             Spacer(Modifier.weight(1f))
                             when (readiness.level) {
-                                ReadinessLevel.READY -> ClashBadge(
-                                    text = stringResource(R.string.lib_ready),
-                                    bgColor = ClashEmerald.copy(alpha = 0.16f),
-                                    textColor = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
-                                    leadingIconRes = R.drawable.ic_check,
-                                )
+                                ReadinessLevel.READY -> {
+                                    val brandGold = if (palette.isDark) ClashGoldBright else ClashGold
+                                    ClashBadge(
+                                        text = stringResource(R.string.lib_ready),
+                                        bgColor = brandGold.copy(alpha = 0.14f),
+                                        textColor = brandGold,
+                                        leadingIconRes = R.drawable.ic_check_mono,
+                                    )
+                                }
                                 ReadinessLevel.PARTIAL, ReadinessLevel.LOW -> ClashBadge(
                                     text = stringResource(R.string.lib_missing_long, readiness.missing.size),
                                     bgColor = ClashCrimson.copy(alpha = 0.16f),
@@ -503,16 +487,26 @@ fun LibraryDetailDialog(
                             }
                         }
 
-                        if (army.tags.isNotEmpty() || army.sourceLabel.isNotBlank()) {
+                        val armyPublishedDate = formatLibraryDate(army.publishedAt)
+                        if (army.tags.isNotEmpty() || army.sourceLabel.isNotBlank() || armyPublishedDate.isNotEmpty()) {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 if (army.sourceLabel.isNotBlank()) {
+                                    val brandGold = if (palette.isDark) ClashGoldBright else ClashGold
                                     ClashBadge(
                                         text = army.sourceLabel,
-                                        bgColor = ClashRoyalBlue.copy(alpha = 0.14f),
-                                        textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                                        bgColor = brandGold.copy(alpha = 0.14f),
+                                        textColor = brandGold,
+                                    )
+                                }
+                                if (armyPublishedDate.isNotEmpty()) {
+                                    ClashBadge(
+                                        text = armyPublishedDate,
+                                        bgColor = palette.slotBg,
+                                        textColor = palette.textSecondary,
+                                        leadingIconRes = R.drawable.ic_calendar,
                                     )
                                 }
                                 for (tag in army.tags.take(8)) {
@@ -531,10 +525,11 @@ fun LibraryDetailDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 if (readiness.matchedActiveSuperTroops.isNotEmpty()) {
+                                    val brandGold = if (palette.isDark) ClashGoldBright else ClashGold
                                     ClashBadge(
                                         text = stringResource(R.string.lib_super_on),
-                                        bgColor = ClashRoyalBlue.copy(alpha = 0.16f),
-                                        textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                                        bgColor = brandGold.copy(alpha = 0.14f),
+                                        textColor = brandGold,
                                         leadingIconRes = R.drawable.ic_flame,
                                         assetName = ArmyCatalog.ICON_SUPER_POTION,
                                     )
@@ -802,7 +797,7 @@ fun LibraryDetailDialog(
                         modifier = Modifier.weight(1f),
                     )
                     if (sourceUrl.isNotBlank()) {
-                        val linkColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue
+                        val linkColor = if (palette.isDark) ClashGoldBright else ClashGold
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -841,7 +836,7 @@ fun LibraryDetailDialog(
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                     ) {
                         Icon(
-                            painter = painterResource(if (reportedBroken) R.drawable.ic_check else R.drawable.ic_warning),
+                            painter = painterResource(if (reportedBroken) R.drawable.ic_check_mono else R.drawable.ic_warning),
                             contentDescription = null,
                             tint = brokenColor,
                             modifier = Modifier.size(12.dp),
@@ -1096,10 +1091,11 @@ private fun ExactVideoPlayerCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val brandGold = if (palette.isDark) ClashGoldBright else ClashGold
             Icon(
                 painter = painterResource(R.drawable.ic_video),
                 contentDescription = null,
-                tint = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                tint = brandGold,
                 modifier = Modifier.size(18.dp),
             )
             Text(
@@ -1111,8 +1107,8 @@ private fun ExactVideoPlayerCard(
             )
             ClashBadge(
                 text = stringResource(if (video.platform == "bilibili") R.string.platform_bilibili else R.string.platform_youtube),
-                bgColor = ClashRoyalBlue.copy(alpha = 0.14f),
-                textColor = if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue,
+                bgColor = brandGold.copy(alpha = 0.14f),
+                textColor = brandGold,
             )
         }
 
@@ -1169,7 +1165,6 @@ private fun ExactVideoPlayerCard(
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(palette.slotBg)
-                    .border(0.75.dp, palette.cardBorder, RoundedCornerShape(12.dp))
                     .clickable(onClick = onActivateInline),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1260,7 +1255,6 @@ private fun FullscreenExitPill(
             .padding(14.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Color.Black.copy(alpha = 0.68f))
-            .border(0.75.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
             .clickable(onClick = onExit)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
@@ -1421,7 +1415,7 @@ private fun ZoomableBaseImageCard(
                 ClashBadge(
                     text = stringResource(if (region == "cn") R.string.lib_region_cn else R.string.lib_region_global),
                     bgColor = Color.Black.copy(alpha = 0.65f),
-                    textColor = if (region == "cn") ClashEmeraldBright else ClashRoyalBlueBright,
+                    textColor = Color.White,
                     leadingIconRes = R.drawable.ic_globe,
                 )
             }
@@ -1498,8 +1492,7 @@ private fun UnitTileGridSection(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(palette.slotBg)
-                            .border(0.75.dp, palette.slotBorder, RoundedCornerShape(10.dp)),
+                            .background(palette.slotBg),
                         contentAlignment = Alignment.Center,
                     ) {
                         AssetArtworkIcon(

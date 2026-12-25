@@ -73,6 +73,11 @@ class LocalizationCompletenessTest {
             val extraMap = Json.decodeFromString<Map<String, String>>(extraFile.readText())
             assertTrue("$code extra_names should have >= 200 entries", extraMap.size >= 200)
             assertTrue("$code ExtraNames.resolve should localize Barbarian King", ExtraNames.resolve(extraMap, "Barbarian King").isNotBlank())
+            val electroName = ExtraNames.resolve(extraMap, "Electro League 32")
+            assertTrue("$code ExtraNames.resolve should localize Electro League 32", electroName.isNotBlank())
+            if (code == "CN") {
+                org.junit.Assert.assertEquals("雷龙联赛32", electroName)
+            }
 
             val terms = termsMap[code] ?: error("Missing game_terms for $code")
             val bundle = bundlesMap[code] ?: error("Missing core_strings for $code")

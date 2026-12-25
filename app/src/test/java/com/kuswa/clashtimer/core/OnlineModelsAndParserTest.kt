@@ -206,7 +206,60 @@ class OnlineModelsAndParserTest {
         assertEquals("巨型手套", parsed["giant gauntlet"]?.zh)
         assertEquals("28000000", parsed["barbarian king"]?.icon)
         assertEquals("野蛮人之王", parsed["barbarian king"]?.zh)
-        assertEquals("4000195", parsed["giant wizard squad"]?.icon)
+        assertEquals("4000196", parsed["giant wizard squad"]?.icon)
         assertEquals("th_17", com.kuswa.clashtimer.data.ArmyCatalog.townHallIcon(17))
+        assertEquals("th_19", com.kuswa.clashtimer.data.ArmyCatalog.townHallIcon(19))
+    }
+
+    @Test
+    fun `decodes leagueTierId, isLegendRanked, and expanded rankedHistory fields`() {
+        val electro = json.decodeFromString(
+            OnlinePlayer.serializer(),
+            """{"tag":"#R0PYUPCUG","name":"Chief","trophies":624,"leagueTierId":105000032,"leagueName":"Electro League 32"}""",
+        )
+        assertEquals(105000032, electro.leagueTierId)
+        assertFalse(electro.isLegendRanked)
+
+        val legendTier = json.decodeFromString(
+            OnlinePlayer.serializer(),
+            """{"tag":"#LEG1","name":"Ace","trophies":400,"leagueTierId":105000034,"leagueName":"Legend League III"}""",
+        )
+        assertTrue(legendTier.isLegendRanked)
+
+        val insightsRaw = """
+            {
+              "fetchedAt": 1798000000,
+              "playerTag": "#R0PYUPCUG",
+              "rankedHistory": [
+                {
+                  "season": "2026-W50",
+                  "leagueId": 105000032,
+                  "leagueName": "Electro League 32",
+                  "rank": 12,
+                  "trophies": 640,
+                  "attacks": 18,
+                  "maxBattles": 18,
+                  "attackWins": 15,
+                  "attackLosses": 3,
+                  "attackStars": 46,
+                  "defenseWins": 2,
+                  "defenseLosses": 10,
+                  "defenseStars": 26
+                }
+              ]
+            }
+        """.trimIndent()
+        val insights = json.decodeFromString(PlayerInsightsResponse.serializer(), insightsRaw)
+        assertEquals(1, insights.rankedHistory.size)
+        val r = insights.rankedHistory[0]
+        assertEquals("2026-W50", r.season)
+        assertEquals(105000032, r.leagueId)
+        assertEquals("Electro League 32", r.leagueName)
+        assertEquals(12, r.rank)
+        assertEquals(640, r.trophies)
+        assertEquals(18, r.maxBattles)
+        assertEquals(15, r.attackWins)
+        assertEquals(46, r.attackStars)
+        assertEquals(2, r.defenseWins)
     }
 }

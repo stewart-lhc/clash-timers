@@ -139,22 +139,14 @@ fun SharePosterDialog(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(palette.slotBg)
-                        .border(0.75.dp, palette.cardBorder, CircleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_back),
-                        contentDescription = stringResource(R.string.btn_close),
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                ClashIconButton(
+                    iconRes = R.drawable.ic_back,
+                    contentDescription = stringResource(R.string.btn_close),
+                    onClick = onDismiss,
+                    style = ClashIconButtonStyle.TONAL,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                )
                 Text(
                     text = stringResource(R.string.share_poster_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -203,11 +195,10 @@ fun SharePosterDialog(
                         .padding(horizontal = 16.dp, vertical = 4.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(tone.copy(alpha = 0.14f))
-                        .border(0.75.dp, tone.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Icon(
-                        painter = painterResource(if (ok) R.drawable.ic_check else R.drawable.ic_warning),
+                        painter = painterResource(if (ok) R.drawable.ic_check_mono else R.drawable.ic_warning),
                         contentDescription = null,
                         tint = tone,
                         modifier = Modifier.size(15.dp),
@@ -239,8 +230,7 @@ fun SharePosterDialog(
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.25.dp, ClashGold.copy(alpha = 0.5f), RoundedCornerShape(14.dp)),
+                            .clip(RoundedCornerShape(14.dp)),
                     )
                 }
                 if (rendering) {

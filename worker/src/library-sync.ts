@@ -8,7 +8,7 @@ import {
   translateTitleAndTagsZh,
   unescapeHtmlEntities,
 } from "./army-link.ts";
-import { isArmyVideoAligned } from "./library.ts";
+import { extractExplicitTownHalls, isArmyVideoAligned, isBaseVideoAligned } from "./library.ts";
 import type { WorkerEnv } from "./types.ts";
 
 export const FRESHNESS_MIN_EPOCH_SEC = 1767225600; // 2026-01-01T00:00:00Z
@@ -1306,6 +1306,7 @@ export async function syncCocBaseDrop(
       for (const entry of parseCocBaseDropPayload(html)) {
         const parsedRef = parseBaseLinkOrCode(entry.baseLink);
         if (!parsedRef || !parsedRef.copyUrl) continue;
+        if (entry.thLevel > 0 && parsedRef.thLevel > 0 && entry.thLevel !== parsedRef.thLevel) continue;
         if (options.th && parsedRef.thLevel !== options.th && entry.thLevel !== options.th) continue;
         if (options.region && parsedRef.region !== options.region) continue;
         if (seenLayoutIds.has(parsedRef.layoutId)) continue;
@@ -1333,9 +1334,14 @@ export async function syncCocBaseDrop(
   for (const entry of collected.slice(0, maxItems)) {
     const parsedRef = parseBaseLinkOrCode(entry.baseLink);
     if (!parsedRef || !parsedRef.copyUrl) continue;
+    if (entry.thLevel > 0 && parsedRef.thLevel > 0 && entry.thLevel !== parsedRef.thLevel) continue;
 
     const dedupKey = `cocbasedrop:${parsedRef.layoutId}`;
     const thLevel = parsedRef.thLevel || entry.thLevel;
+    const imgThMatch = /\/bases\/th(\d{1,2})\//i.exec(entry.imageUrl ?? "");
+    if (imgThMatch && Number(imgThMatch[1]) !== thLevel) continue;
+    const nameThs = extractExplicitTownHalls(entry.name);
+    if (nameThs.length > 0 && !nameThs.includes(thLevel)) continue;
     const category = mapBaseCategory(entry.type, `${entry.name} ${entry.tags.join(" ")}`);
     const { titleZh, tagsZh } = translateTitleAndTagsZh(
       entry.name,
@@ -1350,9 +1356,26 @@ export async function syncCocBaseDrop(
     let videoAuthor: string | null = null;
     if (entry.ytId) {
       const check = await fetchYoutubeOEmbed(entry.ytId, fetchImpl, oembedCache);
+      if (check.title && !isBaseVideoAligned(thLevel, check.title)) {
+        continue;
+      }
+      const isAttackStrategyVideo = Boolean(
+        check.title &&
+          /\b(?:attack\s+strateg(?:y|ies)|army\s+link|spam\s+army|thrower\s+army|super\s+bowler\s+(?:meta|smash)|queen\s*charge|warden\s*walk|proving\s+th\d+\s+can\s+3-?star)\b/i.test(
+            check.title,
+          ),
+      );
       const isGenuineBaseVideo =
-        entry.hasExplicitDefenseLink
-        || Boolean(check.title && /base|layout|defen|防|阵|تصميم/i.test(check.title));
+        entry.hasExplicitDefenseLink ||
+        (Boolean(
+          check.title &&
+            /\b(?:base|bases|layout|layouts|defen(?:se|ce|d))\b|防|阵|تصميم/i.test(check.title),
+        ) &&
+          !isAttackStrategyVideo);
+      const isAutoScraped = /\/bases\/th\d+\/auto\//i.test(entry.imageUrl ?? "");
+      if (isAutoScraped && check.status === "ok" && !isGenuineBaseVideo) {
+        continue;
+      }
       if (check.status !== "invalid" && isGenuineBaseVideo) {
         videoId = `yt:${entry.ytId}`;
         videoAuthor = check.authorName ?? null;
@@ -1943,7 +1966,7 @@ export async function syncBlueprintBases(
         let videoAuthor: string | null = null;
         if (item.ytId) {
           const check = await fetchYoutubeOEmbed(item.ytId, fetchImpl, oembedCache);
-          if (check.status !== "invalid") {
+          if (check.status !== "invalid" && isBaseVideoAligned(thLevel, check.title ?? item.title)) {
             videoId = `yt:${item.ytId}`;
             videoAuthor = check.authorName ?? "Blueprint CoC";
             await upsertVideo(db, {

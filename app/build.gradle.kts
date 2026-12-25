@@ -30,8 +30,8 @@ android {
         minSdk = 26
         targetSdk = 37
         // Bump both for every release; a lower versionCode can't install over a higher one.
-        versionCode = 14
-        versionName = "1.6.1-custom"
+        versionCode = 15
+        versionName = "1.7.0-custom"
         // Shown in crash reports (crash/CrashReporter.kt). R8 is off in every build (see release below).
         manifestPlaceholders["r8"] = "off"
 
@@ -99,17 +99,22 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 /**
- * `./gradlew archiveRelease` = assembleRelease, then copies app-release.apk to CCBuddy-<version>.apk
- * in the project root. R8 is off, so there is no mapping file: crash reports are readable as-is.
+ * `./gradlew archiveRelease` = assembleRelease, then copies app-release.apk to
+ * both CCBuddy-<version>.apk and CCBuddy-latest.apk in the project root.
+ * R8 is off, so there is no mapping file: crash reports are readable as-is.
  */
 abstract class ArchiveReleaseTask : DefaultTask() {
     @get:InputFile abstract val apk: RegularFileProperty
     @get:OutputFile abstract val apkOut: RegularFileProperty
+    @get:OutputFile abstract val latestApkOut: RegularFileProperty
 
     @TaskAction
     fun archive() {
-        apk.get().asFile.copyTo(apkOut.get().asFile, overwrite = true)
+        val src = apk.get().asFile
+        src.copyTo(apkOut.get().asFile, overwrite = true)
+        src.copyTo(latestApkOut.get().asFile, overwrite = true)
         logger.lifecycle("APK -> ${apkOut.get().asFile}")
+        logger.lifecycle("Latest APK -> ${latestApkOut.get().asFile}")
     }
 }
 
@@ -118,4 +123,5 @@ tasks.register<ArchiveReleaseTask>("archiveRelease") {
     dependsOn("assembleRelease")
     apk.set(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
     apkOut.set(rootProject.layout.projectDirectory.file("CCBuddy-$releaseVersion.apk"))
+    latestApkOut.set(rootProject.layout.projectDirectory.file("CCBuddy-latest.apk"))
 }

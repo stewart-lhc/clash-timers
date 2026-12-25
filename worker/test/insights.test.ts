@@ -501,6 +501,26 @@ describe("Extended Worker Insights, WarLog, Events, Static Lookup, and Snapshots
       if (url.includes("/battlelog")) {
         return makeJsonResponse({ day: "2026-12-08", attackTrophies: 240, defenseTrophies: 190, trophies: 5450, attacks: [1, 2], defenses: [1] });
       }
+      if (url.includes("/ranked/history")) {
+        return makeJsonResponse({
+          items: [
+            {
+              seasonId: "2026-W50",
+              leagueGroupId: "grp-1",
+              league: { id: 105000032, name: "Electro League 32" },
+              maxBattles: 18,
+              placement: 12,
+              leagueTrophies: 640,
+              attackWins: 15,
+              attackLosses: 3,
+              attackStars: 46,
+              defenseWins: 2,
+              defenseLosses: 10,
+              defenseStars: 26,
+            },
+          ],
+        });
+      }
       if (url.includes("static_data.json")) {
         return makeJsonResponse({
           buildings: [{ _id: 1000099, name: "Monolith Mk2", village: "home" }],
@@ -522,6 +542,21 @@ describe("Extended Worker Insights, WarLog, Events, Static Lookup, and Snapshots
     const insJson = (await insRes.json()) as {
       warStats: { attacksTotal: number; triples: number; threeStarRatePct: number };
       todayLegend: { netTrophies: number } | null;
+      rankedHistory: Array<{
+        season: string;
+        leagueId: number | null;
+        leagueName: string;
+        rank: number | null;
+        trophies: number | null;
+        attacks: number;
+        maxBattles: number;
+        attackWins: number;
+        attackLosses: number;
+        attackStars: number;
+        defenseWins: number;
+        defenseLosses: number;
+        defenseStars: number;
+      }>;
       attribution: string;
     };
     expect(insJson.attribution).toContain("ClashKing");
@@ -529,6 +564,23 @@ describe("Extended Worker Insights, WarLog, Events, Static Lookup, and Snapshots
     expect(insJson.warStats.triples).toBe(1);
     expect(insJson.warStats.threeStarRatePct).toBe(50);
     expect(insJson.todayLegend?.netTrophies).toBe(50);
+    expect(insJson.rankedHistory).toHaveLength(1);
+    expect(insJson.rankedHistory[0]).toMatchObject({
+      season: "2026-W50",
+      leagueId: 105000032,
+      leagueName: "Electro League 32",
+      rank: 12,
+      trophies: 640,
+      attacks: 18,
+      maxBattles: 18,
+      attackWins: 15,
+      attackLosses: 3,
+      attackStars: 46,
+      defenseWins: 2,
+      defenseLosses: 10,
+      defenseStars: 26,
+    });
+    expect(typeof insJson.rankedHistory[0]?.leagueName).toBe("string");
 
     const staticRes = await handler.fetch!(new Request("https://ccbuddy-api.workers.dev/v1/static/lookup?ids=1000099,4000200"), env, ctx);
     expect(staticRes.status).toBe(200);

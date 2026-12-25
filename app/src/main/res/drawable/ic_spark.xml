@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="18dp"
-    android:height="18dp"
+    android:width="24dp"
+    android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 4-Point Forged Flare -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M11,21h-1l1,-7H7.5c-0.58,0 -0.57,-0.32 -0.38,-0.66 0.19,-0.34 0.05,-0.08 0.07,-0.12C8.48,10.94 10.42,7.54 13,3h1l-1,7h3.5c0.49,0 0.56,0.33 0.47,0.51l-0.07,0.15C12.96,17.55 11,21 11,21z" />
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.20"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,3.0 C12.8,7.8 14.4,9.8 19.4,10.8 C14.4,11.8 12.8,13.8 12,19.0 C11.2,13.8 9.6,11.8 4.6,10.8 C9.6,9.8 11.2,7.8 12,3.0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.88"
+        android:pathData="M18.2,16.2 L19.1,18.1 L21.0,19.0 L19.1,19.9 L18.2,21.8 L17.3,19.9 L15.4,19.0 L17.3,18.1 Z" />
 </vector>

@@ -109,6 +109,12 @@
     <string name="event_starts_at">Başlangıç: %1$s</string>
     <string name="event_active_rem">Aktif · %1$s</string>
     <string name="event_blog_title">Son Resmi Haberler</string>
+    <string name="event_seasonal_title">Sezonluk Süreli Etkinlikler</string>
+    <string name="event_cycles_title">Düzenli Döngüler</string>
+    <string name="event_cosmetics_toggle">Sezon Kostüm ve Manzaraları (%1$d)</string>
+    <string name="event_upcoming_in">%1$s sonra</string>
+    <string name="event_synced_at">Güncellendi %1$s</string>
+    <string name="event_refresh_cd">Etkinlikleri yenile</string>
     <string name="event_short_gold_pass">Altın Bilet</string>
     <string name="event_short_cwl">KS Ligi</string>
     <string name="event_short_clan_games">Klan Oyunları</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Dereceli</string>
+    <string name="event_full_ranked">Haftalık Dereceli Turnuva (Sal–Pzt)</string>
+    <string name="ranked_card_title">Dereceli Lig</string>
+    <string name="ranked_tier_label">Mevcut Lig</string>
+    <string name="ranked_weekly_quota">Haftada %1$d savaş</string>
+    <string name="ranked_daily_quota">Günde %1$d savaş</string>
+    <string name="ranked_promo_demo_fmt">İlk %%%1$d ↑ · Son %%%2$d ↓</string>
+    <string name="ranked_promo_only_fmt">İlk %%%1$d ↑</string>
+    <string name="ranked_medals_cap_fmt">Haftada en fazla %1$s madalya</string>
+    <string name="ranked_season_wins">Sezon Sald. / Sav. Galibiyet</string>
+    <string name="ranked_history_title">Geçmiş Dereceli Sezonlar</string>
+    <string name="ranked_history_empty">Arşivlenmiş dereceli geçmişi henüz yok. 100 kişilik grup sırası ve kalan saldırı hakkı resmi API tarafından paylaşılmıyor.</string>
+    <string name="ranked_cycle_active">Sürüyor · %1$s kaldı</string>
+    <string name="ranked_cycle_settling">Hesaplanıyor · %1$s sonra</string>
+    <string name="ranked_legend_career">Efsane Kariyeri</string>
 </resources>

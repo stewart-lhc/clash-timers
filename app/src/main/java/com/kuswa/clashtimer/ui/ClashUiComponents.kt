@@ -1,10 +1,10 @@
 package com.kuswa.clashtimer.ui
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -71,6 +72,7 @@ import com.kuswa.clashtimer.ui.theme.ClashEmerald
 import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashGold
 import com.kuswa.clashtimer.ui.theme.ClashGoldBright
+import com.kuswa.clashtimer.ui.theme.ClashInkDark
 import com.kuswa.clashtimer.ui.theme.ClashOak
 import com.kuswa.clashtimer.ui.theme.ClashOakDeep
 import com.kuswa.clashtimer.ui.theme.ClashSlateBottom
@@ -87,15 +89,67 @@ import kotlin.math.roundToInt
 fun ClashCard(
     modifier: Modifier = Modifier,
     containerColor: Color? = null,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(12.dp),
+    borderColor: Color? = null,
+    ledgeColor: Color? = null,
+    topGloss: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ClashPanelCard(
         modifier = modifier,
         containerColor = containerColor,
         contentPadding = contentPadding,
+        borderColor = borderColor,
+        ledgeColor = ledgeColor,
+        topGloss = topGloss,
         content = content,
     )
+}
+
+private object ShareArtCache {
+    private val map = HashMap<String, Bitmap?>()
+
+    fun getOrLoad(context: android.content.Context, key: String): Bitmap? {
+        synchronized(map) {
+            if (map.containsKey(key)) return map[key]
+        }
+        val bmp = runCatching {
+            context.assets.open("share_art/$key.webp").use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        }.getOrNull()
+        synchronized(map) {
+            map[key] = bmp
+        }
+        return bmp
+    }
+}
+
+/**
+ * Displays a bundled high-res Clash WebP from `assets/share_art/` using an in-memory cache,
+ * falling back to a rich themed gradient when unavailable (such as in layout previews).
+ */
+@Composable
+fun BundledShareArtImage(
+    assetKey: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    fallbackColors: List<Color> = listOf(Color(0xFF4F311B), Color(0xFF28160B)),
+) {
+    val context = LocalContext.current
+    val bmp = remember(assetKey) { ShareArtCache.getOrLoad(context, assetKey) }
+    if (bmp != null) {
+        Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = null,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(Brush.verticalGradient(fallbackColors)),
+        )
+    }
 }
 
 @Composable
@@ -166,9 +220,7 @@ fun VerifiedPillBadge(
 ) {
     val palette = ClashTheme.colors
     val emeraldText = if (palette.isDark) ClashEmeraldBright else ClashEmerald
-    val goldBorder = if (palette.isDark) ClashGoldBright else ClashGold
-    val bg = ClashEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
-    val border = goldBorder.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+    val bg = ClashEmerald.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
     val label = if (compact) {
         if (zh) "已认证" else "Verified"
     } else {
@@ -180,7 +232,6 @@ fun VerifiedPillBadge(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .border(0.8.dp, border, RoundedCornerShape(999.dp))
             .padding(
                 horizontal = if (compact) 6.dp else 8.dp,
                 vertical = if (compact) 2.dp else 3.dp,
@@ -426,7 +477,11 @@ fun <T> SegmentedIconPillBar(
 }
 
 /**
- * Hairline-structured borderless upgrade job row matching Obsidian Command clarity.
+ * Authentic Oct 2026 CoC in-game upgrade job row:
+ * - Running: ENTIRE row IS the borderless horizontal progress bar (dark recessed track +
+ *   vivid vertical gradient fill), floating 36dp artwork on the left, bold white title + level
+ *   badge on the left, white countdown + cream meta on the right.
+ * - Idle / Completed: clean borderless warm bar with floating 34dp artwork and crisp status.
  */
 @Composable
 fun UpgradeJobRow(
@@ -437,82 +492,224 @@ fun UpgradeJobRow(
     val palette = ClashTheme.colors
     val waste = row.wasteWarning
     val isRunning = row.kind == RowKind.RUNNING
-    val barColor = when {
-        waste != null -> if (palette.isDark) ClashCrimsonBright else ClashCrimson
-        row.kind == RowKind.COMPLETED -> if (palette.isDark) ClashEmeraldBright else ClashEmerald
-        else -> if (palette.isDark) ClashEmeraldBright else ClashEmerald
-    }
     val pctInt = (row.progress * 100f).roundToInt().coerceIn(0, 100)
+    val progressFrac = row.progress.coerceIn(0f, 1f)
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val timeText = when (row.kind) {
+        RowKind.RUNNING -> Countdown.text(row.remaining)
+        RowKind.COMPLETED -> stringResource(R.string.done_short)
+        RowKind.IDLE -> stringResource(R.string.idle_short)
+    }
+
+    if (isRunning) {
+        val trackColor = if (palette.isDark) Color(0xFF28201A) else Color(0xFF3E3126)
+        val fillTop = when {
+            waste != null -> Color(0xFFEB5349)
+            accentColor == ClashEmerald || accentColor == ClashEmeraldBright -> Color(0xFF70CC1F)
+            accentColor == com.kuswa.clashtimer.ui.theme.ClashElixir || accentColor == com.kuswa.clashtimer.ui.theme.ClashElixirBright -> Color(0xFFC152EA)
+            accentColor == com.kuswa.clashtimer.ui.theme.ClashPetTeal || accentColor == com.kuswa.clashtimer.ui.theme.ClashPetTealBright -> Color(0xFF2FBAB0)
+            accentColor == com.kuswa.clashtimer.ui.theme.ClashRoyalBlue || accentColor == com.kuswa.clashtimer.ui.theme.ClashRoyalBlueBright -> Color(0xFF429CEB)
+            else -> lerp(accentColor, Color.White, 0.14f)
+        }
+        val fillBottom = when {
+            waste != null -> Color(0xFFB01F18)
+            accentColor == ClashEmerald || accentColor == ClashEmeraldBright -> Color(0xFF4BA110)
+            accentColor == com.kuswa.clashtimer.ui.theme.ClashElixir || accentColor == com.kuswa.clashtimer.ui.theme.ClashElixirBright -> Color(0xFF8522BF)
+            accentColor == com.kuswa.clashtimer.ui.theme.ClashPetTeal || accentColor == com.kuswa.clashtimer.ui.theme.ClashPetTealBright -> Color(0xFF168279)
+            accentColor == com.kuswa.clashtimer.ui.theme.ClashRoyalBlue || accentColor == com.kuswa.clashtimer.ui.theme.ClashRoyalBlueBright -> Color(0xFF1F5EB8)
+            else -> lerp(accentColor, Color.Black, 0.16f)
+        }
+        val barShape = RoundedCornerShape(11.dp)
+        val badgeScrim = Color(0xDC221A14)
+        val textShadow = androidx.compose.ui.graphics.Shadow(
+            color = Color(0xB3000000),
+            offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
+            blurRadius = 4f,
+        )
+
+        Column(
             modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            GameItemIcon(
-                iconIds = row.iconIds,
-                fallbackIcon = row.fallbackIcon,
-                size = 40.dp,
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(barShape)
+                    .background(trackColor),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = row.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (isRunning && !row.levelText.isNullOrBlank()) {
-                        val lvText = if (row.showArrow) "→${row.levelText}" else row.levelText
-                        Text(
-                            text = lvText,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = palette.textSecondary,
+                if (progressFrac > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFrac.coerceAtLeast(0.03f))
+                            .height(46.dp)
+                            .background(Brush.verticalGradient(listOf(fillTop, fillBottom))),
+                    ) {
+                        // Subtle Supercell top inner sheen
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .align(Alignment.TopStart)
+                                .background(Color.White.copy(alpha = 0.24f)),
                         )
-                    }
-                    if (row.goblin) {
-                        MicroPill(
-                            text = row.strings.goblinTag,
-                            bgColor = ClashEmerald.copy(alpha = 0.14f),
-                            textColor = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
-                        )
-                    }
-                    if (row.helperRecurrent) {
-                        MicroPill(
-                            text = stringResource(R.string.recur_tag),
-                            bgColor = ClashGold.copy(alpha = 0.16f),
-                            textColor = if (palette.isDark) ClashGoldBright else ClashGold,
-                            iconRes = R.drawable.ic_recurrent,
+                        // Subtle leading-edge highlight separating fill from track
+                        Box(
+                            modifier = Modifier
+                                .width(2.dp)
+                                .height(46.dp)
+                                .align(Alignment.CenterEnd)
+                                .background(Color.White.copy(alpha = 0.28f)),
                         )
                     }
                 }
-
-                if (isRunning) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Soft right-side readability scrim so countdown stays razor-crisp even at 96%+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(126.dp)
+                        .height(46.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, Color(0x6617100A)),
+                            ),
+                        ),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .padding(horizontal = 9.dp),
+                ) {
+                    GameItemIcon(
+                        iconIds = row.iconIds,
+                        fallbackIcon = row.fallbackIcon,
+                        size = 36.dp,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        ClashProgressBar(
-                            progress = row.progress,
-                            topColor = barColor,
-                            height = 5.dp,
-                            modifier = Modifier.weight(1f),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                text = row.name,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 13.5.sp,
+                                    shadow = textShadow,
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (!row.levelText.isNullOrBlank()) {
+                                val rawLv = row.levelText.trim()
+                                val cleanLv = when {
+                                    rawLv == "(新)" || rawLv == "（新）" -> "新"
+                                    rawLv.equals("(new)", ignoreCase = true) -> "NEW"
+                                    row.showArrow -> "→$rawLv"
+                                    else -> rawLv
+                                }
+                                val isNewBadge = cleanLv == "新" || cleanLv == "NEW"
+                                Text(
+                                    text = cleanLv,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontSize = 10.sp,
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isNewBadge) ClashGoldBright else Color(0xFFFFF8E6),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(badgeScrim)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                            if (row.goblin) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(badgeScrim),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_flame),
+                                        contentDescription = row.strings.goblinTag,
+                                        tint = ClashGoldBright,
+                                        modifier = Modifier.size(11.dp),
+                                    )
+                                }
+                            }
+                            if (row.helperRecurrent) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(badgeScrim),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_recurrent),
+                                        contentDescription = stringResource(R.string.recur_tag),
+                                        tint = ClashGoldBright,
+                                        modifier = Modifier.size(11.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT || waste != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT) {
+                                    Text(
+                                        text = stringResource(R.string.helper_active),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.5.sp,
+                                            shadow = textShadow,
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = ClashGoldBright,
+                                        maxLines = 1,
+                                    )
+                                }
+                                if (waste != null) {
+                                    Text(
+                                        text = waste.badgeText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.5.sp,
+                                            shadow = textShadow,
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFFFE5E0),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = timeText,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFeatureSettings = "tnum",
+                                fontSize = 13.sp,
+                                shadow = textShadow,
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
                         )
                         val metaText = buildString {
                             row.finishClock?.let { append(it) }
@@ -521,82 +718,102 @@ fun UpgradeJobRow(
                         }
                         Text(
                             text = metaText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = palette.textSecondary,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = "tnum",
+                                fontSize = 10.sp,
+                                shadow = textShadow,
+                            ),
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFFF7F2EA),
                             maxLines = 1,
                         )
                     }
-                } else {
-                    Text(
-                        text = row.staticStatus,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (row.kind == RowKind.COMPLETED) {
-                            if (palette.isDark) ClashEmeraldBright else ClashEmerald
-                        } else palette.textSecondary,
-                    )
                 }
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                val timeText = when (row.kind) {
-                    RowKind.RUNNING -> Countdown.text(row.remaining)
-                    RowKind.COMPLETED -> stringResource(R.string.done_short)
-                    RowKind.IDLE -> stringResource(R.string.idle_short)
-                }
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFeatureSettings = "tnum",
-                        fontSize = 13.5.sp,
-                    ),
-                    color = when {
-                        waste != null -> if (palette.isDark) ClashCrimsonBright else ClashCrimson
-                        row.kind == RowKind.COMPLETED -> if (palette.isDark) ClashEmeraldBright else ClashEmerald
-                        row.kind == RowKind.IDLE -> palette.textSecondary
-                        else -> palette.textPrimary
-                    },
-                )
-                if (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT) {
-                    Text(
-                        text = stringResource(R.string.helper_active),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (palette.isDark) ClashGoldBright else ClashGold,
+            if (waste != null) {
+                val wallStr = row.strings.formatDurationShort(waste.wastedWallSec)
+                val savedStr = row.strings.formatDurationShort(waste.wastedSavedSec)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(ClashCrimson.copy(alpha = if (palette.isDark) 0.24f else 0.13f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_spark),
+                        contentDescription = null,
+                        tint = palette.crimsonAccent,
+                        modifier = Modifier.size(13.dp),
                     )
-                }
-                if (waste != null) {
                     Text(
-                        text = waste.badgeText,
+                        text = stringResource(R.string.waste_alert_detail, wallStr, savedStr),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.crimsonAccent,
                     )
                 }
             }
         }
-
-        if (isRunning && waste != null) {
-            val wallStr = row.strings.formatDurationShort(waste.wastedWallSec)
-            val savedStr = row.strings.formatDurationShort(waste.wastedSavedSec)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ClashCrimson.copy(alpha = 0.12f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+    } else {
+        val barBg = if (palette.isDark) Color(0xFF4A3C31) else Color(0xFFEDE8DF)
+        val statusColor = if (row.kind == RowKind.COMPLETED) palette.emeraldAccent else palette.textSecondary
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(barBg)
+                .padding(horizontal = 10.dp),
+        ) {
+            GameItemIcon(
+                iconIds = row.iconIds,
+                fallbackIcon = row.fallbackIcon,
+                size = 34.dp,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_spark),
-                    contentDescription = null,
-                    tint = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
-                    modifier = Modifier.size(14.dp),
+                Text(
+                    text = row.name,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(R.string.waste_alert_detail, wallStr, savedStr),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (palette.isDark) ClashCrimsonBright else ClashCrimson,
+                    text = row.staticStatus,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.Medium,
+                    color = statusColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSize = 11.sp,
+                ),
+                fontWeight = FontWeight.Bold,
+                color = statusColor,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(
+                        if (row.kind == RowKind.COMPLETED) ClashEmerald.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
+                        else palette.trackBg.copy(alpha = if (palette.isDark) 0.65f else 0.85f),
+                    )
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                maxLines = 1,
+            )
         }
     }
 }
@@ -643,9 +860,8 @@ fun VisualWidgetPreviewCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(bgBrush)
-            .border(1.2.dp, borderColor, RoundedCornerShape(18.dp))
             .padding(12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -18,7 +18,7 @@ import {
   parseCocBaseDropPayload,
   runLibrarySync,
 } from "../src/library-sync.ts";
-import { isArmyVideoAligned } from "../src/library.ts";
+import { extractExplicitTownHalls, isArmyVideoAligned, isBaseVideoAligned } from "../src/library.ts";
 import type { WorkerEnv } from "../src/types.ts";
 
 class MockSpan {
@@ -1269,5 +1269,245 @@ describe("Library Worker Endpoints", () => {
     expect(armyNewestRes.status).toBe(200);
     const armyNewestSql = db.executedSqls.find((s) => s.includes("FROM army_comps") && s.includes("ORDER BY")) ?? "";
     expect(armyNewestSql).toContain("ORDER BY published_at DESC, upvotes DESC LIMIT ? OFFSET ?");
+  });
+
+  it("extracts multilingual explicit Town Halls and aligns base videos", () => {
+    expect(extractExplicitTownHalls("Best TH19 War Base With Link")).toEqual([19]);
+    expect(extractExplicitTownHalls("Town Hall 19 CWL Base")).toEqual([19]);
+    expect(extractExplicitTownHalls("19本冲杯阵型")).toEqual([19]);
+    expect(extractExplicitTownHalls("قویترین ترکیب زمینی تاون هال 19")).toEqual([19]);
+    expect(extractExplicitTownHalls("أقوى تصميم تاون 18 ضد المسح")).toEqual([18]);
+    expect(extractExplicitTownHalls("Best Base for TH15–TH18")).toEqual([15, 18]);
+    expect(extractExplicitTownHalls("Anti 3 Star Legend Layout")).toEqual([]);
+
+    expect(isBaseVideoAligned(18, "TH19 War Base With Link")).toBe(false);
+    expect(isBaseVideoAligned(18, "قویترین ترکیب زمینی تاون هال 19")).toBe(false);
+    expect(isBaseVideoAligned(18, "19本最强防守阵")).toBe(false);
+    expect(isBaseVideoAligned(18, "Best Base for TH15–TH18")).toBe(true);
+    expect(isBaseVideoAligned(18, "Anti 3 Star Legend Layout")).toBe(true);
+    expect(isBaseVideoAligned(18, "")).toBe(false);
+  });
+
+  it("strips TH-mismatched videos on /v1/library/bases and omits them when hasVideo=1", async () => {
+    const { env, db } = setupMockEnv();
+    db.videos.push(
+      {
+        id: "yt:bad19vid001",
+        platform: "youtube",
+        external_id: "bad19vid001",
+        title: "This TH19 Base Is a NIGHTMARE! (Base Link)",
+        channel_name: "TestChan",
+        thumbnail_url: "https://i.ytimg.com/vi/bad19vid001/hqdefault.jpg",
+        duration_sec: 600,
+        lang: "en",
+        th_level: 19,
+        kind: "base",
+        archetype_key: "war",
+        published_at: 1796256000,
+      },
+      {
+        id: "yt:good18vid01",
+        platform: "youtube",
+        external_id: "good18vid01",
+        title: "Best TH18 War Base With Link",
+        channel_name: "TestChan",
+        thumbnail_url: "https://i.ytimg.com/vi/good18vid01/hqdefault.jpg",
+        duration_sec: 600,
+        lang: "en",
+        th_level: 18,
+        kind: "base",
+        archetype_key: "war",
+        published_at: 1796256000,
+      },
+    );
+    db.bases.push(
+      {
+        id: "base_th18_badvid",
+        village: "home",
+        th_level: 18,
+        region: "global",
+        category: "war",
+        tags_json: "[]",
+        title_zh: "18本阵型A",
+        title_en: "TH18 War Base A",
+        image_r2_key: "bases/th18_a.jpg",
+        image_source_url: "https://example.com/a.jpg",
+        copy_url: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AWB%3AAAAA1",
+        cn_short_code: null,
+        author_name: "CocBaseDrop",
+        source_name: "cocbasedrop",
+        source_url: "https://cocbasedrop.com/browse",
+        video_id: "yt:bad19vid001",
+        video_start_sec: 0,
+        copy_count: 1,
+        published_at: 1796256000,
+        status: "active",
+      },
+      {
+        id: "base_th18_goodvid",
+        village: "home",
+        th_level: 18,
+        region: "global",
+        category: "war",
+        tags_json: "[]",
+        title_zh: "18本阵型B",
+        title_en: "TH18 War Base B",
+        image_r2_key: "bases/th18_b.jpg",
+        image_source_url: "https://example.com/b.jpg",
+        copy_url: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AWB%3AAAAA2",
+        cn_short_code: null,
+        author_name: "CocBaseDrop",
+        source_name: "cocbasedrop",
+        source_url: "https://cocbasedrop.com/browse",
+        video_id: "yt:good18vid01",
+        video_start_sec: 0,
+        copy_count: 1,
+        published_at: 1796256000,
+        status: "active",
+      },
+    );
+
+    const handler = createHandler(fetch);
+    const listRes = await handler.fetch!(
+      new Request("https://api.test/v1/library/bases?village=home&region=global&limit=20"),
+      env,
+      createTestContext(),
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      items: Array<{ id: string; primaryVideo: { externalId: string } | null; videoMatchType: string }>;
+    };
+    const badItem = listBody.items.find((i) => i.id === "base_th18_badvid");
+    const goodItem = listBody.items.find((i) => i.id === "base_th18_goodvid");
+    expect(badItem?.primaryVideo).toBeNull();
+    expect(badItem?.videoMatchType).toBe("none");
+    expect(goodItem?.primaryVideo?.externalId).toBe("good18vid01");
+    expect(goodItem?.videoMatchType).toBe("exact");
+
+    const vidRes = await handler.fetch!(
+      new Request("https://api.test/v1/library/bases?village=home&region=global&hasVideo=1&limit=20"),
+      env,
+      createTestContext(),
+    );
+    expect(vidRes.status).toBe(200);
+    const vidBody = (await vidRes.json()) as { items: Array<{ id: string }> };
+    expect(vidBody.items.map((i) => i.id)).toEqual(["base_th18_goodvid"]);
+  });
+
+  it("skips TH-mismatched and auto-scraped attack-video entries during cocbasedrop sync", async () => {
+    const { env, db } = setupMockEnv();
+    const entries = [
+      {
+        id: "cbd_link_mismatch",
+        name: "TH18 War Base",
+        thLevel: 18,
+        type: "war",
+        baseLink: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH17%3AWB%3AAAAMismatch1",
+        imageUrl: "https://storage.googleapis.com/coc-base-drop.firebasestorage.app/bases/th18/auto/mismatch1.jpg",
+        createdAt: "$D2026-12-10T00:00:00.000Z",
+      },
+      {
+        id: "cbd_img_mismatch",
+        name: "TH13 War Base",
+        thLevel: 13,
+        type: "war",
+        baseLink: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH13%3AWB%3AAAAImgMis1",
+        imageUrl: "https://storage.googleapis.com/coc-base-drop.firebasestorage.app/bases/th9/manual/bad9.png",
+        createdAt: "$D2026-12-10T00:00:00.000Z",
+      },
+      {
+        id: "cbd_th19_vid",
+        name: "TH18 War Base",
+        thLevel: 18,
+        type: "war",
+        baseLink: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AWB%3AAAATh19Vid1",
+        imageUrl: "https://storage.googleapis.com/coc-base-drop.firebasestorage.app/bases/th18/auto/th19vid.jpg",
+        youtubeVideoId: "Th19Vid0001",
+        createdAt: "$D2026-12-10T00:00:00.000Z",
+      },
+      {
+        id: "cbd_persian_th19",
+        name: "TH18 War Base",
+        thLevel: 18,
+        type: "war",
+        baseLink: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AWB%3AAAAPersian1",
+        imageUrl: "https://storage.googleapis.com/coc-base-drop.firebasestorage.app/bases/th18/auto/persian19.jpg",
+        youtubeVideoId: "Pers19Vid01",
+        createdAt: "$D2026-12-10T00:00:00.000Z",
+      },
+      {
+        id: "cbd_thrower_army",
+        name: "TH18 War Base",
+        thLevel: 18,
+        type: "war",
+        baseLink: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AWB%3AAAAThrower1",
+        imageUrl: "https://storage.googleapis.com/coc-base-drop.firebasestorage.app/bases/th18/auto/thrower.jpg",
+        youtubeVideoId: "Thrower0001",
+        createdAt: "$D2026-12-10T00:00:00.000Z",
+      },
+      {
+        id: "cbd_bowler_meta",
+        name: "TH18 War Base",
+        thLevel: 18,
+        type: "war",
+        baseLink: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AWB%3AAAABowlerM1",
+        imageUrl: "https://storage.googleapis.com/coc-base-drop.firebasestorage.app/bases/th18/auto/bowler.jpg",
+        youtubeVideoId: "BowlerM0001",
+        createdAt: "$D2026-12-10T00:00:00.000Z",
+      },
+      {
+        id: "cbd_good_th18",
+        name: "TH18 War Base",
+        thLevel: 18,
+        type: "war",
+        baseLink: "https://link.clashofclans.com/en/?action=OpenLayout&id=TH18%3AWB%3AAAAGoodTh18",
+        imageUrl: "https://storage.googleapis.com/coc-base-drop.firebasestorage.app/bases/th18/auto/good18.jpg",
+        youtubeVideoId: "GoodTh18Vid",
+        createdAt: "$D2026-12-10T00:00:00.000Z",
+      },
+    ];
+    const html = `<script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(entries))}])</script>`;
+    const oembedTitles: Record<string, string> = {
+      Th19Vid0001: "TH19 War Base With Link",
+      Pers19Vid01: "قویترین ترکیب زمینی تاون هال 19",
+      Thrower0001: "NEW EASIEST TH18 THROWER ARMY",
+      BowlerM0001: "NEW TH18 SUPER BOWLER META! DESTROYS LEGEND LEAGUE 1 BASES!",
+      GoodTh18Vid: "Best TH18 War Base With Link",
+    };
+
+    const mockFetch: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (u.includes("cocbasedrop.com")) {
+        return new Response(u.endsWith("/browse") ? html : "<html></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      if (u.includes("youtube.com/oembed")) {
+        const ytMatch = /v%3D([A-Za-z0-9_-]{11})|v=([A-Za-z0-9_-]{11})/.exec(u);
+        const ytId = ytMatch?.[1] ?? ytMatch?.[2] ?? "";
+        return new Response(
+          JSON.stringify({
+            title: oembedTitles[ytId] ?? "Unknown",
+            author_name: "BuilderChan",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(new Uint8Array([1, 2, 3, 4]), {
+        status: 200,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+    };
+
+    const summary = await runLibrarySync(env, mockFetch, {
+      mode: "manual",
+      source: "cocbasedrop",
+    });
+    expect(summary.reports[0]).toMatchObject({ source: "cocbasedrop", ok: true, upserted: 1 });
+    const cbdBases = db.bases.filter((b) => b.source_name === "cocbasedrop");
+    expect(cbdBases).toHaveLength(1);
+    expect(cbdBases[0]?.dedup_key).toBe("cocbasedrop:TH18:WB:AAAGoodTh18");
+    expect(cbdBases[0]?.video_id).toBe("yt:GoodTh18Vid");
   });
 });

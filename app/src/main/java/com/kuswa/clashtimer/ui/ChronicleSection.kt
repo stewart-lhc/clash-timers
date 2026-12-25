@@ -69,13 +69,14 @@ fun VillageChronicleCard(
             badgeColor = goldColor,
             trailing = if (currentExport != null && !hasToday && onRecordTodayNow != null) {
                 {
-                    ClashButton(
+                    ClashIconButton(
+                        iconRes = R.drawable.ic_check_mono,
+                        contentDescription = stringResource(R.string.chronicle_record_now),
                         onClick = onRecordTodayNow,
-                        tone = ClashButtonTone.GOLD,
-                        compact = true,
-                    ) {
-                        Text(stringResource(R.string.chronicle_record_now), maxLines = 1)
-                    }
+                        style = ClashIconButtonStyle.ACCENT,
+                        size = 34.dp,
+                        iconSize = 16.dp,
+                    )
                 }
             } else null,
         )
@@ -102,7 +103,7 @@ fun VillageChronicleCard(
             StatMiniBox(
                 label = stringResource(R.string.chronicle_builder_util),
                 value = "${summary.avgBuilderUtilPct}%",
-                iconRes = R.drawable.ic_clock,
+                iconRes = R.drawable.ic_clock_mono,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -213,8 +214,8 @@ fun VillageChronicleCard(
                     m.daysAtPreviousTh?.let { days ->
                         MicroPill(
                             text = stringResource(R.string.chronicle_days_prev_th, days),
-                            bgColor = ClashRoyalBlue.copy(alpha = 0.14f),
-                            textColor = ClashRoyalBlue,
+                            bgColor = goldColor.copy(alpha = 0.14f),
+                            textColor = goldColor,
                         )
                     }
                 }

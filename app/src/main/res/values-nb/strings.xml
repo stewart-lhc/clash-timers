@@ -109,6 +109,12 @@
     <string name="event_starts_at">Starter %1$s</string>
     <string name="event_active_rem">Aktiv · %1$s</string>
     <string name="event_blog_title">Siste offisielle nyheter</string>
+    <string name="event_seasonal_title">Tidsbegrensede sesongeventer</string>
+    <string name="event_cycles_title">Faste sykluser</string>
+    <string name="event_cosmetics_toggle">Sesongskins og bakgrunner (%1$d)</string>
+    <string name="event_upcoming_in">Om %1$s</string>
+    <string name="event_synced_at">Oppdatert %1$s</string>
+    <string name="event_refresh_cd">Oppdater eventer</string>
     <string name="event_short_gold_pass">Gullpass</string>
     <string name="event_short_cwl">Krigsliga</string>
     <string name="event_short_clan_games">Klanleker</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Rangert</string>
+    <string name="event_full_ranked">Ukentlig rangert turnering (Tir–Man)</string>
+    <string name="ranked_card_title">Rangert liga</string>
+    <string name="ranked_tier_label">Nåværende liga</string>
+    <string name="ranked_weekly_quota">%1$d kamper/uke</string>
+    <string name="ranked_daily_quota">%1$d kamper/dag</string>
+    <string name="ranked_promo_demo_fmt">Topp %1$d%% ↑ · Bunn %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">Topp %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">Opptil %1$s medaljer/uke</string>
+    <string name="ranked_season_wins">Sesong angrep / forsvar-seire</string>
+    <string name="ranked_history_title">Tidligere rangerte sesonger</string>
+    <string name="ranked_history_empty">Ingen arkivert rangert historikk ennå. Offisiell API viser ikke grupperangering (100 spillere) eller gjenstående angrep.</string>
+    <string name="ranked_cycle_active">Pågår · %1$s igjen</string>
+    <string name="ranked_cycle_settling">Oppgjør · Neste om %1$s</string>
+    <string name="ranked_legend_career">Legende-karriere</string>
 </resources>

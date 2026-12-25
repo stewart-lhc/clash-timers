@@ -249,6 +249,7 @@ object ShareCardBuilder {
         zh: Boolean,
         hideTag: Boolean = false,
         isVerified: Boolean = false,
+        localizedLeagueName: String? = null,
         dateText: String = todayDateText(),
     ): VillageResumeCardData {
         val categories = if (progress != null) {
@@ -294,7 +295,7 @@ object ShareCardBuilder {
             trophies = player.trophies,
             warStars = player.warStars,
             donations = player.donations,
-            leagueName = player.leagueName,
+            leagueName = localizedLeagueName?.takeIf { it.isNotBlank() } ?: player.leagueName,
             leagueIconUrl = player.leagueIconUrl,
             clanName = player.clan?.name,
             clanBadgeUrl = player.clan?.badgeUrl,

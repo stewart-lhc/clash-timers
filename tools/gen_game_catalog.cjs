@@ -340,43 +340,79 @@ async function main() {
 
   let starBonusByTh = { ...FALLBACK_STAR_BONUS };
   let warLeagues = {};
+  let leagueTiers = {};
   let staticSource = "fallback";
+  let sd = null;
   try {
     const sdRes = await fetch(STATIC_DATA_URL, { signal: AbortSignal.timeout(15000) });
     if (sdRes.ok) {
-      const sd = await sdRes.json();
+      sd = await sdRes.json();
       staticSource = "assets.clashk.ing/static_data.json";
-      if (Array.isArray(sd.star_bonus)) {
-        const parsedBonus = {};
-        for (const row of sd.star_bonus) {
-          const th = row.townhall_level;
-          const r = row.resources || {};
-          if (typeof th === "number") {
-            parsedBonus[String(th)] = {
-              shiny: r.shiny_ore || 0,
-              glowy: r.glowy_ore || 0,
-              starry: r.starry_ore || 0,
-            };
-          }
-        }
-        if (Object.keys(parsedBonus).length > 0) starBonusByTh = parsedBonus;
+    }
+  } catch {
+    // Fall back to local cache when offline
+  }
+  if (!sd) {
+    const cachedStaticPath = path.resolve(".cache/clashking/clashking_static_data.json");
+    if (fs.existsSync(cachedStaticPath)) {
+      try {
+        sd = JSON.parse(fs.readFileSync(cachedStaticPath, "utf8"));
+        staticSource = "local-cache/clashking_static_data.json";
+      } catch {
+        sd = null;
       }
-      if (Array.isArray(sd.war_leagues)) {
-        for (const wl of sd.war_leagues) {
-          if (!wl.name || !wl.cwl_medals) continue;
-          warLeagues[wl.name] = {
-            firstPlace: wl.cwl_medals.first_place || 0,
-            positionDiff: wl.cwl_medals.position_medal_diff || 0,
-            bonusReward: wl.cwl_medals.bonus_reward || 0,
-            minBonuses: wl.cwl_medals.minimum_bonus_amount || 0,
-            promotions: wl.promotions || 0,
-            demotions: wl.demotions || 0,
+    }
+  }
+  if (sd) {
+    if (Array.isArray(sd.star_bonus)) {
+      const parsedBonus = {};
+      for (const row of sd.star_bonus) {
+        const th = row.townhall_level;
+        const r = row.resources || {};
+        if (typeof th === "number") {
+          parsedBonus[String(th)] = {
+            shiny: r.shiny_ore || 0,
+            glowy: r.glowy_ore || 0,
+            starry: r.starry_ore || 0,
           };
         }
       }
+      if (Object.keys(parsedBonus).length > 0) starBonusByTh = parsedBonus;
     }
-  } catch {
-    // Keep fallback tables when offline
+    if (Array.isArray(sd.war_leagues)) {
+      for (const wl of sd.war_leagues) {
+        if (!wl.name || !wl.cwl_medals) continue;
+        warLeagues[wl.name] = {
+          firstPlace: wl.cwl_medals.first_place || 0,
+          positionDiff: wl.cwl_medals.position_medal_diff || 0,
+          bonusReward: wl.cwl_medals.bonus_reward || 0,
+          minBonuses: wl.cwl_medals.minimum_bonus_amount || 0,
+          promotions: wl.promotions || 0,
+          demotions: wl.demotions || 0,
+        };
+      }
+    }
+    if (Array.isArray(sd.league_tiers)) {
+      for (const lt of sd.league_tiers) {
+        if (!lt || !lt.name) continue;
+        const maxWeeklyMedals =
+          lt.ranked_medals && typeof lt.ranked_medals.maximum_per_week === "number"
+            ? lt.ranked_medals.maximum_per_week
+            : Array.isArray(lt.ranked_medals?.placement_rewards)
+              ? Math.max(...lt.ranked_medals.placement_rewards.map((p) => p.medals || 0), 0)
+              : 0;
+        leagueTiers[lt.name] = {
+          id: lt._id || 0,
+          tier: lt.league_tier || 0,
+          groupSize: lt.group_size || 100,
+          battleCount: lt.battle_count || 0,
+          promotePct: lt.promote_percentage || 0,
+          demotePct: lt.demote_percentage || 0,
+          maxWeeklyMedals,
+          battleModifier: lt.battle_modifier || null,
+        };
+      }
+    }
   }
 
   const catalog = {
@@ -386,6 +422,7 @@ async function main() {
     starBonusByTh,
     warOreByTh: WAR_ORE_BY_TH,
     warLeagues,
+    leagueTiers,
     achievements,
     zapQuake: {
       lightning: lightningLevels,

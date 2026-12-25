@@ -109,6 +109,12 @@
     <string name="event_starts_at">Début : %1$s</string>
     <string name="event_active_rem">En cours · %1$s</string>
     <string name="event_blog_title">Actualités officielles</string>
+    <string name="event_seasonal_title">Événements saisonniers limités</string>
+    <string name="event_cycles_title">Cycles récurrents</string>
+    <string name="event_cosmetics_toggle">Skins et paysages de saison (%1$d)</string>
+    <string name="event_upcoming_in">Dans %1$s</string>
+    <string name="event_synced_at">Mis à jour %1$s</string>
+    <string name="event_refresh_cd">Actualiser les événements</string>
     <string name="event_short_gold_pass">Pass Or</string>
     <string name="event_short_cwl">Ligue</string>
     <string name="event_short_clan_games">Jeux</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Classé</string>
+    <string name="event_full_ranked">Tournoi classé hebdomadaire (Mar–Lun)</string>
+    <string name="ranked_card_title">Ligue classée</string>
+    <string name="ranked_tier_label">Ligue actuelle</string>
+    <string name="ranked_weekly_quota">%1$d combats/sem.</string>
+    <string name="ranked_daily_quota">%1$d combats/jour</string>
+    <string name="ranked_promo_demo_fmt">Top %1$d%% ↑ · Bas %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">Top %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">Jusqu’à %1$s médailles/sem.</string>
+    <string name="ranked_season_wins">Victoires Att / Déf saison</string>
+    <string name="ranked_history_title">Historique classé</string>
+    <string name="ranked_history_empty">Aucun historique classé archivé. Le classement du groupe de 100 et les attaques restantes ne sont pas exposés par l’API officielle.</string>
+    <string name="ranked_cycle_active">En cours · %1$s restant</string>
+    <string name="ranked_cycle_settling">Calcul · Prochain dans %1$s</string>
+    <string name="ranked_legend_career">Carrière Légende</string>
 </resources>

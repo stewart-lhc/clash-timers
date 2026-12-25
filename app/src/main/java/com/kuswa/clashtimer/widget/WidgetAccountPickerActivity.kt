@@ -124,7 +124,6 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .clip(shape)
                             .background(palette.cardBg)
-                            .border(2.dp, palette.heroBorder, shape)
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -134,7 +133,7 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Brush.verticalGradient(listOf(ClashWoodTop, ClashOak, ClashWoodBottom)))
+                                .background(Brush.verticalGradient(listOf(palette.dockTop, palette.dockBottom)))
                                 .padding(horizontal = 14.dp, vertical = 11.dp),
                         ) {
                             ClashOutlinedText(
@@ -152,12 +151,6 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                                 textColor = ClashOakDeep,
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(palette.dockRail),
-                        )
                         Column(
                             modifier = Modifier
                                 .padding(14.dp)
@@ -179,13 +172,8 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(
                                             if (selected) {
-                                                if (palette.isDark) Color(0xFF3A2918) else Color(0xFFFFF1CE)
-                                            } else palette.cardInnerBg,
-                                        )
-                                        .border(
-                                            width = if (selected) 1.5.dp else 1.dp,
-                                            color = if (selected) ClashGold else palette.slotBorder,
-                                            shape = RoundedCornerShape(14.dp),
+                                                if (palette.isDark) Color(0xFF4D3B2B) else Color(0xFFF6E7C3)
+                                            } else palette.slotBg,
                                         )
                                         .clickable {
                                             scope.launch {
@@ -253,7 +241,7 @@ class WidgetAccountPickerActivity : ComponentActivity() {
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
-                                                painter = painterResource(R.drawable.ic_check),
+                                                painter = painterResource(R.drawable.ic_check_mono),
                                                 contentDescription = null,
                                                 tint = if (palette.isDark) ClashEmeraldBright else ClashEmerald,
                                                 modifier = Modifier.size(14.dp),

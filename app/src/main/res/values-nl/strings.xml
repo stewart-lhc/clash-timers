@@ -109,6 +109,12 @@
     <string name="event_starts_at">Begint %1$s</string>
     <string name="event_active_rem">Actief · %1$s</string>
     <string name="event_blog_title">Laatste officiële nieuws</string>
+    <string name="event_seasonal_title">Tijdelijke seizoensevenementen</string>
+    <string name="event_cycles_title">Terugkerende cycli</string>
+    <string name="event_cosmetics_toggle">Seizoensskins en achtergronden (%1$d)</string>
+    <string name="event_upcoming_in">Over %1$s</string>
+    <string name="event_synced_at">Bijgewerkt %1$s</string>
+    <string name="event_refresh_cd">Evenementen vernieuwen</string>
     <string name="event_short_gold_pass">Gouden Pas</string>
     <string name="event_short_cwl">KOL</string>
     <string name="event_short_clan_games">Clanspelen</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Gerangschikt</string>
+    <string name="event_full_ranked">Wekelijks rangtoernooi (Di–Ma)</string>
+    <string name="ranked_card_title">Rangcompetitie</string>
+    <string name="ranked_tier_label">Huidige divisie</string>
+    <string name="ranked_weekly_quota">%1$d gevechten/wk</string>
+    <string name="ranked_daily_quota">%1$d gevechten/dag</string>
+    <string name="ranked_promo_demo_fmt">Top %1$d%% ↑ · Onder %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">Top %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">Tot %1$s medailles/wk</string>
+    <string name="ranked_season_wins">Seizoen Aanv. / Verd. winst</string>
+    <string name="ranked_history_title">Eerdere rangseizoenen</string>
+    <string name="ranked_history_empty">Nog geen gearchiveerde ranggeschiedenis. De groepsrang (100 spelers) en resterende aanvallen zijn niet beschikbaar via de officiële API.</string>
+    <string name="ranked_cycle_active">Actief · %1$s over</string>
+    <string name="ranked_cycle_settling">Verwerken · Volgende over %1$s</string>
+    <string name="ranked_legend_career">Legende-carrière</string>
 </resources>

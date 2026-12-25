@@ -9,17 +9,17 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,7 +54,9 @@ import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.sync.SyncRunner
 import com.kuswa.clashtimer.ui.theme.ClashAmberWarn
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
+import com.kuswa.clashtimer.ui.theme.ClashEmeraldBright
 import com.kuswa.clashtimer.ui.theme.ClashGold
+import com.kuswa.clashtimer.ui.theme.ClashGoldBright
 import com.kuswa.clashtimer.ui.theme.ClashTheme
 import com.kuswa.clashtimer.widget.WidgetIcons
 import kotlinx.coroutines.Dispatchers
@@ -62,11 +64,98 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
+fun rememberUnknownItemsCount(
+    exports: List<VillageExport>,
+    user: UserItems,
+): Int {
+    val context = LocalContext.current
+    val icons = remember { WidgetIcons.get(context) }
+    val items = remember(exports, user, context) {
+        UnknownItems.find(
+            exports,
+            Names.get(context, LocaleController.resolvedLanguage(context)),
+            { icons.hasBundled(it.toString()) },
+            user,
+        )
+    }
+    return if (exports.isEmpty()) 0 else items.size
+}
+
+@Composable
+fun UnknownItemsSheet(
+    exports: List<VillageExport>,
+    user: UserItems,
+    onlineSettings: OnlineSettings = OnlineSettings(),
+    refreshNonce: Int = 0,
+    onDismiss: () -> Unit,
+) {
+    ClashBottomSheet(
+        title = stringResource(R.string.unknown_items_title),
+        subtitle = stringResource(R.string.unknown_items_desc),
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 480.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            UnknownItemsContent(
+                exports = exports,
+                user = user,
+                onlineSettings = onlineSettings,
+                refreshNonce = refreshNonce,
+            )
+        }
+    }
+}
+
+@Composable
 fun UnknownItemsSection(
     exports: List<VillageExport>,
     user: UserItems,
     onlineSettings: OnlineSettings = OnlineSettings(),
     refreshNonce: Int = 0,
+) {
+    val context = LocalContext.current
+    val palette = ClashTheme.colors
+    val icons = remember { WidgetIcons.get(context) }
+    val items = remember(exports, user, context) {
+        UnknownItems.find(
+            exports,
+            Names.get(context, LocaleController.resolvedLanguage(context)),
+            { icons.hasBundled(it.toString()) },
+            user,
+        )
+    }
+    if (exports.isEmpty() || items.isEmpty()) return
+
+    val brandGold = if (palette.isDark) ClashGoldBright else ClashGold
+    ClashCard {
+        SectionHeaderRow(
+            title = stringResource(R.string.unknown_items_title),
+            accentColor = brandGold,
+            fallbackIconRes = R.drawable.ic_info,
+            badgeText = "${items.size}",
+            badgeColor = brandGold,
+        )
+        Text(stringResource(R.string.unknown_items_desc), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        UnknownItemsContent(
+            exports = exports,
+            user = user,
+            onlineSettings = onlineSettings,
+            refreshNonce = refreshNonce,
+        )
+    }
+}
+
+@Composable
+private fun UnknownItemsContent(
+    exports: List<VillageExport>,
+    user: UserItems,
+    onlineSettings: OnlineSettings,
+    refreshNonce: Int,
 ) {
     val context = LocalContext.current
     val palette = ClashTheme.colors
@@ -84,14 +173,12 @@ fun UnknownItemsSection(
     }
     if (exports.isEmpty() || items.isEmpty()) return
 
-    val badgeComplete = stringResource(R.string.done_short)
     val missingIds = remember(items) { items.filter { it.missingName }.map { it.item.dataId }.distinct() }
 
     var pickingFor by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var lookingUp by remember { mutableStateOf(false) }
 
-    // Silently check catalog updates for newly discovered IDs without manual buttons or error noise.
     LaunchedEffect(missingIds, onlineSettings.enabled, refreshNonce) {
         if (!onlineSettings.enabled || missingIds.isEmpty()) return@LaunchedEffect
         lookingUp = true
@@ -127,58 +214,48 @@ fun UnknownItemsSection(
         }
     }
 
-    ClashCard {
-        SectionHeaderRow(
-            title = stringResource(R.string.unknown_items_title),
-            accentColor = ClashAmberWarn,
-            fallbackIconRes = R.drawable.ic_info,
-            badgeText = if (exports.isEmpty()) null else if (items.isEmpty()) badgeComplete else "${items.size}",
-            badgeColor = if (items.isEmpty()) ClashEmerald else ClashAmberWarn,
-        )
-        Text(stringResource(R.string.unknown_items_desc), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-        if (lookingUp) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_sync),
-                    contentDescription = null,
-                    tint = palette.textSecondary,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stringResource(R.string.loading_short),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary,
-                )
-            }
-        }
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ClashGold, fontWeight = FontWeight.Bold) }
-        for (item in items) {
-            UnknownItemRow(
-                item = item,
-                strings = strings,
-                preview = remember(item, user) { icons.userIcon(item.item.dataId.toString())?.let { BitmapFactory.decodeFile(it.path) } },
-                onSaveName = { name ->
-                    scope.launch {
-                        repo.updateUserItems { it.withName(item.item.dataId, name) }
-                        SyncRunner.refreshWidgets(context, "app")
-                    }
-                },
-                onPick = {
-                    pickingFor = item.item.dataId
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                onRemoveIcon = {
-                    scope.launch {
-                        withContext(Dispatchers.IO) { icons.deleteUserIcon(item.item.dataId) }
-                        repo.updateUserItems { it.copy(icons = it.icons - item.item.dataId) }
-                        SyncRunner.refreshWidgets(context, "app")
-                    }
-                },
+    if (lookingUp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_sync),
+                contentDescription = null,
+                tint = palette.textSecondary,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(R.string.loading_short),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
             )
         }
+    }
+    message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ClashGold, fontWeight = FontWeight.Bold) }
+    for (item in items) {
+        UnknownItemRow(
+            item = item,
+            strings = strings,
+            preview = remember(item, user) { icons.userIcon(item.item.dataId.toString())?.let { BitmapFactory.decodeFile(it.path) } },
+            onSaveName = { name ->
+                scope.launch {
+                    repo.updateUserItems { it.withName(item.item.dataId, name) }
+                    SyncRunner.refreshWidgets(context, "app")
+                }
+            },
+            onPick = {
+                pickingFor = item.item.dataId
+                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onRemoveIcon = {
+                scope.launch {
+                    withContext(Dispatchers.IO) { icons.deleteUserIcon(item.item.dataId) }
+                    repo.updateUserItems { it.copy(icons = it.icons - item.item.dataId) }
+                    SyncRunner.refreshWidgets(context, "app")
+                }
+            },
+        )
     }
 }
 
@@ -206,20 +283,18 @@ private fun UnknownItemRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(palette.cardInnerBg)
-            .border(1.dp, palette.slotBorder, RoundedCornerShape(14.dp))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (preview != null) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.slotBg)
-                        .border(1.dp, palette.slotBorder, RoundedCornerShape(10.dp)),
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.slotBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(preview.asImageBitmap(), contentDescription = null, modifier = Modifier.size(34.dp))
@@ -228,12 +303,30 @@ private fun UnknownItemRow(
                 GameItemIcon(
                     iconIds = listOf(item.item.dataId),
                     fallbackIcon = Fallbacks.icon(item.item.kind, named = !item.missingName),
-                    size = 40.dp,
+                    size = 42.dp,
                 )
             }
             Column(Modifier.weight(1f)) {
                 Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-                Text(missing, style = MaterialTheme.typography.labelSmall, color = ClashAmberWarn)
+                Text(missing, style = MaterialTheme.typography.labelSmall, color = if (palette.isDark) ClashGoldBright else ClashGold)
+            }
+            ClashIconButton(
+                iconRes = R.drawable.ic_edit,
+                contentDescription = stringResource(if (item.hasUserIcon) R.string.btn_change_image else R.string.btn_pick_image),
+                onClick = onPick,
+                style = ClashIconButtonStyle.TONAL,
+                size = 34.dp,
+                iconSize = 15.dp,
+            )
+            if (item.hasUserIcon) {
+                ClashIconButton(
+                    iconRes = R.drawable.ic_delete,
+                    contentDescription = stringResource(R.string.btn_remove_image),
+                    onClick = onRemoveIcon,
+                    style = ClashIconButtonStyle.DANGER,
+                    size = 34.dp,
+                    iconSize = 15.dp,
+                )
             }
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -243,30 +336,16 @@ private fun UnknownItemRow(
                 label = stringResource(if (item.missingName) R.string.unknown_item_label_name else R.string.unknown_item_label_own),
                 modifier = Modifier.weight(1f),
             )
-            ClashButton(
+            val saveChanged = name.trim() != (item.userName ?: "")
+            ClashIconButton(
+                iconRes = R.drawable.ic_check_mono,
+                contentDescription = stringResource(R.string.btn_save),
                 onClick = { onSaveName(name) },
-                enabled = name.trim() != (item.userName ?: ""),
-                tone = ClashButtonTone.EMERALD,
-                compact = true,
-            ) {
-                Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.btn_save))
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ClashButton(onClick = onPick, tone = ClashButtonTone.OAK, compact = true) {
-                Icon(painterResource(R.drawable.ic_edit), contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(if (item.hasUserIcon) R.string.btn_change_image else R.string.btn_pick_image))
-            }
-            if (item.hasUserIcon) {
-                ClashButton(onClick = onRemoveIcon, tone = ClashButtonTone.CRIMSON, compact = true) {
-                    Icon(painterResource(R.drawable.ic_delete), contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.btn_remove_image))
-                }
-            }
+                enabled = saveChanged,
+                style = ClashIconButtonStyle.ACCENT,
+                size = 40.dp,
+                iconSize = 18.dp,
+            )
         }
     }
 }

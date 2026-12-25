@@ -400,6 +400,28 @@ function armyHasFamily(armyHaystack: string, familyKey: string): boolean {
   return matcher ? matcher.armyRegex.test(armyHaystack) : false;
 }
 
+export function extractExplicitTownHalls(text: string): number[] {
+  const src = (text ?? "").trim();
+  if (!src) return [];
+  const pattern = /(?:\b(?:th|town\s*hall)\s*(\d{1,2})\b|(\d{1,2})\s*本|تاون(?:\s*هال)?\s*(\d{1,2}))/gi;
+  const out: number[] = [];
+  for (const m of src.matchAll(pattern)) {
+    const raw = m[1] ?? m[2] ?? m[3];
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 4 && n <= 30 && !out.includes(n)) {
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+export function isBaseVideoAligned(thLevel: number, videoTitle: string): boolean {
+  const title = (videoTitle ?? "").trim();
+  if (!title) return false;
+  const thMatches = extractExplicitTownHalls(title);
+  return thMatches.length === 0 || thMatches.includes(thLevel);
+}
+
 export function isArmyVideoAligned(
   army: {
     thLevel: number;
@@ -419,9 +441,7 @@ export function isArmyVideoAligned(
   if (!videoTitle) return false;
 
   // Rule 1: Town Hall mismatch (only when video title explicitly names TH level(s))
-  const thMatches = [...videoTitle.matchAll(/\bth\s*(\d{1,2})\b/gi)]
-    .map((m) => Number(m[1]))
-    .filter((n) => Number.isFinite(n) && n >= 4 && n <= 30);
+  const thMatches = extractExplicitTownHalls(videoTitle);
   if (thMatches.length > 0 && !thMatches.includes(army.thLevel)) {
     return false;
   }
@@ -489,11 +509,17 @@ function mapBaseRow(
   byId: Map<string, RawVideoRow>,
   preferredLang: "zh" | "en",
 ): LibraryBaseDto {
-  const { primaryVideo, altVideo, videoMatchType } = resolveVideosForItem(
+  const resolved = resolveVideosForItem(
     byId,
     row.video_id,
     row.video_start_sec,
   );
+  const videoAligned =
+    resolved.primaryVideo !== null &&
+    isBaseVideoAligned(row.th_level, resolved.primaryVideo.title);
+  const primaryVideo = videoAligned ? resolved.primaryVideo : null;
+  const altVideo = videoAligned ? resolved.altVideo : null;
+  const videoMatchType: "exact" | "none" = primaryVideo ? resolved.videoMatchType : "none";
   const imageUrl = resolveBaseImageUrl(origin, row);
   const fallbackImageUrl =
     row.image_r2_key && row.image_source_url && row.image_source_url !== imageUrl
@@ -502,7 +528,7 @@ function mapBaseRow(
   const village: "home" | "builder" = row.village === "builder" ? "builder" : "home";
   const region: "global" | "cn" = row.region === "cn" ? "cn" : "global";
   const rawTags = safeJsonArray(row.tags_json);
-  const hasExactVideo = Boolean(row.video_id && row.video_id.trim());
+  const hasExactVideo = Boolean(primaryVideo);
   const qualityTier = computeQualityTier("base", row.source_name, hasExactVideo, 0, row.copy_count);
   const sourceLabel = formatSourceLabelZh(row.source_name, region);
   const tags = enrichBaseTagsZh({
@@ -754,6 +780,7 @@ export async function handleListBases(url: URL, env: WorkerEnv): Promise<Respons
         ? `${hasRealBaseMapExpr} DESC, ${hotScoreExpr} DESC, published_at DESC`
         : `${hasRealBaseMapExpr} DESC, published_at DESC, copy_count DESC`;
 
+  const fetchLimit = hasVideo ? Math.min(120, limit * 4) : limit;
   const countRow = await db
     .prepare(`SELECT COUNT(*) AS cnt FROM base_layouts WHERE ${whereSql}`)
     .bind(...params)
@@ -767,13 +794,39 @@ export async function handleListBases(url: URL, env: WorkerEnv): Promise<Respons
        ORDER BY ${orderSql}
        LIMIT ? OFFSET ?`,
     )
-    .bind(...params, limit, offset)
+    .bind(...params, fetchLimit, offset)
     .all<RawBaseRow>();
 
   const rows = rowsRes.results ?? [];
   const byId = await loadVideosByIds(db, rows.map((r) => r.video_id));
+  const total = Number(countRow?.cnt ?? rows.length);
+
+  if (hasVideo) {
+    const kept: LibraryBaseDto[] = [];
+    let consumed = 0;
+    for (let i = 0; i < rows.length; i += 1) {
+      consumed = i + 1;
+      const mapped = mapBaseRow(rows[i]!, url.origin, byId, lang);
+      if (mapped.primaryVideo !== null) {
+        kept.push(mapped);
+        if (kept.length >= limit) break;
+      }
+    }
+    const nextOffset = offset + consumed;
+    const moreRowsExist = nextOffset < total && rows.length > consumed ? true : rows.length >= fetchLimit && nextOffset < total;
+    return jsonRes(
+      {
+        items: kept,
+        total,
+        hasMore: moreRowsExist,
+        nextOffset,
+      },
+      200,
+      { "Cache-Control": "public, max-age=300" },
+    );
+  }
+
   const items = rows.map((row) => mapBaseRow(row, url.origin, byId, lang));
-  const total = Number(countRow?.cnt ?? items.length);
 
   return jsonRes(
     {

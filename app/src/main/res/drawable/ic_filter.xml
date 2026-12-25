@@ -4,5 +4,11 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path android:fillColor="#FFFFFF" android:pathData="M10,18h4v-2h-4v2zM3,6v2h18V6H3zM6,13h12v-2H6v2z" />
+    <!-- Precision Sliders / Pyramid Filter Bars -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.85"
+        android:strokeLineCap="round"
+        android:pathData="M4,6.8 H20 M7,12 H17 M10,17.2 H14" />
 </vector>

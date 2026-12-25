@@ -134,6 +134,7 @@ data class OnlinePlayer(
     val donations: Int = 0,
     val donationsReceived: Int = 0,
     val clanCapitalContributions: Int = 0,
+    val leagueTierId: Int? = null,
     val leagueName: String? = null,
     val leagueIconUrl: String? = null,
     val builderBaseLeague: String? = null,
@@ -151,7 +152,13 @@ data class OnlinePlayer(
     val heroEquipment: List<OnlineEquipment> = emptyList(),
     val units: List<OnlineUnit> = emptyList(),
     val maxing: MaxingSummary = MaxingSummary(),
-)
+) {
+    val isLegendRanked: Boolean
+        get() = (leagueTierId != null && leagueTierId >= 105000034) ||
+            (leagueName?.contains("Legend", ignoreCase = true) == true) ||
+            legendTrophies != null ||
+            trophies >= 5000
+}
 
 @Serializable
 data class OnlineWarAttack(
@@ -427,10 +434,46 @@ data class OfficialNewsItem(
     val id: String,
     val title: String,
     val url: String,
+    val titleZh: String? = null,
+    val urlZh: String? = null,
     val category: String = "News",
     val thumbnailUrl: String? = null,
     val publishedAt: Long = 0L,
-)
+) {
+    fun localizedTitle(zh: Boolean): String =
+        if (zh && !titleZh.isNullOrBlank()) titleZh else title
+
+    fun localizedUrl(zh: Boolean): String =
+        if (zh && !urlZh.isNullOrBlank()) urlZh else url
+}
+
+@Serializable
+data class SeasonalEventItem(
+    val id: String,
+    val titleEn: String,
+    val titleZh: String = "",
+    val summaryEn: String = "",
+    val summaryZh: String = "",
+    val kind: String = "event",
+    val startAt: Long = 0L,
+    val endAt: Long = 0L,
+    val sourceUrlEn: String = "",
+    val sourceUrlZh: String? = null,
+    val seasonTitleEn: String = "",
+    val seasonTitleZh: String = "",
+) {
+    fun localizedTitle(zh: Boolean): String =
+        if (zh && titleZh.isNotBlank()) titleZh else titleEn
+
+    fun localizedSummary(zh: Boolean): String =
+        if (zh && summaryZh.isNotBlank()) summaryZh else summaryEn
+
+    fun localizedUrl(zh: Boolean): String =
+        if (zh && !sourceUrlZh.isNullOrBlank()) sourceUrlZh else sourceUrlEn
+
+    fun localizedSeasonTitle(zh: Boolean): String =
+        if (zh && seasonTitleZh.isNotBlank()) seasonTitleZh else seasonTitleEn
+}
 
 @Serializable
 data class EventsMetaResponse(
@@ -438,6 +481,7 @@ data class EventsMetaResponse(
     val maintenance: Boolean = false,
     val goldPass: GoldPassWindow = GoldPassWindow(),
     val news: List<OfficialNewsItem> = emptyList(),
+    val seasonalEvents: List<SeasonalEventItem> = emptyList(),
 ) {
     fun encode(): String = AppState.JSON.encodeToString(serializer(), this)
 
@@ -508,10 +552,18 @@ data class InsightsLegendDay(
 @Serializable
 data class InsightsRankedEntry(
     val season: String = "",
+    val leagueId: Int? = null,
     val leagueName: String = "",
     val rank: Int? = null,
     val trophies: Int? = null,
     val attacks: Int = 0,
+    val maxBattles: Int = 0,
+    val attackWins: Int = 0,
+    val attackLosses: Int = 0,
+    val attackStars: Int = 0,
+    val defenseWins: Int = 0,
+    val defenseLosses: Int = 0,
+    val defenseStars: Int = 0,
     val triples: Int = 0,
 )
 

@@ -143,11 +143,22 @@ interface RawCkJoinLeave {
 
 interface RawCkRankedHistory {
   items?: Array<{
+    seasonId?: string;
     season?: string;
-    leagueTier?: { name?: string };
-    league?: string;
+    leagueGroupId?: string;
+    league?: { id?: number; name?: string } | string | null;
+    leagueTier?: { id?: number; name?: string } | null;
+    maxBattles?: number;
+    placement?: number | null;
     rank?: number | null;
+    leagueTrophies?: number | null;
     trophies?: number | null;
+    attackWins?: number;
+    attackLosses?: number;
+    attackStars?: number;
+    defenseWins?: number;
+    defenseLosses?: number;
+    defenseStars?: number;
     attacks?: number;
     triples?: number;
   }>;
@@ -292,14 +303,27 @@ export async function handlePlayerInsights(
       }
     : null;
 
-  const rankedHistory = (rankedRes?.items ?? []).slice(0, 8).map((r) => ({
-    season: r.season ?? "",
-    leagueName: r.leagueTier?.name ?? r.league ?? "",
-    rank: r.rank ?? null,
-    trophies: r.trophies ?? null,
-    attacks: r.attacks ?? 0,
-    triples: r.triples ?? 0,
-  }));
+  const rankedHistory = (rankedRes?.items ?? []).slice(0, 8).map((r) => {
+    const leagueObj = typeof r.league === "object" && r.league !== null ? r.league : r.leagueTier ?? null;
+    const attackWins = r.attackWins ?? 0;
+    const attackLosses = r.attackLosses ?? 0;
+    return {
+      season: r.seasonId ?? r.season ?? "",
+      leagueId: leagueObj?.id ?? null,
+      leagueName: leagueObj?.name ?? (typeof r.league === "string" ? r.league : ""),
+      rank: r.placement ?? r.rank ?? null,
+      trophies: r.leagueTrophies ?? r.trophies ?? null,
+      maxBattles: r.maxBattles ?? 0,
+      attackWins,
+      attackLosses,
+      attackStars: r.attackStars ?? 0,
+      defenseWins: r.defenseWins ?? 0,
+      defenseLosses: r.defenseLosses ?? 0,
+      defenseStars: r.defenseStars ?? 0,
+      attacks: r.attacks ?? attackWins + attackLosses,
+      triples: r.triples ?? 0,
+    };
+  });
 
   const activity30d =
     actRes || farmRes

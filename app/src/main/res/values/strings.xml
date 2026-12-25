@@ -109,6 +109,12 @@
     <string name="event_starts_at">Starts %1$s</string>
     <string name="event_active_rem">Active · %1$s</string>
     <string name="event_blog_title">Latest Official News</string>
+    <string name="event_seasonal_title">Seasonal Limited-Time Events</string>
+    <string name="event_cycles_title">Recurring Cycles</string>
+    <string name="event_cosmetics_toggle">Season Skins &amp; Scenery (%1$d)</string>
+    <string name="event_upcoming_in">In %1$s</string>
+    <string name="event_synced_at">Updated %1$s</string>
+    <string name="event_refresh_cd">Refresh events</string>
     <string name="event_short_gold_pass">Gold Pass</string>
     <string name="event_short_cwl">CWL</string>
     <string name="event_short_clan_games">Clan Games</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Ranked</string>
+    <string name="event_full_ranked">Weekly Ranked Tournament (Tue–Mon)</string>
+    <string name="ranked_card_title">Ranked League</string>
+    <string name="ranked_tier_label">Current League</string>
+    <string name="ranked_weekly_quota">%1$d battles/wk</string>
+    <string name="ranked_daily_quota">%1$d battles/day</string>
+    <string name="ranked_promo_demo_fmt">Top %1$d%% ↑ · Bottom %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">Top %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">Up to %1$s Medals/wk</string>
+    <string name="ranked_season_wins">Season Atk / Def Wins</string>
+    <string name="ranked_history_title">Past Ranked Seasons</string>
+    <string name="ranked_history_empty">No archived weekly Ranked history found yet. Live 100-player group rank and remaining weekly attacks are not exposed by the official Supercell API.</string>
+    <string name="ranked_cycle_active">Battle Week · %1$s left</string>
+    <string name="ranked_cycle_settling">Settling · Next in %1$s</string>
+    <string name="ranked_legend_career">Legend Career</string>
 </resources>

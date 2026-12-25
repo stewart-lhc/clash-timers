@@ -1,9 +1,22 @@
 {
-  "_comment": "Hand-maintained names that beat the generated names.json (clash-of-clans-data has no TH19 items yet). 1000108 is predicted (IDs are sequential); see CLAUDE.md for the squad list.",
+  "_comment": "Hand-maintained names that beat the generated names.json (clash-of-clans-data has no TH19 items yet). Official IDs confirmed from ClashKing static data and army_link_catalog.json.",
   "names": {
+    "1000105": "Guardian Shrine",
     "1000106": "Squad Barracks",
     "1000107": "Spiky Tower",
     "1000108": "Firecracker Tower",
-    "4000195": "Barch Squad"
+    "26000153": "Heroic Spell",
+    "4000195": "Barch Squad",
+    "4000196": "Giant Wizard Squad",
+    "4000197": "Wall Breaker Squad",
+    "4000198": "Minion Squad",
+    "4000199": "Balloon Squad",
+    "4000200": "Golem Witch Squad",
+    "4000201": "Hog Rider Squad",
+    "4000202": "Miner Squad",
+    "4000203": "Healer Squad",
+    "4000204": "P.E.K.K.A Titan Squad",
+    "4000205": "Dragons Squad",
+    "4000206": "Baby Dragon Squad"
   }
 }

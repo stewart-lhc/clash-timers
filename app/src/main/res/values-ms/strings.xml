@@ -109,6 +109,12 @@
     <string name="event_starts_at">Bermula %1$s</string>
     <string name="event_active_rem">Aktif · %1$s</string>
     <string name="event_blog_title">Berita Rasmi Terkini</string>
+    <string name="event_seasonal_title">Acara Bermusim Masa Terhad</string>
+    <string name="event_cycles_title">Kitaran Berulang</string>
+    <string name="event_cosmetics_toggle">Skin &amp; Latar Musim (%1$d)</string>
+    <string name="event_upcoming_in">Dalam %1$s</string>
+    <string name="event_synced_at">Dikemas kini %1$s</string>
+    <string name="event_refresh_cd">Muat semula acara</string>
     <string name="event_short_gold_pass">Pas Emas</string>
     <string name="event_short_cwl">LPK</string>
     <string name="event_short_clan_games">Permainan Klan</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Peringkat</string>
+    <string name="event_full_ranked">Kejohanan Peringkat Mingguan (Sel–Isn)</string>
+    <string name="ranked_card_title">Liga Peringkat</string>
+    <string name="ranked_tier_label">Liga Semasa</string>
+    <string name="ranked_weekly_quota">%1$d pertempuran/mgg</string>
+    <string name="ranked_daily_quota">%1$d pertempuran/hr</string>
+    <string name="ranked_promo_demo_fmt">Top %1$d%% ↑ · Bawah %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">Top %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">Sehingga %1$s Pingat/mgg</string>
+    <string name="ranked_season_wins">Menang Serang / Bertahan</string>
+    <string name="ranked_history_title">Sejarah Musim Peringkat</string>
+    <string name="ranked_history_empty">Tiada sejarah peringkat mingguan yang diarkibkan lagi. Kedudukan kumpulan 100 pemain dan baki serangan tidak didedahkan oleh API rasmi.</string>
+    <string name="ranked_cycle_active">Aktif · baki %1$s</string>
+    <string name="ranked_cycle_settling">Pengiraan · Seterusnya dlm %1$s</string>
+    <string name="ranked_legend_career">Kerjaya Legenda</string>
 </resources>

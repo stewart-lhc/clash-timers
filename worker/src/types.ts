@@ -351,6 +351,7 @@ export interface OnlinePlayer {
   donations: number;
   donationsReceived: number;
   clanCapitalContributions: number;
+  leagueTierId: number | null;
   leagueName: string | null;
   leagueIconUrl: string | null;
   builderBaseLeague: string | null;

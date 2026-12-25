@@ -104,6 +104,7 @@ fun PersonalVaultBlock(
         AddEditVaultItemDialog(
             initial = editingItem,
             defaultTownHall = defaultTownHall,
+            strings = strings,
             zh = zh,
             onSave = { item ->
                 onUpsertItem(item)
@@ -134,13 +135,14 @@ fun PersonalVaultBlock(
             badgeText = vault.items.size.toString(),
             badgeColor = ClashGold,
             trailing = {
-                ClashButton(
+                ClashIconButton(
+                    iconRes = R.drawable.ic_add,
+                    contentDescription = stringResource(R.string.vault_import_btn),
                     onClick = { showAddDialog = true },
-                    tone = ClashButtonTone.GOLD,
-                    compact = true,
-                ) {
-                    Text(stringResource(R.string.vault_import_btn), maxLines = 1)
-                }
+                    style = ClashIconButtonStyle.ACCENT,
+                    size = 34.dp,
+                    iconSize = 18.dp,
+                )
             },
         )
 
@@ -252,22 +254,18 @@ private fun VaultItemCard(
     val palette = ClashTheme.colors
     val zh = strings.isChinese
     val isBase = item.kind == VaultItemKind.BASE
-    val kindColor = if (isBase) {
-        if (palette.isDark) ClashGoldBright else ClashGold
-    } else {
-        if (palette.isDark) ClashRoyalBlueBright else ClashRoyalBlue
-    }
+    val brandGold = if (palette.isDark) ClashGoldBright else ClashGold
+    val kindColor = brandGold
     val emerald = if (palette.isDark) ClashEmeraldBright else ClashEmerald
     val crimson = if (palette.isDark) ClashCrimsonBright else ClashCrimson
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(palette.cardInnerBg)
-            .border(0.75.dp, palette.cardBorder, RoundedCornerShape(12.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -289,28 +287,26 @@ private fun VaultItemCard(
             if (item.categoryTag.isNotBlank()) {
                 MicroPill(
                     text = item.categoryTag,
-                    bgColor = ClashEmerald.copy(alpha = 0.14f),
-                    textColor = emerald,
+                    bgColor = brandGold.copy(alpha = 0.14f),
+                    textColor = brandGold,
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.vault_edit),
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onEdit)
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            ClashIconButton(
+                iconRes = R.drawable.ic_edit,
+                contentDescription = stringResource(R.string.vault_edit),
+                onClick = onEdit,
+                style = ClashIconButtonStyle.GHOST,
+                size = 30.dp,
+                iconSize = 15.dp,
             )
-            Text(
-                text = stringResource(R.string.vault_delete),
-                style = MaterialTheme.typography.labelSmall,
-                color = crimson,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onDelete)
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            ClashIconButton(
+                iconRes = R.drawable.ic_delete,
+                contentDescription = stringResource(R.string.vault_delete),
+                onClick = onDelete,
+                style = ClashIconButtonStyle.DANGER,
+                size = 30.dp,
+                iconSize = 15.dp,
             )
         }
 
@@ -339,9 +335,9 @@ private fun VaultItemCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(palette.slotBg)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
         ) {
             val rec = item.record
             val rateStr = rec.winRatePct?.let { pct ->
@@ -361,14 +357,13 @@ private fun VaultItemCard(
                 overflow = TextOverflow.Ellipsis,
             )
             if (rec.total > 0) {
-                Text(
-                    text = if (zh) "清零" else "Reset",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onResetRecord)
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                ClashIconButton(
+                    iconRes = R.drawable.ic_reset,
+                    contentDescription = if (zh) "清零" else "Reset",
+                    onClick = onResetRecord,
+                    style = ClashIconButtonStyle.GHOST,
+                    size = 26.dp,
+                    iconSize = 13.dp,
                 )
             }
             ClashChoiceChip(
@@ -386,6 +381,7 @@ private fun VaultItemCard(
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
             ClashButton(
@@ -398,15 +394,14 @@ private fun VaultItemCard(
                 Spacer(Modifier.width(5.dp))
                 Text(stringResource(R.string.vault_open_copy), maxLines = 1)
             }
-            ClashButton(
+            ClashIconButton(
+                iconRes = R.drawable.ic_share,
+                contentDescription = stringResource(R.string.share_poster_btn),
                 onClick = onShare,
-                tone = ClashButtonTone.OAK,
-                compact = true,
-            ) {
-                Icon(painterResource(R.drawable.ic_share), contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.share_poster_btn), maxLines = 1)
-            }
+                style = ClashIconButtonStyle.TONAL,
+                size = 36.dp,
+                iconSize = 16.dp,
+            )
         }
     }
 }
@@ -502,14 +497,13 @@ fun FavoriteTacticalMetaStrip(
                 selected = false,
                 onClick = onLoss,
             )
-            Text(
-                text = if (meta?.note.isNullOrBlank()) (if (zh) "写备注" else "Note") else (if (zh) "改备注" else "Edit note"),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (palette.isDark) ClashGoldBright else ClashGold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { showNoteDialog = true }
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            ClashIconButton(
+                iconRes = R.drawable.ic_edit,
+                contentDescription = stringResource(R.string.vault_note_label),
+                onClick = { showNoteDialog = true },
+                style = if (!meta?.note.isNullOrBlank()) ClashIconButtonStyle.ACCENT else ClashIconButtonStyle.GHOST,
+                size = 30.dp,
+                iconSize = 14.dp,
             )
         }
         if (!meta?.note.isNullOrBlank()) {
@@ -529,6 +523,7 @@ fun FavoriteTacticalMetaStrip(
 private fun AddEditVaultItemDialog(
     initial: PersonalVaultItem?,
     defaultTownHall: Int,
+    strings: CoreStrings,
     zh: Boolean,
     onSave: (PersonalVaultItem) -> Unit,
     onDismiss: () -> Unit,
@@ -558,63 +553,32 @@ private fun AddEditVaultItemDialog(
         else listOf("Ground", "Air", "Hybrid", "Smash", "Farming")
     }
 
-    ClashDialog(
-        onDismissRequest = onDismiss,
+    ClashBottomSheet(
         title = stringResource(if (initial == null) R.string.vault_dialog_add_title else R.string.vault_dialog_edit_title),
-        confirmButton = {
-            ClashButton(
+        onDismissRequest = onDismiss,
+        trailingAction = {
+            ClashIconButton(
+                iconRes = R.drawable.ic_copy,
+                contentDescription = stringResource(R.string.vault_paste_clipboard),
                 onClick = {
-                    val finalLink = linkOrCode.trim()
-                    if (finalLink.isEmpty()) return@ClashButton
-                    val now = System.currentTimeMillis() / 1000
-                    val finalTitle = title.trim().ifBlank {
-                        val prefix = if (kind == VaultItemKind.BASE) {
-                            if (zh) "自藏阵型" else "Saved Base"
-                        } else {
-                            if (zh) "自藏配兵" else "Saved Army"
-                        }
-                        "$prefix TH$hallLevel"
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                    if (!clipText.isNullOrBlank()) {
+                        applySmartDetect(clipText)
                     }
-                    onSave(
-                        PersonalVaultItem(
-                            id = initial?.id ?: UUID.randomUUID().toString(),
-                            kind = kind,
-                            title = finalTitle,
-                            hallLevel = hallLevel,
-                            village = initial?.village ?: "home",
-                            linkOrCode = finalLink,
-                            categoryTag = categoryTag.trim(),
-                            note = note.trim(),
-                            record = initial?.record ?: com.kuswa.clashtimer.core.BattleRecord(),
-                            createdAt = initial?.createdAt ?: now,
-                            updatedAt = now,
-                        ),
-                    )
                 },
-                enabled = linkOrCode.isNotBlank(),
-                tone = ClashButtonTone.GOLD,
-                compact = true,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.btn_save))
-            }
-        },
-        dismissButton = {
-            ClashButton(
-                onClick = onDismiss,
-                tone = ClashButtonTone.OAK,
-                compact = true,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.btn_cancel))
-            }
+                style = ClashIconButtonStyle.TONAL,
+                size = 34.dp,
+                iconSize = 15.dp,
+            )
         },
     ) {
         Column(
             modifier = Modifier
-                .heightIn(max = 420.dp)
+                .fillMaxWidth()
+                .heightIn(max = 500.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ClashChoiceChip(
@@ -629,20 +593,6 @@ private fun AddEditVaultItemDialog(
                     onClick = { kind = VaultItemKind.ARMY },
                     activeTone = ClashButtonTone.ROYAL_BLUE,
                 )
-                Spacer(Modifier.weight(1f))
-                ClashButton(
-                    onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-                        if (!clipText.isNullOrBlank()) {
-                            applySmartDetect(clipText)
-                        }
-                    },
-                    tone = ClashButtonTone.OAK,
-                    compact = true,
-                ) {
-                    Text(stringResource(R.string.vault_paste_clipboard), maxLines = 1)
-                }
             }
 
             ClashTextField(
@@ -679,8 +629,13 @@ private fun AddEditVaultItemDialog(
                     color = palette.textPrimary,
                     modifier = Modifier.weight(1f),
                 )
-                ClashChoiceChip("−", selected = false, onClick = { if (hallLevel > 2) hallLevel-- })
-                ClashChoiceChip("+", selected = false, onClick = { if (hallLevel < 20) hallLevel++ })
+                ClashStepper(
+                    valueText = strings.thShort(hallLevel),
+                    onDecrement = { if (hallLevel > 2) hallLevel-- },
+                    onIncrement = { if (hallLevel < 20) hallLevel++ },
+                    decEnabled = hallLevel > 2,
+                    incEnabled = hallLevel < 20,
+                )
             }
 
             FlowRow(
@@ -705,6 +660,44 @@ private fun AddEditVaultItemDialog(
                 singleLine = false,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            ClashButton(
+                onClick = {
+                    val finalLink = linkOrCode.trim()
+                    if (finalLink.isEmpty()) return@ClashButton
+                    val now = System.currentTimeMillis() / 1000
+                    val finalTitle = title.trim().ifBlank {
+                        val prefix = if (kind == VaultItemKind.BASE) {
+                            if (zh) "自藏阵型" else "Saved Base"
+                        } else {
+                            if (zh) "自藏配兵" else "Saved Army"
+                        }
+                        "$prefix TH$hallLevel"
+                    }
+                    onSave(
+                        PersonalVaultItem(
+                            id = initial?.id ?: UUID.randomUUID().toString(),
+                            kind = kind,
+                            title = finalTitle,
+                            hallLevel = hallLevel,
+                            village = initial?.village ?: "home",
+                            linkOrCode = finalLink,
+                            categoryTag = categoryTag.trim(),
+                            note = note.trim(),
+                            record = initial?.record ?: com.kuswa.clashtimer.core.BattleRecord(),
+                            createdAt = initial?.createdAt ?: now,
+                            updatedAt = now,
+                        ),
+                    )
+                },
+                enabled = linkOrCode.isNotBlank(),
+                tone = ClashButtonTone.GOLD,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(painterResource(R.drawable.ic_check_mono), contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.btn_save))
+            }
         }
     }
 }

@@ -109,6 +109,12 @@
     <string name="event_starts_at">Dimulai %1$s</string>
     <string name="event_active_rem">Aktif · %1$s</string>
     <string name="event_blog_title">Berita Resmi Terbaru</string>
+    <string name="event_seasonal_title">Event Musiman Terbatas</string>
+    <string name="event_cycles_title">Siklus Rutin</string>
+    <string name="event_cosmetics_toggle">Skin &amp; Latar Musim (%1$d)</string>
+    <string name="event_upcoming_in">Dalam %1$s</string>
+    <string name="event_synced_at">Diperbarui %1$s</string>
+    <string name="event_refresh_cd">Segarkan event</string>
     <string name="event_short_gold_pass">Tiket Emas</string>
     <string name="event_short_cwl">LPK</string>
     <string name="event_short_clan_games">Permainan Klan</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Peringkat</string>
+    <string name="event_full_ranked">Turnamen Peringkat Mingguan (Sel–Sen)</string>
+    <string name="ranked_card_title">Liga Peringkat</string>
+    <string name="ranked_tier_label">Liga Saat Ini</string>
+    <string name="ranked_weekly_quota">%1$d pertarungan/mgg</string>
+    <string name="ranked_daily_quota">%1$d pertarungan/hr</string>
+    <string name="ranked_promo_demo_fmt">Top %1$d%% ↑ · Bawah %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">Top %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">Maks %1$s Medali/mgg</string>
+    <string name="ranked_season_wins">Menang Serang / Bertahan</string>
+    <string name="ranked_history_title">Riwayat Musim Peringkat</string>
+    <string name="ranked_history_empty">Belum ada arsip riwayat peringkat mingguan. Peringkat grup 100 pemain dan sisa serangan tidak tersedia di API resmi.</string>
+    <string name="ranked_cycle_active">Berlangsung · sisa %1$s</string>
+    <string name="ranked_cycle_settling">Rekap · Mulai %1$s lagi</string>
+    <string name="ranked_legend_career">Karier Legenda</string>
 </resources>

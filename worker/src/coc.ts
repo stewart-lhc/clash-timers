@@ -293,7 +293,7 @@ export function normalizePlayer(raw: RawPlayer, rawClan?: RawClan | null): Onlin
   const gamesChampionPoints =
     achievements.find((a) => a.name.toLowerCase() === "games champion")?.value ?? 0;
 
-  const leagueObj = raw.league ?? raw.leagueTier;
+  const leagueObj = raw.leagueTier ?? raw.league;
   return {
     tag: raw.tag,
     name: raw.name,
@@ -312,6 +312,7 @@ export function normalizePlayer(raw: RawPlayer, rawClan?: RawClan | null): Onlin
     donations: raw.donations ?? 0,
     donationsReceived: raw.donationsReceived ?? 0,
     clanCapitalContributions: raw.clanCapitalContributions ?? 0,
+    leagueTierId: leagueObj?.id ?? null,
     leagueName: leagueObj?.name ?? null,
     leagueIconUrl: pickIconUrl(leagueObj?.iconUrls),
     builderBaseLeague: raw.builderBaseLeague?.name ?? null,

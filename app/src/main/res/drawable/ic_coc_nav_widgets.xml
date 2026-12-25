@@ -4,8 +4,18 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Chunky Clash widget board / cards emblem -->
+    <!-- Asymmetric Bento Grid -->
     <path
-        android:fillColor="#000000"
-        android:pathData="M3,4.5C3,3.67 3.67,3 4.5,3h6C11.33,3 12,3.67 12,4.5v6c0,0.83 -0.67,1.5 -1.5,1.5h-6C3.67,12 3,11.33 3,10.5v-6zM13.5,3h6C20.33,3 21,3.67 21,4.5v4c0,0.83 -0.67,1.5 -1.5,1.5h-6C12.67,10 12,9.33 12,8.5v-4C12,3.67 12.67,3 13.5,3zM3,14.5C3,13.67 3.67,13 4.5,13h6c0.83,0 1.5,0.67 1.5,1.5v5c0,0.83 -0.67,1.5 -1.5,1.5h-6C3.67,21 3,20.33 3,19.5v-5zM13.5,11.5h6c0.83,0 1.5,0.67 1.5,1.5v6.5c0,0.83 -0.67,1.5 -1.5,1.5h-6c-0.83,0 -1.5,-0.67 -1.5,-1.5V13c0,-0.83 0.67,-1.5 1.5,-1.5z" />
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.20"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineJoin="round"
+        android:pathData="M5,3.5 H9 C9.8,3.5 10.5,4.2 10.5,5 V19 C10.5,19.8 9.8,20.5 9,20.5 H5 C4.2,20.5 3.5,19.8 3.5,19 V5 C3.5,4.2 4.2,3.5 5,3.5 Z M15,13.5 H19 C19.8,13.5 20.5,14.2 20.5,15 V19 C20.5,19.8 19.8,20.5 19,20.5 H15 C14.2,20.5 13.5,19.8 13.5,19 V15 C13.5,14.2 14.2,13.5 15,13.5 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineJoin="round"
+        android:pathData="M15,3.5 H19 C19.8,3.5 20.5,4.2 20.5,5 V9 C20.5,9.8 19.8,10.5 19,10.5 H15 C14.2,10.5 13.5,9.8 13.5,9 V5 C13.5,4.2 14.2,3.5 15,3.5 Z" />
 </vector>

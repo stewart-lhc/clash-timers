@@ -109,6 +109,12 @@
     <string name="event_starts_at">Começa %1$s</string>
     <string name="event_active_rem">Ativo · %1$s</string>
     <string name="event_blog_title">Últimas notícias oficiais</string>
+    <string name="event_seasonal_title">Eventos sazonais por tempo limitado</string>
+    <string name="event_cycles_title">Ciclos recorrentes</string>
+    <string name="event_cosmetics_toggle">Visuais e cenários da temporada (%1$d)</string>
+    <string name="event_upcoming_in">Em %1$s</string>
+    <string name="event_synced_at">Atualizado %1$s</string>
+    <string name="event_refresh_cd">Atualizar eventos</string>
     <string name="event_short_gold_pass">Bilhete Dourado</string>
     <string name="event_short_cwl">Liga</string>
     <string name="event_short_clan_games">Jogos do Clã</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Ranqueada</string>
+    <string name="event_full_ranked">Torneio ranqueado semanal (Ter–Seg)</string>
+    <string name="ranked_card_title">Liga ranqueada</string>
+    <string name="ranked_tier_label">Liga atual</string>
+    <string name="ranked_weekly_quota">%1$d batalhas/sem.</string>
+    <string name="ranked_daily_quota">%1$d batalhas/dia</string>
+    <string name="ranked_promo_demo_fmt">Top %1$d%% ↑ · Base %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">Top %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">Até %1$s medalhas/sem.</string>
+    <string name="ranked_season_wins">Vitórias Atq / Def temporada</string>
+    <string name="ranked_history_title">Histórico ranqueado</string>
+    <string name="ranked_history_empty">Ainda não há histórico ranqueado arquivado. A API oficial não exibe a posição no grupo de 100 nem os ataques restantes.</string>
+    <string name="ranked_cycle_active">Em andamento · %1$s rest.</string>
+    <string name="ranked_cycle_settling">Fechamento · Próximo em %1$s</string>
+    <string name="ranked_legend_career">Carreira Lendária</string>
 </resources>

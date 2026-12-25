@@ -1,0 +1,419 @@
+{
+  "canonicalDownloadUrl": "https://github.com/stewart-lhc/clash-timers/releases/latest/download/CCBuddy-latest.apk",
+  "repoUrl": "https://github.com/stewart-lhc/clash-timers",
+  "releases": [
+    {
+      "tag": "v1.7.0-custom",
+      "version": "1.7.0-custom",
+      "versionCode": 15,
+      "date": "2026-12-25",
+      "latest": true,
+      "apkName": "CCBuddy-1.7.0-custom.apk",
+      "sizeBytes": 13341476,
+      "sha256": "FBA42742A8AF3A8D624919537C399791CDFBFF0CB34A562EEE647273BB2F10AF",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.7.0-custom",
+      "title": {
+        "zh": "官方 2026 新 UI 全面重构 + 19 本全套图标 + 排位赛 & 双语活动",
+        "en": "Oct 2026 Clash UI Overhaul + Full TH19 Icons + Ranked & Seasonal Events"
+      },
+      "summary": {
+        "zh": "全面换装官方 2026 年 10 月石白浅色 / 暖胡桃深色 3D 质感 UI，补齐 19 本全套官方图标与 22 国语言映射，新增每周排位赛周期、37 个段位信息、双语官方动态与当季限时活动日历，并修复阵型库同步与时间排序。",
+        "en": "Complete Oct 2026 official Clash UI overhaul (Alabaster Stone Light & Warm Walnut Dark), full TH19 icon & 22-language dictionary coverage, Weekly Ranked Tournament & 37 league tiers, bilingual news & seasonal events, and Library sync/sorting fixes."
+      },
+      "items": {
+        "zh": [
+          "官方 2026 新 UI 全面重构：采用雪花石白浅色与暖胡桃木深色双主题、3D 倒角卡片/按钮/徽章与 40+ 重绘矢量图标。",
+          "补齐 19 本（TH19）全套官方图标：新增 th_19.webp（116×128），更新 1000001.webp（19 本）与 1000010.webp（20 级城墙），补齐守卫神殿（1000105）、英勇法术（26000153）及全部 12 支小队（4000195–4000206）。",
+          "修复 22 种官方语言词库与映射：扩展 townHallIcon() 至 1–19 本，修正巨人法师小队与英勇法术误映射，并重新生成全 22 国语言字典。",
+          "每周排位赛与 37 段位体系：新增 UTC 排位赛周期追踪（周二–周一）、37 个官方排位段位、历届排位战绩扩展字段，并在首领名片海报中展示本地化段位徽章。",
+          "双语官方动态与当季限时活动：Worker 新增 D1 迁移与中英双语官方新闻/限时活动同步，活动日历区分「当季限时活动」与「常规循环活动」并支持本季皮肤与场景折叠展示。",
+          "阵型配兵库同步与排序优化：修复 Blueprint 同步与 GitHub Actions 定时批处理，新增 Clashly/aicoc 分片写入容灾，修复「最新」按真实时间排序并强化「推荐」时效权重。"
+        ],
+        "en": [
+          "Official Oct 2026 Clash UI Overhaul: Alabaster Stone light and Warm Walnut dark themes, 3D bevelled cards/buttons/pills, and 40+ redesigned vector icons.",
+          "Complete TH19 Official Artwork: Added isometric th_19.webp (116×128), updated 1000001.webp (TH19) & 1000010.webp (Wall Lv20), and bundled Guardian Shrine (1000105), Heroic Spell (26000153), and all 12 TH19 Squads (4000195–4000206).",
+          "22-Language Dictionary & Mapping Fixes: Extended townHallIcon() to 1..19, fixed Giant Wizard Squad & Heroic Spell icon/name fallbacks, and regenerated all 22 official locale dictionaries.",
+          "Weekly Ranked Tournament & 37 League Tiers: Added UTC Tue–Mon cycle tracking, 37 official ranked tiers, expanded ranked history stats, and localized league badges on Resume posters.",
+          "Bilingual Official News & Seasonal Events: Added D1 migration and EN/ZH Supercell news/event syncing in Worker, surfaced in EventsCalendarSheet with seasonal vs. recurring sections and cosmetics toggle.",
+          "Library Sync & Sorting Improvements: Repaired Blueprint sync with scheduled GH Actions batching, added Clashly/aicoc chunked write fallback, fixed chronological newest sorting, and boosted recency weighting in recommended."
+        ]
+      }
+    },
+    {
+      "tag": "v1.6.1-custom",
+      "version": "1.6.1-custom",
+      "versionCode": 14,
+      "date": "2026-12-10",
+      "latest": false,
+      "apkName": "CCBuddy-1.6.1-custom.apk",
+      "sizeBytes": 13146275,
+      "sha256": "8147d8d32f58c82fc0e462ca8d59ac31c285ed9cbf086f1ed7182134cdadef15",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.6.1-custom",
+      "title": {
+        "zh": "高清 1:1 战报海报二维码修复版",
+        "en": "High-Reliability 1:1 Poster QR Code Fix"
+      },
+      "summary": {
+        "zh": "将 5 款分享海报底部的 GitHub 二维码升级为 259×259 纯像素 1:1 渲染，彻底解决超长战报在微信/相册压缩后扫码失败问题。",
+        "en": "Upgraded the GitHub referral QR code on all 5 share posters to crisp 1:1 259×259 px rendering for reliable scanning after chat-app compression."
+      },
+      "items": {
+        "zh": [
+          "二维码升级为 Version 3-L（29×29 模块），纯黑/纯白高对比度 1:1 精确 259×259 像素（7px/格）直绘并保留完整 4 格静区。",
+          "完整包含 v1.6.0-custom 全部功能：五款 Clash 战报海报、村庄编年史、私人战术库、本地备份恢复与官方认证徽章。"
+        ],
+        "en": [
+          "Upgraded poster QR code to Version 3-L (29×29 modules) rendered 1:1 at 259×259 px (7 px/module) with pure black-on-white contrast and full quiet zone.",
+          "Includes all v1.6.0-custom capabilities: 5 Clash Share Posters, Village Chronicle, Personal Tactical Vault, Local Backup & Restore, and Verified Chief Badges."
+        ]
+      }
+    },
+    {
+      "tag": "v1.6.0-custom",
+      "version": "1.6.0-custom",
+      "versionCode": 13,
+      "date": "2026-12-10",
+      "latest": false,
+      "apkName": "CCBuddy-1.6.0-custom.apk",
+      "sizeBytes": 13146151,
+      "sha256": "5f6e7de62a150d2237a970cc1c8e952f936c34f24cbf4b44bc70ac460c22ee10",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.6.0-custom",
+      "title": {
+        "zh": "五款战报海报与二维码 + 村庄编年史 + 私人战术库 + 本地备份",
+        "en": "5 Clash Share Posters + Chronicle + Personal Vault + Local Backup"
+      },
+      "summary": {
+        "zh": "重磅新增五款游戏原味战报海报分享引擎、村庄编年史打卡曲线、私人阵型配兵收藏库、便携式本地备份恢复及首领官方认证徽章。",
+        "en": "Introduced 5 native Clash share posters with privacy masking & QR footer, Village Chronicle streaks, Personal Tactical Vault, portable Local Backup, and Verified Chief Badges."
+      },
+      "items": {
+        "zh": [
+          "五款 Clash 战报海报：首领简历、部落战催刀简报、联赛积分与奖励榜、传奇日战报、阵型/配兵海报，支持一键隐私打码（#••••••）与扫码跳转 GitHub。",
+          "村庄编年史 (VillageChronicle)：记录连续同步打卡天数、工人平均利用率与全村满防进度成长曲线。",
+          "私人战术库 (PersonalVault)：收藏个人阵型链接、国服阵型口令与配兵流派，记录实战胜负并导出分享海报。",
+          "本地备份与恢复 (BackupBundle)：零云账号一键导出/导入多号配置、私人战术库与偏好设置。",
+          "首领官方认证徽章：支持玩家标签归属校验，认证后在资料卡与战报海报展示官方认证印章。"
+        ],
+        "en": [
+          "5 Clash Share Posters: Village Resume, War Reminder, CWL Summary & Bonus Board, Legend Day Report, and Base/Army Tactics — with one-tap tag masking (#••••••) and GitHub QR footer.",
+          "Village Chronicle: Track daily sync streaks, builder utilization rate, and maxing progress curves.",
+          "Personal Tactical Vault: Save custom base links, CN short codes, and army comps with win/loss records and poster export.",
+          "Local Backup & Restore (BackupBundle): Portable JSON backup/restore across devices with zero cloud accounts.",
+          "Verified Chief Badges: Verify player tag ownership to display a verified seal on profile cards and posters."
+        ]
+      }
+    },
+    {
+      "tag": "v1.5.0-custom",
+      "version": "1.5.0-custom",
+      "versionCode": 12,
+      "date": "2026-12-08",
+      "latest": false,
+      "apkName": "CCBuddy-1.5.0-custom.apk",
+      "sizeBytes": 11773765,
+      "sha256": "11DB56302918142284A0F24EBAA332310F196C7BC15EBDE2F8AAAD7AE628FEEE",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.5.0-custom",
+      "title": {
+        "zh": "全村满防与矿石规划 + 联赛战史 + 闪震计算 + 活动日历",
+        "en": "Full Village Maxing & Ore Planner + CWL History + ZapQuake + Events"
+      },
+      "summary": {
+        "zh": "集成全量 183 项静态游戏目录与 43 件装备数据，上线 9 维度满防计算、矿石规划、闪震计算、部落战/联赛/突袭 3 分页指挥台、ClashKing 数据洞察与活动日历。",
+        "en": "Integrated 183-item game catalog & 43 equipment datasets, 9-dimension village maxing %, Ore Planner, ZapQuake Calculator, 3-tab War/CWL/Raid Hub, ClashKing insights, and Events Calendar."
+      },
+      "items": {
+        "zh": [
+          "全村满防与工期估算：支持防御/陷阱/建筑/城墙/英雄/装备/科技/战宠/夜世界 9 大维度，支持月卡减免（0%/10%/15%/20%）、魔法书/锤 ROI 推荐及工人撞车预警。",
+          "英雄装备矿石规划器 (OrePlanner) 与闪震计算器 (ZapQuakeCalculator)：离线计算闪亮/璀璨/星辉矿石缺口与 18 类防御地震闪电组合。",
+          "部落战、CWL 联赛与突袭指挥台 3 分页：敌方清星缺口榜、8 部落 CWL 积分与额外奖章候选榜、都城未三星进度与近 6 周突袭收益、竞赛增量追踪。",
+          "活动周期条与日历弹窗：整合黄金令牌、CWL、竞赛、突袭周末、商人刷新与官方新闻；新增月卡季末 24h 与商人刷新 6h 提醒。",
+          "ClashKing 传奇日战报、D1 成长趋势曲线与云端未知物品 ID 自动识别。"
+        ],
+        "en": [
+          "Full Village Maxing & Remaining Time: Covers 9 categories with Gold Pass boost tiers (0%/10%/15%/20%), Magic Book/Hammer ROI advisor, and builder collision alerts.",
+          "Ore Planner & ZapQuake Calculator: Offline Shiny/Glowy/Starry ore gap planning and Earthquake + Lightning spell combos for 18 defense types.",
+          "3-Tab War, CWL & Raid Hub: Live war gap board, 8-clan CWL standings & bonus medal candidates, Capital district tracking, 6-week raid income, and Clan Games delta.",
+          "Events Calendar & Alerts: Gold Pass, CWL, Clan Games, Raid Weekend & Trader countdowns plus 24h season-end and 6h Trader reminders.",
+          "ClashKing Legend Day insights, D1 growth charts, and cloud unknown-item lookup."
+        ]
+      }
+    },
+    {
+      "tag": "v1.4.2-custom",
+      "version": "1.4.2-custom",
+      "versionCode": 11,
+      "date": "2026-12-08",
+      "latest": false,
+      "apkName": "CCBuddy-1.4.2-custom.apk",
+      "sizeBytes": 11517511,
+      "sha256": "02B4EFD0E4FFD7120156F804D6A262C5401A9DAAD186DDD1734B22999377DEA5",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.4.2-custom",
+      "title": {
+        "zh": "战况联网同步 + 实时阵型配兵战术库",
+        "en": "Live War Sync + Tactical Base & Army Library"
+      },
+      "summary": {
+        "zh": "新增 Cloudflare Worker (ccbuddy-api) 实时战况同步与全新阵型/配兵库，覆盖主世界 4–19 本、夜世界 4–10 本与 980+ 套 2026 配兵。",
+        "en": "Added optional Cloudflare Worker live War/CWL/Raid sync and a full Tactical Base & Army Library (TH4–19, BH4–10, 980+ 2026 comps)."
+      },
+      "items": {
+        "zh": [
+          "实时在线战况与兵种同步：支持部落战、部落对战联赛 (CWL)、都城突袭周末进度及英雄装备满级进度查看。",
+          "全本位真实俯视阵型图：覆盖主世界 4–19 本与夜世界 4–10 本（国服 + 国际服），严格过滤视频封面假图。",
+          "Blueprint 职业精选与 YouTube 实测视频精确配对，支持详情页全屏视频播放。",
+          "980+ 套 2026 配兵方案支持一键复制入游（国际服直链 + 国服口令），支持多维筛选、HTTP/2 并发加载与 R2 容灾。"
+        ],
+        "en": [
+          "Live Online Sync: Optional Cloudflare Worker proxy for real-time War, CWL, Capital Raid Weekend, and player profile progress.",
+          "Authentic Top-Down Base Layouts: Covers TH 4–19 and BH 4–10 (Global & CN servers) with strict filtering against fake video thumbnails.",
+          "Blueprint Pro Picks paired with exact YouTube showcase videos and fullscreen playback.",
+          "980+ 2026 army comps with 1-tap in-game copy links & CN short codes, structured filters, HTTP/2 concurrency, and R2 media failover."
+        ]
+      }
+    },
+    {
+      "tag": "v1.4.1-custom",
+      "version": "1.4.1-custom",
+      "versionCode": 10,
+      "date": "2026-12-07",
+      "latest": false,
+      "apkName": "CCBuddy-1.4.1-custom.apk",
+      "sizeBytes": 11010967,
+      "sha256": "D63340860AFEC3ADD53E6880E0FEB41309C3A16400A3914BFEB03D730C68818E",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases",
+      "title": {
+        "zh": "都城突袭周末空状态与部落战数据修复",
+        "en": "Capital Raid Empty-State & War Card Polish"
+      },
+      "summary": {
+        "zh": "修复都城突袭未开赛或无可用进攻次数时的展示异常，完善 OnlineRaidSnapshot 数据结构并优化部落信息卡排版。",
+        "en": "Fixed Capital Raid Weekend card display when no raid attacks are available and refined clan stat card layouts."
+      },
+      "items": {
+        "zh": [
+          "新增「本周暂无可用突袭进攻次数」空状态提示（No raid attacks available this weekend），避免数据异常混淆。",
+          "更新 OnlineRaidSnapshot 数据字段并优化 CapitalRaidCard / ClanInfoCard 的 StatMiniBox 排版显示。"
+        ],
+        "en": [
+          "Added explicit empty-state handling ('No raid attacks available this weekend') in CapitalRaidCard.",
+          "Updated OnlineRaidSnapshot fields and refined StatMiniBox layout across CapitalRaidCard and ClanInfoCard."
+        ]
+      }
+    },
+    {
+      "tag": "v1.4.0-custom",
+      "version": "1.4.0-custom",
+      "versionCode": 9,
+      "date": "2026-12-02",
+      "latest": false,
+      "apkName": "CCBuddy-1.4.0-custom.apk",
+      "sizeBytes": 11010967,
+      "sha256": "006A5ED2813DC86BB66A0C9EEEB0843ECC4EDDC9573E0E4D9A11F08226245E8C",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases",
+      "title": {
+        "zh": "在线兵种图标目录 (ArmyCatalog) + 120 枚官方图标",
+        "en": "Official Army Asset Catalog & +120 Icons"
+      },
+      "summary": {
+        "zh": "引入 ArmyCatalog 与 online_catalog.json，一次性补充 120 枚官方高清 WebP 图标并重构兵种/装备/法术分页视图。",
+        "en": "Introduced ArmyCatalog & online_catalog.json bundling 120 new official WebP icons and tabbed ArmySectionTab roster views."
+      },
+      "items": {
+        "zh": [
+          "新增 ArmyCatalog 与 online_catalog.json，建立 Supercell API 英文名到官方 WebP 图标及中文译名的映射。",
+          "新增 120 枚高清图标：超级兵、英雄装备、活动法术、1–18 本大本营外观图及 UI 统计图标。",
+          "重构军营资料页为 ArmySectionTab 分页视图（英雄/装备/兵种/法术/战宠）。"
+        ],
+        "en": [
+          "Added ArmyCatalog and online_catalog.json mapping Supercell API English names to bundled WebP icons and Chinese labels.",
+          "Bundled 120 new official icons covering Super Troops, Hero Equipment, Event Spells, TH1–18 sprites, and UI stat badges.",
+          "Reorganized the army profile roster into tabbed ArmySectionTab views."
+        ]
+      }
+    },
+    {
+      "tag": "v1.3.0-custom",
+      "version": "1.3.0-custom",
+      "versionCode": 8,
+      "date": "2026-12-02",
+      "latest": false,
+      "apkName": "CCBuddy-1.3.0-custom.apk",
+      "sizeBytes": 10232899,
+      "sha256": "999F24CF3242D17B8B2AFFF0C1A5E0DD869D2ABA8D0CAB2AA0EB42B88E94942F",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases",
+      "title": {
+        "zh": "联网同步 v1：实时部落战/突袭页 + 兵种档案 + 优先级雷达",
+        "en": "Online Sync v1: Live War/Raid Tab, Army Profile & Priority Alerts"
+      },
+      "summary": {
+        "zh": "首次接入 Cloudflare Worker 在线代理，推出实时部落战与都城突袭页、玩家兵种/满防档案页、首页优先级提醒雷达及徽章图片缓存。",
+        "en": "First release of optional Cloudflare Worker online syncing, adding Live War & Capital Raid views, Army Profile, Priority Alerts, and badge caching."
+      },
+      "items": {
+        "zh": [
+          "新增 OnlineApiClient / OnlineSyncManager / OnlineModels 与 RemoteImageCache，支持无需登录游戏账号拉取公开战况与部落数据。",
+          "新增 WarSection（实时部落战战况与都城突袭卡）与 ArmyProfileSection（英雄、装备、科技与满防总览）。",
+          "首页新增 PriorityAlerts 优先雷达胶囊，自动提示未出刀部落战与突袭进度。"
+        ],
+        "en": [
+          "Introduced OnlineApiClient, OnlineSyncManager, OnlineModels, and RemoteImageCache for zero-login public API syncing via Cloudflare Worker.",
+          "Added WarSection (live war & Capital Raid cards) and ArmyProfileSection (online hero, equipment & maxing overview).",
+          "Added PriorityAlerts radar pills on the Dashboard for active wars and raids."
+        ]
+      }
+    },
+    {
+      "tag": "v1.2.2-custom",
+      "version": "1.2.2-custom",
+      "versionCode": 7,
+      "date": "2026-12-02",
+      "latest": false,
+      "apkName": "CCBuddy-1.2.2-custom.apk",
+      "sizeBytes": 10040091,
+      "sha256": "859D3EC3AD795A8AF5697CA04E03E1866F1F0D7A484955371F3BC34E0E2D8E06",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.2.2-custom",
+      "title": {
+        "zh": "CC Buddy 村姑大头图标版 & 22 种官方语言",
+        "en": "CC Buddy Rebrand, Villager Icon & 22 Official Languages"
+      },
+      "summary": {
+        "zh": "正式更名为 CC Buddy，推出全新 COC 原味村姑自适应图标，并内置 22 种 Supercell 官方游戏语言词库、顶部多号秒切栏与大本营解锁预览。",
+        "en": "Rebranded to CC Buddy with the Villager Buddy adaptive icon, 22 official Clash languages, quick top multi-account switcher, and TH facility unlocks."
+      },
+      "items": {
+        "zh": [
+          "全新村姑大头自适应图标（72dp 安全区无裁切 + Android 13+ 单色主题图标）。",
+          "全局更名为 CC Buddy（应用名、小部件名、系统分享与快捷磁贴统一）。",
+          "新增 22 种部落冲突官方语言 1:1 词库、顶部多号秒切栏、双村一体化可滚动小部件与大本营设施解锁门控。"
+        ],
+        "en": [
+          "New Villager Buddy adaptive launcher icon with safe-zone framing and Android 13+ monochrome themed icon.",
+          "Unified brand rename to CC Buddy across app, widgets, system share target, and Quick Settings tile.",
+          "Added 22 official Clash of Clans languages, top multi-account switcher bar, unified scrollable widget, and TH/BH facility unlock gating."
+        ]
+      }
+    },
+    {
+      "tag": "v1.2.1-custom",
+      "version": "1.2.1-custom",
+      "versionCode": 6,
+      "date": "2026-11-30",
+      "latest": false,
+      "apkName": "ClashTimers-1.2.1-custom.apk",
+      "sizeBytes": 9747387,
+      "sha256": "ADD0C1990C3C878ABF9ABD405534A17CE0CECE9BCE0D25856FFD2A590087B4F2",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.2.1-custom",
+      "title": {
+        "zh": "夜世界全 49 图标 + 小部件进 App 按钮 + 界面重塑",
+        "en": "49 Builder Base Icons + Widget App Button + UI Redesign"
+      },
+      "summary": {
+        "zh": "补齐全部 49 项夜世界与扩展 64×64 WebP 图标（共 200 个），桌面小部件新增直达 App 按钮，App 内部全面升级为 Clash Command Center 视觉。",
+        "en": "Completed all 49 Builder Base icons (200 total 64×64 WebP icons), added direct Open App button on widget, and redesigned the Command Center UI."
+      },
+      "items": {
+        "zh": [
+          "新增 54 个高清 64×64 WebP 图标：夜世界全部 49 项建筑/兵种/英雄 + 探矿者、炼金术士、研究浓汤、时光钟塔药水及家乡城墙。",
+          "桌面小部件顶栏新增暗金铜质感 App 直达按钮，不摆桌面图标也能一键进入管理界面。",
+          "概览页 Hero 村落横幅、真实图标升级队列、2×2 帮手头像网格与交互式小部件预览卡。"
+        ],
+        "en": [
+          "Added 54 crisp 64×64 WebP icons covering all 49 Builder Base items plus Prospector, Alchemist, Study Soup, Clock Tower Potion, and Home Wall.",
+          "Added a bronze Open App button on the widget header alongside the golden Sync button.",
+          "Revamped in-app UI with Village Hero banner, real icon upgrade queue, 2×2 Helper avatar grid, and live widget preview cards."
+        ]
+      }
+    },
+    {
+      "tag": "v1.2.0-custom",
+      "version": "1.2.0-custom",
+      "versionCode": 5,
+      "date": "2026-11-30",
+      "latest": false,
+      "apkName": "ClashTimers-1.2.0-custom.apk",
+      "sizeBytes": 9526644,
+      "sha256": "8E7244A6CBB75F41AF5B5F14BD40E355D82FAF4FB7E1DCF04412E08EDC889FDF",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.2.0-custom",
+      "title": {
+        "zh": "部落倒计时定制版（四大帮手 + 夜世界 + 多小部件主题）",
+        "en": "Custom Edition (4 Helpers + Builder Base + Multi-Widget Themes)"
+      },
+      "summary": {
+        "zh": "基于 Kuswaa/clash-timers 二次开发：支持系统分享幂等同步、完整简体中文、全 4 名帮手与药水溢出预警、夜世界推演、多小部件独立绑定及国服/国际服双端适配。",
+        "en": "Forked from Kuswaa/clash-timers with System Share sync, Simplified Chinese, all 4 Helpers & boost waste alerts, Builder Base timers, multi-widget themes, and CN/Global support."
+      },
+      "items": {
+        "zh": [
+          "系统分享同步 & 幂等去重：游戏导出文本直接分享给 App 即可同步，自动对比 tag + timestamp 去重。",
+          "完整简体中文词库（255 项译名）与实时语言切换，同时适配国际服与腾讯国服包名。",
+          "追踪学徒/实验室助手/探矿者/炼金术士全 4 名帮手，新增药水/小吃/钟塔浪费预警与 3 个独立通知渠道。",
+          "支持夜世界（建筑大师 + 奥仔 + 10 级时光钟塔）、多小部件独立绑定（经典木纹/深空玄石/紧凑 Top3）与可选无障碍切回自动同步。"
+        ],
+        "en": [
+          "Android System Share sync with idempotent tag + timestamp deduplication.",
+          "Full Simplified Chinese translation (255 item names) and dual Global + CN Clash package support.",
+          "Tracks all 4 Helpers (Apprentice, Assistant, Prospector, Alchemist) with piecewise boost waste alerts and 3 notification channels.",
+          "Builder Base support (10× Clock Tower), per-widget multi-account binding & themes (Classic Wood / Obsidian / Compact Top3), and optional accessibility auto-sync."
+        ]
+      }
+    },
+    {
+      "tag": "v1.1.0",
+      "version": "1.1.0",
+      "versionCode": 4,
+      "date": "2026-11-17",
+      "latest": false,
+      "apkName": "ClashTimers-1.1.0.apk",
+      "sizeBytes": null,
+      "sha256": null,
+      "releaseUrl": "https://github.com/Kuswaa/clash-timers/releases/tag/v1.1.0",
+      "title": {
+        "zh": "哥布林研究员 + 研究浓汤 + 快捷磁贴 + 多账号分存",
+        "en": "Goblin Researcher, Study Soup, Quick Tile & Multi-Village"
+      },
+      "summary": {
+        "zh": "上游重要里程碑：支持哥布林研究员双研究、研究浓汤 4×、通知栏 Clash Sync 快捷磁贴、按村庄标签独立存档与 19 本基础数据。",
+        "en": "Upstream milestone: Goblin Researcher dual lab row, 4× Study Soup, Clash Sync Quick Settings tile, per-village tag storage, and TH19 base items."
+      },
+      "items": {
+        "zh": [
+          "支持事件期间实验室双队列（GOBLIN 行）与研究浓汤（Lab / Goblin / 战宠屋 4× 加速）。",
+          "新增通知栏「Clash Sync」快捷磁贴、未知物品本地自定义、完工时刻预览与多账号分存。"
+        ],
+        "en": [
+          "Dual Lab tracking for Goblin Researcher and 4× Study Soup button across Lab, Goblin Researcher, and Pet House.",
+          "Added Quick Settings 'Clash Sync' tile, local Unknown Items naming, finish time display, and multi-village storage."
+        ]
+      }
+    },
+    {
+      "tag": "v1.0.2",
+      "version": "1.0.2",
+      "versionCode": 3,
+      "date": "2026-11-03",
+      "latest": false,
+      "apkName": "ClashTimers-1.0.2.apk",
+      "sizeBytes": null,
+      "sha256": null,
+      "releaseUrl": "https://github.com/Kuswaa/clash-timers/releases/tag/v1.0.2",
+      "title": {
+        "zh": "Android 10 兼容性修复 & 离线计时核心初版",
+        "en": "Android 10 Compatibility Fix & Initial Public Release"
+      },
+      "summary": {
+        "zh": "首个 GitHub 公开版本，关闭 Release R8 混淆以解决 Android 10 启动崩溃，奠定离线分段计时与本地崩溃日志架构。",
+        "en": "First public GitHub release disabling R8 shrinking for Android 10 compatibility, establishing the offline piecewise timer and local crash reporter."
+      },
+      "items": {
+        "zh": [
+          "关闭 R8 代码优化以彻底兼容 Android 8.0–10 设备，确保长期稳定运行。",
+          "提供桌面工人/实验室/战宠倒计时小部件、剪贴板导出同步与药水/学徒推演。"
+        ],
+        "en": [
+          "Disabled R8 code shrinking/optimization for full Android 8.0–10 stability.",
+          "Core home-screen Builders/Lab/Pets countdown widget, clipboard export sync, and potion/apprentice math."
+        ]
+      }
+    }
+  ]
+}

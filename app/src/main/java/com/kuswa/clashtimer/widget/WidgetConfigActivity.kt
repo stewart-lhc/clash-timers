@@ -64,8 +64,11 @@ import com.kuswa.clashtimer.data.StateRepository
 import com.kuswa.clashtimer.data.Times
 import com.kuswa.clashtimer.ui.ClashButton
 import com.kuswa.clashtimer.ui.ClashButtonTone
+import com.kuswa.clashtimer.ui.ClashCanvasBackdrop
 import com.kuswa.clashtimer.ui.ClashCard
 import com.kuswa.clashtimer.ui.ClashCheckboxTile
+import com.kuswa.clashtimer.ui.ClashIconButton
+import com.kuswa.clashtimer.ui.ClashIconButtonStyle
 import com.kuswa.clashtimer.ui.ClashOutlinedText
 import com.kuswa.clashtimer.ui.ClashRadioTile
 import com.kuswa.clashtimer.ui.SectionHeaderRow
@@ -76,6 +79,8 @@ import com.kuswa.clashtimer.ui.theme.ClashDisplayFont
 import com.kuswa.clashtimer.ui.theme.ClashEmerald
 import com.kuswa.clashtimer.ui.theme.ClashGold
 import com.kuswa.clashtimer.ui.theme.ClashGoldBright
+import com.kuswa.clashtimer.ui.theme.ClashGoldDeep
+import com.kuswa.clashtimer.ui.theme.ClashInkDark
 import com.kuswa.clashtimer.ui.theme.ClashTheme
 import com.kuswa.clashtimer.ui.theme.ClashTimerTheme
 import kotlinx.coroutines.launch
@@ -104,8 +109,8 @@ class WidgetConfigActivity : ComponentActivity() {
         }
 
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
             ClashTimerTheme {
@@ -117,36 +122,46 @@ class WidgetConfigActivity : ComponentActivity() {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(palette.canvasTop)
+                                .background(Brush.verticalGradient(listOf(palette.dockTop, palette.dockBottom)))
                                 .statusBarsPadding(),
                         ) {
-                            Box(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
-                                    .padding(horizontal = 16.dp),
-                                contentAlignment = Alignment.Center,
+                                    .height(48.dp)
+                                    .padding(horizontal = 12.dp),
                             ) {
+                                ClashIconButton(
+                                    iconRes = R.drawable.ic_back,
+                                    contentDescription = stringResource(R.string.btn_cancel),
+                                    onClick = { finish() },
+                                    style = ClashIconButtonStyle.TONAL,
+                                    size = 30.dp,
+                                    iconSize = 15.dp,
+                                    onDarkBar = true,
+                                )
                                 Text(
                                     text = stringResource(R.string.config_title),
-                                    color = palette.textPrimary,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color(0xFFF7F1E6),
+                                    style = MaterialTheme.typography.headlineMedium,
                                     fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(0.75.dp)
-                                    .background(palette.dockRail),
+                                    .height(0.85.dp)
+                                    .background(palette.dockRail.copy(alpha = 0.55f)),
                             )
                         }
                     },
                 ) { padding ->
-                    Box(
+                    ClashCanvasBackdrop(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(palette.canvasTop)
                             .padding(padding)
                             .navigationBarsPadding(),
                     ) {
@@ -246,8 +261,8 @@ private fun WidgetConfigScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         ClashCard {
             SectionHeaderRow(
@@ -355,7 +370,7 @@ private fun WidgetConfigScreen(
                 tone = ClashButtonTone.GOLD,
                 modifier = Modifier.weight(1f),
             ) {
-                Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(painterResource(R.drawable.ic_check_mono), contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.btn_save_refresh))
             }

@@ -109,6 +109,12 @@
     <string name="event_starts_at">เริ่ม %1$s</string>
     <string name="event_active_rem">ใช้งาน · %1$s</string>
     <string name="event_blog_title">ข่าวทางการล่าสุด</string>
+    <string name="event_seasonal_title">กิจกรรมประจำฤดูกาลจำกัดเวลา</string>
+    <string name="event_cycles_title">รอบกิจกรรมประจำ</string>
+    <string name="event_cosmetics_toggle">สกินและฉากประจำฤดูกาล (%1$d)</string>
+    <string name="event_upcoming_in">อีก %1$s</string>
+    <string name="event_synced_at">อัปเดต %1$s</string>
+    <string name="event_refresh_cd">รีเฟรชกิจกรรม</string>
     <string name="event_short_gold_pass">บัตรทอง</string>
     <string name="event_short_cwl">ลีกวอร์</string>
     <string name="event_short_clan_games">เกมแคลน</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">จัดอันดับ</string>
+    <string name="event_full_ranked">ทัวร์นาเมนต์จัดอันดับรายสัปดาห์ (อ.–จ.)</string>
+    <string name="ranked_card_title">ลีกจัดอันดับ</string>
+    <string name="ranked_tier_label">ลีกปัจจุบัน</string>
+    <string name="ranked_weekly_quota">%1$d แมตช์/สัปดาห์</string>
+    <string name="ranked_daily_quota">%1$d แมตช์/วัน</string>
+    <string name="ranked_promo_demo_fmt">ท็อป %1$d%% ↑ · ล่าง %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">ท็อป %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">สูงสุด %1$s เหรียญ/สัปดาห์</string>
+    <string name="ranked_season_wins">ชนะบุก / ป้องกันซีซันนี้</string>
+    <string name="ranked_history_title">ประวัติซีซันจัดอันดับ</string>
+    <string name="ranked_history_empty">ยังไม่มีประวัติจัดอันดับรายสัปดาห์ API ทางการยังไม่เปิดเผยอันดับกลุ่ม 100 คนและจำนวนครั้งที่เหลือ</string>
+    <string name="ranked_cycle_active">กำลังแข่ง · เหลือ %1$s</string>
+    <string name="ranked_cycle_settling">กำลังสรุปผล · รอบถัดไปใน %1$s</string>
+    <string name="ranked_legend_career">ประวัติลีกตำนาน</string>
 </resources>

@@ -33,6 +33,15 @@ class GameCatalogAndProgressTest {
         assertTrue(catalog.data.zapQuake.earthquake.isNotEmpty())
         assertNotNull(catalog.achievementTiers("Games Champion"))
         assertTrue(catalog.starBonus(17).shiny > 0)
+        assertTrue("Expected >= 34 ranked league tiers, got ${catalog.data.leagueTiers.size}", catalog.data.leagueTiers.size >= 34)
+        val byName = catalog.rankedLeagueTier("Electro League 32")
+        val byId = catalog.rankedLeagueTier(id = 105000032)
+        assertNotNull(byName)
+        assertNotNull(byId)
+        assertEquals(18, byName!!.battleCount)
+        assertEquals(20, byName.promotePct)
+        assertEquals(3000, byName.maxWeeklyMedals)
+        assertEquals(byName, byId)
     }
 
     @Test

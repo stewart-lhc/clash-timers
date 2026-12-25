@@ -796,7 +796,55 @@
     "zh": "野蛮人弓箭手小队"
   },
   "giant wizard squad": {
-    "icon": "4000195",
+    "icon": "4000196",
     "zh": "巨人法师小队"
+  },
+  "wall breaker squad": {
+    "icon": "4000197",
+    "zh": "炸弹人小队"
+  },
+  "minion squad": {
+    "icon": "4000198",
+    "zh": "亡灵小队"
+  },
+  "balloon squad": {
+    "icon": "4000199",
+    "zh": "气球兵小队"
+  },
+  "golem witch squad": {
+    "icon": "4000200",
+    "zh": "女巫戈仑小队"
+  },
+  "hog rider squad": {
+    "icon": "4000201",
+    "zh": "野猪骑士小队"
+  },
+  "miner squad": {
+    "icon": "4000202",
+    "zh": "掘地矿工小队"
+  },
+  "healer squad": {
+    "icon": "4000203",
+    "zh": "天使小队"
+  },
+  "p.e.k.k.a titan squad": {
+    "icon": "4000204",
+    "zh": "皮卡泰坦小队"
+  },
+  "dragon squad": {
+    "icon": "4000205",
+    "zh": "飞龙小队"
+  },
+  "dragons squad": {
+    "icon": "4000205",
+    "zh": "飞龙小队"
+  },
+  "baby dragon squad": {
+    "icon": "4000206",
+    "zh": "飞龙宝宝小队"
+  },
+  "heroic spell": {
+    "icon": "26000153",
+    "zh": "英勇法术"
   }
 }

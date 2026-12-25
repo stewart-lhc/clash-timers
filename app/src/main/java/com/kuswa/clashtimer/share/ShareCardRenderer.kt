@@ -557,6 +557,9 @@ object ShareCardRenderer {
                 add((if (zh) "${bh}夜" else "BH$bh") to RibbonTone.ROYAL_BLUE)
             }
             add("Lv.${data.expLevel}" to RibbonTone.BRONZE)
+            data.leagueName?.takeIf { it.isNotBlank() }?.let {
+                add(it to RibbonTone.ELIXIR)
+            }
         }
         val pillPositions = layoutWrappedPills(
             items = pillItems,

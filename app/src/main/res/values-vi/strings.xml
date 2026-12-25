@@ -109,6 +109,12 @@
     <string name="event_starts_at">Bắt đầu %1$s</string>
     <string name="event_active_rem">Hoạt động · %1$s</string>
     <string name="event_blog_title">Tin tức chính thức mới nhất</string>
+    <string name="event_seasonal_title">Sự kiện mùa giới hạn thời gian</string>
+    <string name="event_cycles_title">Chu kỳ định kỳ</string>
+    <string name="event_cosmetics_toggle">Trang phục &amp; bối cảnh mùa (%1$d)</string>
+    <string name="event_upcoming_in">Sau %1$s</string>
+    <string name="event_synced_at">Cập nhật %1$s</string>
+    <string name="event_refresh_cd">Làm mới sự kiện</string>
     <string name="event_short_gold_pass">Vé Vàng</string>
     <string name="event_short_cwl">Giải Hội Chiến</string>
     <string name="event_short_clan_games">Trò chơi Hội</string>
@@ -577,4 +583,19 @@
     <string name="verify_row_done_desc">✓ Verified via Supercell API — badge unlocked on Resume posters</string>
     <string name="verify_btn">Verify</string>
     <string name="verify_recheck_btn">Re-verify</string>
+    <string name="event_short_ranked">Xếp hạng</string>
+    <string name="event_full_ranked">Giải xếp hạng hằng tuần (T3–T2)</string>
+    <string name="ranked_card_title">Giải đấu Xếp hạng</string>
+    <string name="ranked_tier_label">Hạng hiện tại</string>
+    <string name="ranked_weekly_quota">%1$d trận/tuần</string>
+    <string name="ranked_daily_quota">%1$d trận/ngày</string>
+    <string name="ranked_promo_demo_fmt">Top %1$d%% ↑ · Cuối %2$d%% ↓</string>
+    <string name="ranked_promo_only_fmt">Top %1$d%% ↑</string>
+    <string name="ranked_medals_cap_fmt">Tối đa %1$s Huy chương/tuần</string>
+    <string name="ranked_season_wins">Thắng Công / Thủ mùa này</string>
+    <string name="ranked_history_title">Lịch sử mùa Xếp hạng</string>
+    <string name="ranked_history_empty">Chưa có dữ liệu lưu trữ xếp hạng hằng tuần. API chính thức chưa mở thứ hạng nhóm 100 người và lượt tấn công còn lại.</string>
+    <string name="ranked_cycle_active">Đang diễn ra · còn %1$s</string>
+    <string name="ranked_cycle_settling">Đang tổng kết · mở sau %1$s</string>
+    <string name="ranked_legend_career">Sự nghiệp Huyền thoại</string>
 </resources>

@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="18dp"
-    android:height="18dp"
+    android:width="24dp"
+    android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M3,17v2h6v-2H3zM3,5v2h10V5H3zM13,21v-2h8v-2h-8v-2h-2v6h2zM7,9v2H3v2h4v2h2V9H7zM21,13v-2H11v2h10zM15,9h2V7h4V5h-4V3h-2v6z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.75"
+        android:strokeLineCap="round"
+        android:pathData="M4,7 H7 M11,7 H20 M4,12 H13 M17,12 H20 M4,17 H8 M12,17 H20" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.28"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.65"
+        android:pathData="M9,5.2 C10.0,5.2 10.8,6.0 10.8,7 C10.8,8.0 10.0,8.8 9,8.8 C8.0,8.8 7.2,8.0 7.2,7 C7.2,6.0 8.0,5.2 9,5.2 Z M15,10.2 C16.0,10.2 16.8,11.0 16.8,12 C16.8,13.0 16.0,13.8 15,13.8 C14.0,13.8 13.2,13.0 13.2,12 C13.2,11.0 14.0,10.2 15,10.2 Z M10,15.2 C11.0,15.2 11.8,16.0 11.8,17 C11.8,18.0 11.0,18.8 10,18.8 C9.0,18.8 8.2,18.0 8.2,17 C8.2,16.0 9.0,15.2 10,15.2 Z" />
 </vector>
