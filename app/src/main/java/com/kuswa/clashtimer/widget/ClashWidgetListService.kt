@@ -231,7 +231,7 @@ class ClashWidgetListService : RemoteViewsService() {
         }
 
         override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount(): Int = 3
+        override fun getViewTypeCount(): Int = 6
         override fun getItemId(position: Int): Long {
             val entry = entries.getOrNull(position) ?: return position.toLong()
             return WidgetListEntries.stableItemId(activeTag, entry, position)

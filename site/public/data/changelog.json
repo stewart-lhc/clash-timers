@@ -3,37 +3,66 @@
   "repoUrl": "https://github.com/stewart-lhc/clash-timers",
   "releases": [
     {
+      "tag": "v1.7.2-custom",
+      "version": "1.7.2-custom",
+      "versionCode": 17,
+      "date": "2026-12-26",
+      "latest": true,
+      "apkName": "CCBuddy-1.7.2-custom.apk",
+      "sizeBytes": 14672607,
+      "sha256": "F574B9D13D2EA688BDB5303D33CF25CA01F2CFD75B0C9DC8AA4A0FCEECD65BA6",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.7.2-custom",
+      "title": {
+        "zh": "桌面小部件账号切换大幅提速，点按即切更跟手",
+        "en": "Much Faster Home Widget Account Switching"
+      },
+      "summary": {
+        "zh": "深度优化桌面小部件多账号切换流畅度，切换速度提升约 5～6 倍，点按后几乎瞬间刷新出另一个村庄的升级列表，同时进一步降低日常耗电与内存占用。",
+        "en": "Major responsiveness boost for switching between accounts on your home-screen widget — roughly 5–6× faster with near-instant refresh and lower memory and battery usage."
+      },
+      "items": {
+        "zh": [
+          "多账号切换速度大幅提升：点按底部账号标签后几乎瞬间切换到另一个村庄，不再有近一秒的卡顿等待。",
+          "精简升级列表画面刷新：为普通升级项、已完工项目和特殊加速/提醒项目分别轻量化显示，滑屏与切换更顺滑。",
+          "减少重复读取与后台开销：切换账号时优先立即更新桌面画面，日常使用更省电、更稳定。"
+        ],
+        "en": [
+          "Significantly faster account switching: tapping another account tab now updates your village list almost instantly instead of taking nearly a second.",
+          "Streamlined upgrade row rendering for normal, completed, and boosted items to make switching and scrolling smoother.",
+          "Reduced repeated background work so switching updates the screen first while staying light on memory and battery."
+        ]
+      }
+    },
+    {
       "tag": "v1.7.1-custom",
       "version": "1.7.1-custom",
       "versionCode": 16,
       "date": "2026-12-26",
-      "latest": true,
+      "latest": false,
       "apkName": "CCBuddy-1.7.1-custom.apk",
       "sizeBytes": 14652903,
       "sha256": "EFA07F693318F528624E0E1ACA792CA1C35C190112A07F5F0248FCD3871AD173",
       "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.7.1-custom",
       "title": {
-        "zh": "修复 Android 17 / HyperOS 4 小部件账号切换卡死、内存泄漏与图标空白",
-        "en": "Fix Android 17 / HyperOS 4 Widget Switching Freeze, Memory Leak & Blank Icons"
+        "zh": "修复桌面小部件切换账号卡死与图标空白问题",
+        "en": "Fixed Home Widget Account Switching & Missing Icons"
       },
       "summary": {
-        "zh": "将 API 31+ 小部件列表迁移至 RemoteViews.RemoteCollectionItems 与稳定 ID，彻底消除 Android 17 位图内存泄漏与双推竞态；同时在构建期将 297 个小部件图标生成为 drawable-nodpi 资源并改用 setImageViewResource，根治 HyperOS 4 共享位图池仅 8 槽位导致的图标空白问题。",
-        "en": "Migrated API 31+ widget lists to RemoteViews.RemoteCollectionItems with stable FNV-1a IDs to eliminate Android 17 bitmap memory leaks and double-push races; generated 297 widget icons as drawable-nodpi resources loaded via setImageViewResource to fix HyperOS 4 blank row icons caused by the 8-slot SharedDecodedBitmaps cap."
+        "zh": "修复了新版系统上点击小部件切换账号时卡住不动、部分升级项目图标显示为空白方块的问题，同时改善了标签页点击手感与后台自动同步稳定性。",
+        "en": "Fixed home-screen widget account switching freezing on newer Android versions, resolved blank row icons on Xiaomi devices, and improved tab responsiveness and background sync reliability."
       },
       "items": {
         "zh": [
-          "修复 Android 17 小部件切换卡死与崩溃：API 31+ 改用 RemoteViews.RemoteCollectionItems 直推并启用 64 位 FNV-1a 稳定 ID，不再调用已废弃的 setRemoteAdapter(Intent) 与 notifyAppWidgetViewDataChanged，消除每次刷新 +133 KB 位图泄漏（实测 views_bitmap_memory 降至 0）与双推竞态。",
-          "根治 HyperOS 4 小部件图标空白：构建期自动从 assets/icons/ 生成 297 个 wicon_*.webp drawable-nodpi 资源（仓库无重复文件），行图标、哥布林图标与帮手角标优先走 setImageViewResource 加载（保留用户自定义图标覆盖），绕开 HyperOS 4 SharedDecodedBitmaps 8 槽位上限。",
-          "优化小部件时钟与点击稳定性：行时钟直接复用矢量资源 ic_clock；去除多余空 fill-in Intent；将账号标签页触控高度增至 34dp 并显式声明 clickable；点击处理补齐 Intent extra 兜底、原子化配置更新与详细日志。",
-          "修复后台在线同步闹钟无限顺延：WIDGET_TICK / switch / tab_scroll 刷新时仅在闹钟缺失时创建 ONLINE_SYNC，避免不断推迟 30 分钟同步周期。",
-          "补充单元测试覆盖 WidgetListEntries 双村/COMPACT_TOP3/空态、稳定 ID 跨账号不冲突及切换标签页 requestCode 唯一性，并在小米 13 Ultra（Android 17 / HyperOS 4）真机上连续交替切换 8 次及双账号高分辨率截屏核验通过。"
+          "修复多账号小部件点击切换时卡死、无法刷新出另一个账号的问题。",
+          "修复部分手机桌面上小部件内升级项目图标显示为空白方块的问题，所有建筑、英雄、法术、战宠及帮手图标现已清晰完整显示。",
+          "加大底部账号切换栏的点击区域，切换时不容易误触打开主界面。",
+          "修复频繁刷新桌面小部件时，后台自动同步可能被不断推迟的问题。"
         ],
         "en": [
-          "Fix Android 17 widget account-switching freeze & crash: Switched API 31+ widgets to RemoteViews.RemoteCollectionItems with deterministic 64-bit FNV-1a stable IDs, skipping deprecated setRemoteAdapter(Intent) and notifyAppWidgetViewDataChanged to eliminate the +133 KB/refresh bitmap leak (views_bitmap_memory now stays at 0) and double-push races.",
-          "Fix HyperOS 4 blank widget icons: Added a Gradle build-time task generating 297 wicon_*.webp drawable-nodpi resources from assets/icons/ (zero repo duplication) and loaded row icons, Goblin icon, and helper badges via setImageViewResource (preserving user custom icon overrides), bypassing HyperOS 4's 8-slot SharedDecodedBitmaps cap.",
-          "Improve clock icon & tap reliability: Used vector drawable ic_clock directly for running rows, dropped redundant empty fill-in intents, enlarged account tab hit targets to 34dp with explicit clickable attributes, and hardened tap handling with Intent extra fallbacks, atomic config writes, and diagnostic logging.",
-          "Fix sliding ONLINE_SYNC alarm: Preserved existing ONLINE_SYNC alarms during widget/switch/tab_scroll refreshes instead of perpetually deferring the 30-minute window.",
-          "Added unit tests for WidgetListEntries (dual-village, COMPACT_TOP3, empty), disjoint cross-account stable IDs, and unique switch-account request codes; verified live on Xiaomi 13 Ultra (Android 17 / HyperOS 4) across 8 alternating switches and high-res screenshots for both accounts."
+          "Fixed an issue where tapping another account tab on the home-screen widget could freeze and fail to switch.",
+          "Fixed blank icons appearing next to upgrade rows on certain launchers so all buildings, heroes, spells, pets, and helpers display clearly.",
+          "Enlarged the touch area of the bottom account tabs to make switching easier and prevent accidental app launches.",
+          "Fixed an issue where frequent widget refreshes could delay scheduled background sync updates."
         ]
       }
     },
@@ -48,29 +77,29 @@
       "sha256": "FBA42742A8AF3A8D624919537C399791CDFBFF0CB34A562EEE647273BB2F10AF",
       "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.7.0-custom",
       "title": {
-        "zh": "官方 2026 新 UI 全面重构 + 19 本全套图标 + 排位赛 & 双语活动",
-        "en": "Oct 2026 Clash UI Overhaul + Full TH19 Icons + Ranked & Seasonal Events"
+        "zh": "全新 2026 游戏风格界面 + 19 本全套图标 + 排位赛与活动日历",
+        "en": "2026 Clash UI Redesign + TH19 Icons + Ranked & Events Calendar"
       },
       "summary": {
-        "zh": "全面换装官方 2026 年 10 月石白浅色 / 暖胡桃深色 3D 质感 UI，补齐 19 本全套官方图标与 22 国语言映射，新增每周排位赛周期、37 个段位信息、双语官方动态与当季限时活动日历，并修复阵型库同步与时间排序。",
-        "en": "Complete Oct 2026 official Clash UI overhaul (Alabaster Stone Light & Warm Walnut Dark), full TH19 icon & 22-language dictionary coverage, Weekly Ranked Tournament & 37 league tiers, bilingual news & seasonal events, and Library sync/sorting fixes."
+        "zh": "全面换装全新石白浅色 / 暖胡桃深色双主题界面，补齐 19 本全套官方图标与多国语言名称，新增每周排位赛进度、全段位信息、中英双语官方动态与限时活动日历，并优化阵型配兵库更新与排序。",
+        "en": "Refreshed the entire app with Warm Walnut Dark and Alabaster Light themes, added complete TH19 icons and localized names, introduced weekly ranked tournament tracking, bilingual official news and seasonal events, and improved base/army library updates and sorting."
       },
       "items": {
         "zh": [
-          "官方 2026 新 UI 全面重构：采用雪花石白浅色与暖胡桃木深色双主题、3D 倒角卡片/按钮/徽章与 40+ 重绘矢量图标。",
-          "补齐 19 本（TH19）全套官方图标：新增 th_19.webp（116×128），更新 1000001.webp（19 本）与 1000010.webp（20 级城墙），补齐守卫神殿（1000105）、英勇法术（26000153）及全部 12 支小队（4000195–4000206）。",
-          "修复 22 种官方语言词库与映射：扩展 townHallIcon() 至 1–19 本，修正巨人法师小队与英勇法术误映射，并重新生成全 22 国语言字典。",
-          "每周排位赛与 37 段位体系：新增 UTC 排位赛周期追踪（周二–周一）、37 个官方排位段位、历届排位战绩扩展字段，并在首领名片海报中展示本地化段位徽章。",
-          "双语官方动态与当季限时活动：Worker 新增 D1 迁移与中英双语官方新闻/限时活动同步，活动日历区分「当季限时活动」与「常规循环活动」并支持本季皮肤与场景折叠展示。",
-          "阵型配兵库同步与排序优化：修复 Blueprint 同步与 GitHub Actions 定时批处理，新增 Clashly/aicoc 分片写入容灾，修复「最新」按真实时间排序并强化「推荐」时效权重。"
+          "全新界面视觉升级：采用贴合游戏风格的雪花石白浅色与暖胡桃木深色双主题，重绘立体卡片、按钮、徽章及 40 多枚图标。",
+          "补齐 19 本全套新图标：包含 19 本大本营、20 级城墙、守卫神殿、英勇法术以及全部新小队图标。",
+          "完善 22 种语言译名：修正部分新兵种与法术名称、图标错配问题。",
+          "新增每周排位赛与全 37 个段位信息：支持查看每周排位赛周期、历届排位战绩，并在首领简历海报中展示对应段位徽章。",
+          "新增双语官方动态与活动日历：清晰区分「当季限时活动」与「常规循环活动」，支持折叠查看本季皮肤与场景。",
+          "优化阵型与配兵库：修复部分阵型来源更新异常，修正「最新」按真实发布时间排序，并让「推荐」优先展示近期热门内容。"
         ],
         "en": [
-          "Official Oct 2026 Clash UI Overhaul: Alabaster Stone light and Warm Walnut dark themes, 3D bevelled cards/buttons/pills, and 40+ redesigned vector icons.",
-          "Complete TH19 Official Artwork: Added isometric th_19.webp (116×128), updated 1000001.webp (TH19) & 1000010.webp (Wall Lv20), and bundled Guardian Shrine (1000105), Heroic Spell (26000153), and all 12 TH19 Squads (4000195–4000206).",
-          "22-Language Dictionary & Mapping Fixes: Extended townHallIcon() to 1..19, fixed Giant Wizard Squad & Heroic Spell icon/name fallbacks, and regenerated all 22 official locale dictionaries.",
-          "Weekly Ranked Tournament & 37 League Tiers: Added UTC Tue–Mon cycle tracking, 37 official ranked tiers, expanded ranked history stats, and localized league badges on Resume posters.",
-          "Bilingual Official News & Seasonal Events: Added D1 migration and EN/ZH Supercell news/event syncing in Worker, surfaced in EventsCalendarSheet with seasonal vs. recurring sections and cosmetics toggle.",
-          "Library Sync & Sorting Improvements: Repaired Blueprint sync with scheduled GH Actions batching, added Clashly/aicoc chunked write fallback, fixed chronological newest sorting, and boosted recency weighting in recommended."
+          "Redesigned App Look: Introduced Alabaster Light and Warm Walnut Dark themes with 3D-styled cards, buttons, badges, and 40+ redrawn icons.",
+          "Complete TH19 Icon Coverage: Added artwork for Town Hall 19, Level 20 Walls, Guardian Shrine, Heroic Spell, and all new squads.",
+          "Improved 22-Language Support: Fixed several mismatched unit and spell names and icons across supported languages.",
+          "Weekly Ranked Tournament & All 37 Tiers: Added weekly cycle tracking, past ranked stats, and localized rank badges on Village Resume posters.",
+          "Bilingual News & Events Calendar: Clearly separates seasonal limited-time events from recurring events, with a toggle for current-season skins and sceneries.",
+          "Better Base & Army Library: Fixed missing updates from selected base sources, corrected chronological sorting under Newest, and prioritized recent picks under Recommended."
         ]
       }
     },

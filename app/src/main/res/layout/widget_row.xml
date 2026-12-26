@@ -16,6 +16,7 @@
         android:layout_height="match_parent"
         android:layout_margin="1.5dp"
         android:indeterminate="false"
+        android:indeterminateDrawable="@null"
         android:indeterminateOnly="false"
         android:max="1000"
         android:maxHeight="200dp"
@@ -31,6 +32,7 @@
         android:layout_height="match_parent"
         android:layout_margin="1.5dp"
         android:indeterminate="false"
+        android:indeterminateDrawable="@null"
         android:indeterminateOnly="false"
         android:max="1000"
         android:maxHeight="200dp"
@@ -59,7 +61,8 @@
                 android:layout_height="match_parent"
                 android:textColor="#CFC3B0"
                 android:textSize="9dp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <ImageView
                 android:id="@+id/row_icon"
@@ -67,7 +70,7 @@
                 android:layout_height="match_parent"
                 android:padding="1dp"
                 android:scaleType="fitCenter"
-                android:visibility="gone" />
+                android:visibility="visible" />
         </FrameLayout>
 
         <!-- Name area. The inner wrap_content row lets the name shrink (ellipsize) only when it

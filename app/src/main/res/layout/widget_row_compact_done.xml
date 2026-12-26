@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ultra-lean completed/idle row (5 views, 0 ProgressBars, 0 Chronometer, 0 ic_clock). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="25dp"
+    android:layout_marginBottom="2dp"
+    android:background="@drawable/row_done"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingEnd="23dp">
+
+    <ImageView
+        android:id="@+id/row_icon"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginStart="3dp"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/icon_slot"
+        android:padding="1.5dp"
+        android:scaleType="fitCenter" />
+
+    <TextView
+        android:id="@+id/row_name"
+        style="@style/WidgetText.Name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:textSize="12dp" />
+
+    <TextView
+        android:id="@+id/row_text"
+        style="@style/WidgetText.Time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:paddingEnd="4dp"
+        android:textSize="12dp" />
+
+    <ImageView
+        android:id="@+id/row_check"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:src="@drawable/ic_check"
+        android:visibility="gone" />
+</LinearLayout>

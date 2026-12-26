@@ -26,6 +26,37 @@ import kotlinx.serialization.json.Json
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "clash_timers")
 
+data class WidgetSnapshot(
+    val accounts: Accounts,
+    val configs: WidgetConfigs,
+    val settings: AppSettings,
+    val userItems: UserItems,
+)
+
+private class DecodedCache<T>(private val decode: (String?) -> T) {
+    @Volatile private var cachedRaw: String? = null
+    @Volatile private var cachedValue: T? = null
+    @Volatile private var initialized = false
+
+    fun get(raw: String?): T {
+        if (initialized && raw === cachedRaw) {
+            @Suppress("UNCHECKED_CAST")
+            return cachedValue as T
+        }
+        val value = decode(raw)
+        cachedRaw = raw
+        cachedValue = value
+        initialized = true
+        return value
+    }
+
+    fun prime(raw: String?, value: T) {
+        cachedRaw = raw
+        cachedValue = value
+        initialized = true
+    }
+}
+
 /**
  * All persisted state lives in one Preferences DataStore, each part a JSON string under its own key:
  * [Accounts] (one [AppState] per village tag, since 1.1), [AppSettings], the sync log and [UserItems].
@@ -38,21 +69,56 @@ class StateRepository(context: Context) {
     val accounts: Flow<Accounts> = store.data.map(::accountsOf).distinctUntilChanged()
     /** The account the widget shows (the most recently synced one). */
     val state: Flow<AppState> = accounts.map { it.currentState }.distinctUntilChanged()
-    val settings: Flow<AppSettings> = store.data.map { AppSettings.decode(it[SETTINGS]) }.distinctUntilChanged()
+    val settings: Flow<AppSettings> = store.data.map { settingsCache.get(it[SETTINGS]) }.distinctUntilChanged()
     val syncLog: Flow<SyncLog> = store.data.map { SyncLog.decode(it[SYNC_LOG]) }.distinctUntilChanged()
 
     suspend fun currentAccounts(): Accounts = accounts.first()
     suspend fun currentState(): AppState = state.first()
     suspend fun currentSettings(): AppSettings = settings.first()
 
+    suspend fun currentWidgetSnapshot(): WidgetSnapshot {
+        val prefs = store.data.first()
+        return WidgetSnapshot(
+            accounts = accountsOf(prefs),
+            configs = widgetConfigsCache.get(prefs[WIDGET_CONFIGS]),
+            settings = settingsCache.get(prefs[SETTINGS]),
+            userItems = userItemsCache.get(prefs[USER_ITEMS]),
+        )
+    }
+
+    /** Writes widget configs and optional active account in a single DataStore transaction. */
+    suspend fun saveWidgetSwitch(configs: WidgetConfigs, accounts: Accounts? = null) {
+        val encodedConfigs = configs.encode()
+        val encodedAccounts = accounts?.encode()
+        store.edit { prefs ->
+            prefs[WIDGET_CONFIGS] = encodedConfigs
+            if (encodedAccounts != null) {
+                prefs[ACCOUNTS] = encodedAccounts
+                prefs.remove(STATE)
+            }
+        }
+        widgetConfigsCache.prime(encodedConfigs, configs)
+        if (accounts != null && encodedAccounts != null) {
+            primeAccounts(encodedAccounts, accounts)
+        }
+    }
+
     /** Atomically read-modify-write all accounts; returns the value [transform] produced. */
     suspend fun <R> updateAccounts(transform: (Accounts) -> Pair<Accounts, R>): R {
         var result: R? = null
+        var nextEncoded: String? = null
+        var nextValue: Accounts? = null
         store.edit { prefs ->
             val (next, r) = transform(accountsOf(prefs))
-            prefs[ACCOUNTS] = next.encode()
+            val enc = next.encode()
+            prefs[ACCOUNTS] = enc
             prefs.remove(STATE) // migrated (1.0.x single state)
+            nextEncoded = enc
+            nextValue = next
             result = r
+        }
+        if (nextEncoded != null && nextValue != null) {
+            primeAccounts(nextEncoded, nextValue!!)
         }
         @Suppress("UNCHECKED_CAST")
         return result as R
@@ -66,7 +132,26 @@ class StateRepository(context: Context) {
         next to (r as R)
     }
 
-    private fun accountsOf(prefs: Preferences): Accounts = Accounts.load(prefs[ACCOUNTS], prefs[STATE])
+    private fun accountsOf(prefs: Preferences): Accounts {
+        val rawAccounts = prefs[ACCOUNTS]
+        val rawLegacy = prefs[STATE]
+        if (accountsInitialized && rawAccounts === cachedAccountsRaw && rawLegacy === cachedLegacyStateRaw) {
+            cachedAccountsValue?.let { return it }
+        }
+        val decoded = Accounts.load(rawAccounts, rawLegacy)
+        cachedAccountsRaw = rawAccounts
+        cachedLegacyStateRaw = rawLegacy
+        cachedAccountsValue = decoded
+        accountsInitialized = true
+        return decoded
+    }
+
+    private fun primeAccounts(rawAccounts: String?, value: Accounts) {
+        cachedAccountsRaw = rawAccounts
+        cachedLegacyStateRaw = null
+        cachedAccountsValue = value
+        accountsInitialized = true
+    }
 
     /** Appends to the on-screen sync log; never throws (it is diagnostics only). */
     suspend fun log(source: String, ok: Boolean?, message: String) {
@@ -80,24 +165,39 @@ class StateRepository(context: Context) {
 
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         var nextLang: com.kuswa.clashtimer.core.AppLanguage? = null
+        var nextEnc: String? = null
+        var nextObj: AppSettings? = null
         store.edit { prefs ->
-            val next = transform(AppSettings.decode(prefs[SETTINGS]))
-            prefs[SETTINGS] = next.encode()
+            val next = transform(settingsCache.get(prefs[SETTINGS]))
+            val enc = next.encode()
+            prefs[SETTINGS] = enc
+            nextEnc = enc
+            nextObj = next
             nextLang = next.language
         }
+        if (nextObj != null) settingsCache.prime(nextEnc, nextObj!!)
         nextLang?.let { LocaleController.setLanguage(appContext, it) }
     }
 
     /** Names and icons the player added on the "Unknown items" screen (all accounts share them). */
-    val userItems: Flow<UserItems> = store.data.map { UserItems.decode(it[USER_ITEMS]) }.distinctUntilChanged()
+    val userItems: Flow<UserItems> = store.data.map { userItemsCache.get(it[USER_ITEMS]) }.distinctUntilChanged()
 
     suspend fun currentUserItems(): UserItems = userItems.first()
 
     suspend fun updateUserItems(transform: (UserItems) -> UserItems) {
-        store.edit { prefs -> prefs[USER_ITEMS] = transform(UserItems.decode(prefs[USER_ITEMS])).encode() }
+        var nextEnc: String? = null
+        var nextObj: UserItems? = null
+        store.edit { prefs ->
+            val next = transform(userItemsCache.get(prefs[USER_ITEMS]))
+            val enc = next.encode()
+            prefs[USER_ITEMS] = enc
+            nextEnc = enc
+            nextObj = next
+        }
+        if (nextObj != null) userItemsCache.prime(nextEnc, nextObj!!)
     }
 
-    val widgetConfigs: Flow<WidgetConfigs> = store.data.map { WidgetConfigs.decode(it[WIDGET_CONFIGS]) }.distinctUntilChanged()
+    val widgetConfigs: Flow<WidgetConfigs> = store.data.map { widgetConfigsCache.get(it[WIDGET_CONFIGS]) }.distinctUntilChanged()
     val libraryFavorites: Flow<com.kuswa.clashtimer.core.LibraryFavorites> =
         store.data.map { com.kuswa.clashtimer.core.LibraryFavorites.decode(it[LIBRARY_FAVORITES]) }.distinctUntilChanged()
 
@@ -113,7 +213,16 @@ class StateRepository(context: Context) {
     suspend fun currentWidgetConfigs(): WidgetConfigs = widgetConfigs.first()
 
     suspend fun updateWidgetConfigs(transform: (WidgetConfigs) -> WidgetConfigs) {
-        store.edit { prefs -> prefs[WIDGET_CONFIGS] = transform(WidgetConfigs.decode(prefs[WIDGET_CONFIGS])).encode() }
+        var nextEnc: String? = null
+        var nextObj: WidgetConfigs? = null
+        store.edit { prefs ->
+            val next = transform(widgetConfigsCache.get(prefs[WIDGET_CONFIGS]))
+            val enc = next.encode()
+            prefs[WIDGET_CONFIGS] = enc
+            nextEnc = enc
+            nextObj = next
+        }
+        if (nextObj != null) widgetConfigsCache.prime(nextEnc, nextObj!!)
     }
 
     val eventsMeta: Flow<EventsMetaResponse?> =
@@ -232,6 +341,15 @@ class StateRepository(context: Context) {
         val WIDGET_CONFIGS = stringPreferencesKey("widget_configs_json")
         val LIBRARY_FAVORITES = stringPreferencesKey("library_favorites_json")
         val EVENTS_META = stringPreferencesKey("events_meta_json")
+
+        @Volatile private var cachedAccountsRaw: String? = null
+        @Volatile private var cachedLegacyStateRaw: String? = null
+        @Volatile private var cachedAccountsValue: Accounts? = null
+        @Volatile private var accountsInitialized = false
+
+        private val settingsCache = DecodedCache { AppSettings.decode(it) }
+        private val widgetConfigsCache = DecodedCache { WidgetConfigs.decode(it) }
+        private val userItemsCache = DecodedCache { UserItems.decode(it) }
     }
 }
 

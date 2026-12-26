@@ -57,6 +57,13 @@ data class WidgetAccountTab(
     val urgencyCrit: Boolean = false,
 )
 
+enum class WidgetRowLayoutKind {
+    FAST_STATIC,
+    DONE,
+    RICH,
+    WARN,
+}
+
 /** Maps one or more [WidgetModel]s onto the unified scrollable layout `widget_root_scrollable.xml`. */
 class WidgetRenderer(private val context: Context) {
 
@@ -175,7 +182,7 @@ class WidgetRenderer(private val context: Context) {
     ): RemoteViews.RemoteCollectionItems {
         val builder = RemoteViews.RemoteCollectionItems.Builder()
             .setHasStableIds(true)
-            .setViewTypeCount(3)
+            .setViewTypeCount(6)
         val elapsed = SystemClock.elapsedRealtime()
         entries.forEachIndexed { position, entry ->
             val view = when (entry) {
@@ -357,40 +364,53 @@ class WidgetRenderer(private val context: Context) {
         } else {
             model
         }
-        val v =RemoteViews(pkg, if (compact) R.layout.widget_row_compact else R.layout.widget_row)
         val iconPx = ((if (compact) 20 else 24) * density).roundToInt()
+        val ticking = live && style == CountdownStyle.TIME_LEFT && row.kind == RowKind.RUNNING
+        val segment = if (ticking) row.finishAt?.let { Countdown.segment(it, nowMs) } else null
 
-        var iconBound = false
-        for (id in row.iconIds) {
-            val key = id.toString()
-            if (icons.userIcon(key) != null) {
-                val userBmp = icons.bitmap(key, iconPx)
-                if (userBmp != null) {
-                    v.setImageViewBitmap(R.id.row_icon, userBmp)
-                    iconBound = true
-                    break
-                }
-            }
-            val resId = icons.drawableResId(key)
-            if (resId != 0) {
-                v.setImageViewResource(R.id.row_icon, resId)
-                iconBound = true
-                break
-            }
-            val bmp = icons.bitmap(key, iconPx)
-            if (bmp != null) {
-                v.setImageViewBitmap(R.id.row_icon, bmp)
-                iconBound = true
-                break
+        if (compact) {
+            return when (classifyCompactRow(row, hasTickingSegment = segment != null)) {
+                WidgetRowLayoutKind.DONE -> renderCompactDoneRow(row, iconPx)
+                WidgetRowLayoutKind.FAST_STATIC -> renderCompactFastStaticRow(
+                    row = row,
+                    iconPx = iconPx,
+                    style = style,
+                    widgetId = widgetId,
+                    useFillInIntent = useFillInIntent,
+                    accountTag = accountTag,
+                    attachEmptyFillIn = attachEmptyFillIn,
+                )
+                WidgetRowLayoutKind.RICH -> renderCompactRichOrWarnRow(
+                    layoutRes = R.layout.widget_row_compact,
+                    isWarn = false,
+                    row = row,
+                    iconPx = iconPx,
+                    style = style,
+                    segment = segment,
+                    elapsed = elapsed,
+                    widgetId = widgetId,
+                    useFillInIntent = useFillInIntent,
+                    accountTag = accountTag,
+                    attachEmptyFillIn = attachEmptyFillIn,
+                )
+                WidgetRowLayoutKind.WARN -> renderCompactRichOrWarnRow(
+                    layoutRes = R.layout.widget_row_compact_warn,
+                    isWarn = true,
+                    row = row,
+                    iconPx = iconPx,
+                    style = style,
+                    segment = segment,
+                    elapsed = elapsed,
+                    widgetId = widgetId,
+                    useFillInIntent = useFillInIntent,
+                    accountTag = accountTag,
+                    attachEmptyFillIn = attachEmptyFillIn,
+                )
             }
         }
-        if (!iconBound) {
-            // No icon file (e.g. a new TH19 item): a generic category icon, not initials (plan 1.1 §4).
-            v.setImageViewResource(R.id.row_icon, fallbackDrawable(row.fallbackIcon))
-        }
-        v.setViewVisibility(R.id.row_icon, View.VISIBLE)
-        v.setViewVisibility(R.id.row_initials, View.GONE)
 
+        val v = RemoteViews(pkg, R.layout.widget_row)
+        bindRowIcon(v, row, iconPx)
         if (row.goblin) {
             v.setViewVisibility(R.id.row_goblin, View.VISIBLE)
             v.setTextViewText(R.id.row_goblin_text, row.strings.goblinTag)
@@ -409,10 +429,8 @@ class WidgetRenderer(private val context: Context) {
             }
         } else {
             v.setViewVisibility(R.id.row_goblin, View.GONE)
-            v.setViewVisibility(R.id.row_goblin_icon, View.GONE)
         }
         v.setTextViewText(R.id.row_name, row.name)
-        // Finished rows show just the name (e.g. "Inferno Tower   Completed ✓").
         val level = row.levelText?.takeIf { row.kind == RowKind.RUNNING }
         v.setViewVisibility(R.id.row_arrow, if (level != null && row.showArrow) View.VISIBLE else View.GONE)
         if (level != null) {
@@ -435,17 +453,12 @@ class WidgetRenderer(private val context: Context) {
                     v.setViewVisibility(R.id.row_waste_badge, View.VISIBLE)
                     v.setTextViewText(R.id.row_waste_badge, waste.badgeText)
                 } else {
-                    v.setInt(R.id.row, "setBackgroundResource", R.drawable.row_slot)
                     v.setViewVisibility(R.id.row_fill, View.VISIBLE)
                     v.setProgressBar(R.id.row_fill, 1000, pct, false)
                     v.setViewVisibility(R.id.row_fill_warn, View.GONE)
                     v.setViewVisibility(R.id.row_waste_badge, View.GONE)
                 }
                 v.setViewVisibility(R.id.row_clock, View.VISIBLE)
-                v.setImageViewResource(R.id.row_clock, R.drawable.ic_clock)
-                // Ticking seconds only for "Time left"; finish times are static text (no seconds).
-                val ticking = live && style == CountdownStyle.TIME_LEFT
-                val segment = if (ticking) row.finishAt?.let { Countdown.segment(it, nowMs) } else null
                 if (segment != null) {
                     v.setViewVisibility(R.id.row_chrono, View.VISIBLE)
                     v.setViewVisibility(R.id.row_text, View.GONE)
@@ -472,6 +485,157 @@ class WidgetRenderer(private val context: Context) {
             }
         }
 
+        bindHelperButton(v, row, compact = false, widgetId = widgetId, useFillInIntent = useFillInIntent, accountTag = accountTag, attachEmptyFillIn = attachEmptyFillIn)
+        return v
+    }
+
+    private fun renderCompactDoneRow(row: WidgetRow, iconPx: Int): RemoteViews {
+        val v = RemoteViews(pkg, R.layout.widget_row_compact_done)
+        bindRowIcon(v, row, iconPx)
+        v.setTextViewText(R.id.row_name, row.name)
+        v.setTextViewText(R.id.row_text, row.staticStatus)
+        if (row.kind == RowKind.COMPLETED) {
+            v.setViewVisibility(R.id.row_check, View.VISIBLE)
+        }
+        return v
+    }
+
+    private fun renderCompactFastStaticRow(
+        row: WidgetRow,
+        iconPx: Int,
+        style: CountdownStyle,
+        widgetId: Int,
+        useFillInIntent: Boolean,
+        accountTag: String?,
+        attachEmptyFillIn: Boolean,
+    ): RemoteViews {
+        val v = RemoteViews(pkg, R.layout.widget_row_compact_fast)
+        bindRowIcon(v, row, iconPx)
+        v.setTextViewText(R.id.row_name, buildStyledName(row))
+        v.setProgressBar(R.id.row_fill, 1000, (row.progress * 1000).roundToInt(), false)
+        v.setTextViewText(R.id.row_text, row.statusText(style))
+        if (row.button == RowButton.LINK && row.jobKey != null) {
+            if (useFillInIntent) {
+                v.setOnClickFillInIntent(R.id.row_btn, tapFillInIntent(WidgetActions.HELPER, row.jobKey, widgetId, accountTag))
+            } else {
+                v.setOnClickPendingIntent(R.id.row_btn, tapIntent(WidgetActions.HELPER, row.jobKey, widgetId, accountTag))
+            }
+        } else {
+            v.setViewVisibility(R.id.row_btn, View.INVISIBLE)
+            if (useFillInIntent && attachEmptyFillIn) {
+                v.setOnClickFillInIntent(R.id.row_btn, Intent())
+            }
+        }
+        return v
+    }
+
+    private fun renderCompactRichOrWarnRow(
+        layoutRes: Int,
+        isWarn: Boolean,
+        row: WidgetRow,
+        iconPx: Int,
+        style: CountdownStyle,
+        segment: Countdown.Segment?,
+        elapsed: Long,
+        widgetId: Int,
+        useFillInIntent: Boolean,
+        accountTag: String?,
+        attachEmptyFillIn: Boolean,
+    ): RemoteViews {
+        val v = RemoteViews(pkg, layoutRes)
+        bindRowIcon(v, row, iconPx)
+        if (row.goblin) {
+            v.setViewVisibility(R.id.row_goblin, View.VISIBLE)
+            v.setTextViewText(R.id.row_goblin_text, row.strings.goblinTag)
+            val goblinResId = icons.drawableResId("goblin")
+            if (goblinResId != 0) {
+                v.setImageViewResource(R.id.row_goblin_icon, goblinResId)
+                v.setViewVisibility(R.id.row_goblin_icon, View.VISIBLE)
+            } else {
+                val goblinBmp = icons.bitmap("goblin", (11 * density).roundToInt())
+                if (goblinBmp != null) {
+                    v.setImageViewBitmap(R.id.row_goblin_icon, goblinBmp)
+                    v.setViewVisibility(R.id.row_goblin_icon, View.VISIBLE)
+                }
+            }
+        }
+        v.setTextViewText(R.id.row_name, row.name)
+        val level = row.levelText
+        if (level != null) {
+            if (!row.showArrow) v.setViewVisibility(R.id.row_arrow, View.GONE)
+            v.setTextViewText(R.id.row_level, level)
+        } else {
+            v.setViewVisibility(R.id.row_arrow, View.GONE)
+            v.setViewVisibility(R.id.row_level, View.GONE)
+        }
+        val pct = (row.progress * 1000).roundToInt()
+        if (isWarn) {
+            v.setProgressBar(R.id.row_fill_warn, 1000, pct, false)
+            row.wasteWarning?.let { v.setTextViewText(R.id.row_waste_badge, it.badgeText) }
+        } else {
+            v.setProgressBar(R.id.row_fill, 1000, pct, false)
+        }
+        if (segment != null) {
+            v.setViewVisibility(R.id.row_chrono, View.VISIBLE)
+            v.setViewVisibility(R.id.row_text, View.GONE)
+            v.setChronometer(R.id.row_chrono, elapsed + segment.chronometerMs, segment.format, true)
+            v.setChronometerCountDown(R.id.row_chrono, true)
+        } else {
+            v.setTextViewText(R.id.row_text, row.statusText(style))
+        }
+        bindHelperButton(v, row, compact = true, widgetId = widgetId, useFillInIntent = useFillInIntent, accountTag = accountTag, attachEmptyFillIn = attachEmptyFillIn)
+        return v
+    }
+
+    private fun bindRowIcon(v: RemoteViews, row: WidgetRow, iconPx: Int) {
+        for (id in row.iconIds) {
+            val key = id.toString()
+            if (icons.userIcon(key) != null) {
+                val userBmp = icons.bitmap(key, iconPx)
+                if (userBmp != null) {
+                    v.setImageViewBitmap(R.id.row_icon, userBmp)
+                    return
+                }
+            }
+            val resId = icons.drawableResId(key)
+            if (resId != 0) {
+                v.setImageViewResource(R.id.row_icon, resId)
+                return
+            }
+            val bmp = icons.bitmap(key, iconPx)
+            if (bmp != null) {
+                v.setImageViewBitmap(R.id.row_icon, bmp)
+                return
+            }
+        }
+        v.setImageViewResource(R.id.row_icon, fallbackDrawable(row.fallbackIcon))
+    }
+
+    private fun buildStyledName(row: WidgetRow): CharSequence {
+        val level = row.levelText ?: return row.name
+        val sb = SpannableStringBuilder(row.name)
+        val sepStart = sb.length
+        sb.append(if (row.showArrow) " → " else " ")
+        if (row.showArrow) {
+            sb.setSpan(ForegroundColorSpan(COLOR_ARROW_GREEN), sepStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(AbsoluteSizeSpan(10, true), sepStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val lvlStart = sb.length
+        sb.append(level)
+        sb.setSpan(ForegroundColorSpan(COLOR_LEVEL_CREAM), lvlStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(AbsoluteSizeSpan(10, true), lvlStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return sb
+    }
+
+    private fun bindHelperButton(
+        v: RemoteViews,
+        row: WidgetRow,
+        compact: Boolean,
+        widgetId: Int,
+        useFillInIntent: Boolean,
+        accountTag: String?,
+        attachEmptyFillIn: Boolean,
+    ) {
         if (row.button != RowButton.NONE && row.jobKey != null) {
             if (useFillInIntent) {
                 v.setOnClickFillInIntent(R.id.row_btn, tapFillInIntent(WidgetActions.HELPER, row.jobKey, widgetId, accountTag))
@@ -481,31 +645,17 @@ class WidgetRenderer(private val context: Context) {
         } else if (useFillInIntent && attachEmptyFillIn) {
             v.setOnClickFillInIntent(R.id.row_btn, Intent())
         }
-        v.setViewVisibility(
-            R.id.row_recurrent,
-            if (row.helperRecurrent && (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT)) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            },
-        )
+        if (row.helperRecurrent && (row.button == RowButton.APPRENTICE || row.button == RowButton.LAB_ASSISTANT)) {
+            v.setViewVisibility(R.id.row_recurrent, View.VISIBLE)
+        }
         when (row.button) {
             RowButton.NONE -> {
                 v.setViewVisibility(R.id.row_btn, View.INVISIBLE)
-                v.setViewVisibility(R.id.row_btn_icon, View.GONE)
-                v.setViewVisibility(R.id.row_btn_text, View.GONE)
             }
             RowButton.LINK -> {
-                v.setViewVisibility(R.id.row_btn, View.VISIBLE)
-                v.setInt(R.id.row_btn, "setBackgroundResource", R.drawable.btn_plus)
-                v.setViewVisibility(R.id.row_btn_icon, View.GONE)
-                v.setViewVisibility(R.id.row_btn_text, View.VISIBLE)
-                v.setTextViewText(R.id.row_btn_text, "+")
-                v.setTextColor(R.id.row_btn_text, COLOR_WHITE)
-                v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, if (compact) 13f else 15f)
+                // XML defaults already match LINK (btn_plus background, white "+" text).
             }
             RowButton.APPRENTICE, RowButton.LAB_ASSISTANT -> {
-                v.setViewVisibility(R.id.row_btn, View.VISIBLE)
                 v.setInt(R.id.row_btn, "setBackgroundResource", R.drawable.btn_helper)
                 val name = if (row.button == RowButton.APPRENTICE) "apprentice" else "lab_assistant"
                 val hasUser = icons.userIcon(name) != null
@@ -521,8 +671,6 @@ class WidgetRenderer(private val context: Context) {
                         v.setViewVisibility(R.id.row_btn_icon, View.VISIBLE)
                         v.setViewVisibility(R.id.row_btn_text, View.GONE)
                     } else {
-                        v.setViewVisibility(R.id.row_btn_icon, View.GONE)
-                        v.setViewVisibility(R.id.row_btn_text, View.VISIBLE)
                         v.setTextViewText(R.id.row_btn_text, "H")
                         v.setTextColor(R.id.row_btn_text, COLOR_SYNC_TEXT)
                         v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
@@ -530,7 +678,6 @@ class WidgetRenderer(private val context: Context) {
                 }
             }
         }
-        return v
     }
 
     @DrawableRes
@@ -641,6 +788,16 @@ class WidgetRenderer(private val context: Context) {
         private const val COLOR_DOT_ACTIVE_CRIT = 0xFFA81810.toInt()
         private const val COLOR_DOT_ACTIVE_WARN = 0xFF7A4200.toInt()
         private const val COLOR_DOT_INACTIVE_CRIT = 0xFFFF6B5E.toInt()
+        private const val COLOR_ARROW_GREEN = 0xFF8BE858.toInt()
+        private const val COLOR_LEVEL_CREAM = 0xFFFFF7E6.toInt()
+
+        fun classifyCompactRow(row: WidgetRow, hasTickingSegment: Boolean): WidgetRowLayoutKind = when {
+            row.kind == RowKind.COMPLETED || row.kind == RowKind.IDLE -> WidgetRowLayoutKind.DONE
+            row.wasteWarning != null -> WidgetRowLayoutKind.WARN
+            !hasTickingSegment && !row.goblin && (row.button == RowButton.LINK || row.button == RowButton.NONE) ->
+                WidgetRowLayoutKind.FAST_STATIC
+            else -> WidgetRowLayoutKind.RICH
+        }
 
         private val CLOCK_TODAY: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
         private val CLOCK_OTHER_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT)

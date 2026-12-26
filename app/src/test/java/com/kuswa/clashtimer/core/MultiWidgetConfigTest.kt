@@ -3,6 +3,8 @@ package com.kuswa.clashtimer.core
 import com.kuswa.clashtimer.widget.TapCodes
 import com.kuswa.clashtimer.widget.WidgetListEntries
 import com.kuswa.clashtimer.widget.WidgetListEntry
+import com.kuswa.clashtimer.widget.WidgetRenderer
+import com.kuswa.clashtimer.widget.WidgetRowLayoutKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -255,6 +257,55 @@ class MultiWidgetConfigTest {
         assertTrue(idsA1.none { it == Long.MIN_VALUE || it == -1L })
         assertTrue(idsB.none { it == Long.MIN_VALUE || it == -1L })
         assertTrue(idsA1.intersect(idsB.toSet()).isEmpty())
+    }
+
+    @Test
+    fun classifyCompactRowSelectsFastestLeanLayout() {
+        fun row(
+            kind: RowKind = RowKind.RUNNING,
+            button: RowButton = RowButton.LINK,
+            goblin: Boolean = false,
+            waste: BoostWasteInfo? = null,
+        ) = WidgetRow(
+            kind = kind,
+            name = "Wizard Tower",
+            levelText = "15",
+            showArrow = true,
+            iconIds = listOf(1000012),
+            initials = "WT",
+            finishAt = 1_700_003_600L,
+            remaining = 3600,
+            progress = 0.5f,
+            button = button,
+            goblin = goblin,
+            jobKey = "k1",
+            fallbackIcon = FallbackIcon.BUILDING,
+            strings = EnglishCoreStrings,
+            wasteWarning = waste,
+        )
+
+        // Normal static running row with LINK or NONE uses FAST_STATIC
+        assertEquals(WidgetRowLayoutKind.FAST_STATIC, WidgetRenderer.classifyCompactRow(row(button = RowButton.LINK), hasTickingSegment = false))
+        assertEquals(WidgetRowLayoutKind.FAST_STATIC, WidgetRenderer.classifyCompactRow(row(button = RowButton.NONE), hasTickingSegment = false))
+
+        // Completed and Idle rows use DONE (0 ProgressBars)
+        assertEquals(WidgetRowLayoutKind.DONE, WidgetRenderer.classifyCompactRow(row(kind = RowKind.COMPLETED, button = RowButton.NONE), hasTickingSegment = false))
+        assertEquals(WidgetRowLayoutKind.DONE, WidgetRenderer.classifyCompactRow(row(kind = RowKind.IDLE, button = RowButton.NONE), hasTickingSegment = false))
+
+        // Waste warning uses WARN (single warning ProgressBar)
+        val warn = BoostWasteInfo(
+            wastedWallSec = 600,
+            wastedSavedSec = 5400,
+            wastedBoostTypes = setOf(BoostType.BUILDER_POTION),
+            boostEndsAt = 1_700_004_200L,
+        )
+        assertEquals(WidgetRowLayoutKind.WARN, WidgetRenderer.classifyCompactRow(row(waste = warn), hasTickingSegment = false))
+
+        // Helper badge, goblin tag, or live ticking chronometer uses RICH
+        assertEquals(WidgetRowLayoutKind.RICH, WidgetRenderer.classifyCompactRow(row(button = RowButton.APPRENTICE), hasTickingSegment = false))
+        assertEquals(WidgetRowLayoutKind.RICH, WidgetRenderer.classifyCompactRow(row(button = RowButton.LAB_ASSISTANT), hasTickingSegment = false))
+        assertEquals(WidgetRowLayoutKind.RICH, WidgetRenderer.classifyCompactRow(row(goblin = true), hasTickingSegment = false))
+        assertEquals(WidgetRowLayoutKind.RICH, WidgetRenderer.classifyCompactRow(row(), hasTickingSegment = true))
     }
 
     @Test

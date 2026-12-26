@@ -13,10 +13,19 @@ import android.util.Log
 import com.kuswa.clashtimer.MainActivity
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AccountNotices
+import com.kuswa.clashtimer.core.Accounts
 import com.kuswa.clashtimer.core.AlertSeverity
+import com.kuswa.clashtimer.core.AppSettings
+import com.kuswa.clashtimer.core.AppState
+import com.kuswa.clashtimer.core.CoreStrings
+import com.kuswa.clashtimer.core.NameMap
 import com.kuswa.clashtimer.core.PriorityAlerts
+import com.kuswa.clashtimer.core.UpgradeTimes
 import com.kuswa.clashtimer.core.VillageScope
 import com.kuswa.clashtimer.core.WidgetActions
+import com.kuswa.clashtimer.core.WidgetConfig
+import com.kuswa.clashtimer.core.WidgetConfigs
+import com.kuswa.clashtimer.core.WidgetModel
 import com.kuswa.clashtimer.core.WidgetModelBuilder
 import com.kuswa.clashtimer.core.WidgetSchedule
 import com.kuswa.clashtimer.data.LocaleController
@@ -105,50 +114,24 @@ class ClashWidgetReceiver : AppWidgetProvider() {
                     Log.w(TAG, "switch_account ignored: missing tag (wid=$wid arg=$arg)")
                     return@runAsync
                 }
-                val accounts = repo.currentAccounts()
                 if (wid != null) {
-                    var updatedCfgIsAll = false
-                    var matched = false
-                    repo.updateWidgetConfigs { current ->
-                        val cfg = current.configFor(wid)
-                        val pool = cfg.resolvedTags(accounts)
-                        if (rowTag in pool || rowTag in accounts.byTag) {
-                            matched = true
-                            val next = cfg.withActiveAccount(rowTag, pool)
-                            updatedCfgIsAll = next.isAllAccounts
-                            current.withConfig(next)
-                        } else {
-                            current
-                        }
-                    }
-                    if (!matched) {
-                        Log.w(TAG, "switch_account unknown tag=$rowTag for wid=$wid (known=${accounts.byTag.keys})")
-                        return@runAsync
-                    }
-                    if (updatedCfgIsAll && rowTag in accounts.byTag) {
-                        repo.updateAccounts { it.copy(current = rowTag) to Unit }
-                    }
-                    Log.i(TAG, "switch_account wid=$wid -> $rowTag")
-                    WidgetUpdater.updateWidget(app, wid, "switch")
-                } else if (rowTag in accounts.byTag) {
-                    repo.updateAccounts { it.copy(current = rowTag) to Unit }
-                    Log.i(TAG, "switch_account all -> $rowTag")
-                    WidgetUpdater.updateAll(app, "switch")
+                    WidgetUpdater.switchAccountFast(app, wid, rowTag)
                 } else {
-                    Log.w(TAG, "switch_account unknown tag=$rowTag (known=${accounts.byTag.keys})")
+                    val accounts = repo.currentAccounts()
+                    if (rowTag in accounts.byTag) {
+                        repo.updateAccounts { it.copy(current = rowTag) to Unit }
+                        Log.i(TAG, "switch_account all -> $rowTag")
+                        WidgetUpdater.updateAll(app, "switch")
+                    } else {
+                        Log.w(TAG, "switch_account unknown tag=$rowTag (known=${accounts.byTag.keys})")
+                    }
                 }
                 return@runAsync
             }
             if (action == WidgetActions.TAB_PAGE) {
                 if (wid != null) {
                     val delta = if (arg == "prev") -1 else 1
-                    val accounts = repo.currentAccounts()
-                    repo.updateWidgetConfigs { current ->
-                        val cfg = current.configFor(wid)
-                        val pool = cfg.resolvedTags(accounts)
-                        current.withConfig(cfg.shiftTabWindow(pool, delta))
-                    }
-                    WidgetUpdater.updateWidget(app, wid, "tab_scroll")
+                    WidgetUpdater.shiftTabWindowFast(app, wid, delta)
                 }
                 return@runAsync
             }
@@ -236,11 +219,191 @@ class ClashWidgetReceiver : AppWidgetProvider() {
 object WidgetUpdater {
     private const val TAG = "ClashWidget"
 
+    private data class UrgencyCacheKey(
+        val tag: String,
+        val exportJson: String?,
+        val online: Any?,
+        val boosts: Any,
+        val links: Any,
+        val minuteBucket: Long,
+    )
+
+    private data class CachedUrgency(val value: AlertSeverity?)
+
+    private val urgencyCache = java.util.concurrent.ConcurrentHashMap<UrgencyCacheKey, CachedUrgency>()
+
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, ClashWidgetReceiver::class.java))
 
     /** One refresh at a time: taps, alarms and syncs arriving together queue up instead of racing. */
     private val lock = Mutex()
+
+    /**
+     * Push-first account switch: reads cached snapshot once, renders & pushes the target widget
+     * immediately BEFORE disk persistence, then persists configs + current account in a single
+     * DataStore transaction and skips unrelated notices/alarms.
+     */
+    suspend fun switchAccountFast(context: Context, widgetId: Int, rowTag: String): Int = lock.withLock {
+        val app = context.applicationContext
+        val repo = StateRepository(app)
+        return try {
+            val snap = repo.currentWidgetSnapshot()
+            val cfg = snap.configs.configFor(widgetId)
+            val pool = cfg.resolvedTags(snap.accounts)
+            if (rowTag !in pool && rowTag !in snap.accounts.byTag) {
+                Log.w(TAG, "switch_account unknown tag=$rowTag for wid=$widgetId (known=${snap.accounts.byTag.keys})")
+                return@withLock -1
+            }
+            val nextCfg = cfg.withActiveAccount(rowTag, pool)
+            val nextConfigs = snap.configs.withConfig(nextCfg)
+            val nextAccounts = if (nextCfg.isAllAccounts && rowTag in snap.accounts.byTag && snap.accounts.current != rowTag) {
+                snap.accounts.copy(current = rowTag)
+            } else {
+                null
+            }
+            val activeAccounts = nextAccounts ?: snap.accounts
+            val nextRedrawMs = renderAndPushWidget(
+                app = app,
+                widgetId = widgetId,
+                cfg = nextCfg,
+                accounts = activeAccounts,
+                settings = snap.settings,
+                userNames = snap.userItems.names,
+                source = "switch",
+            )
+            repo.saveWidgetSwitch(nextConfigs, nextAccounts)
+            nextRedrawMs?.let { WidgetAlarm.scheduleRedraw(app, it) }
+            Log.i(TAG, "switch_account wid=$widgetId -> $rowTag")
+            1
+        } catch (t: Throwable) {
+            Log.e(TAG, "switch_account failed wid=$widgetId tag=$rowTag", t)
+            -1
+        }
+    }
+
+    suspend fun shiftTabWindowFast(context: Context, widgetId: Int, delta: Int): Int = lock.withLock {
+        val app = context.applicationContext
+        val repo = StateRepository(app)
+        return try {
+            val snap = repo.currentWidgetSnapshot()
+            val cfg = snap.configs.configFor(widgetId)
+            val pool = cfg.resolvedTags(snap.accounts)
+            val nextCfg = cfg.shiftTabWindow(pool, delta)
+            val nextConfigs = snap.configs.withConfig(nextCfg)
+            renderAndPushWidget(
+                app = app,
+                widgetId = widgetId,
+                cfg = nextCfg,
+                accounts = snap.accounts,
+                settings = snap.settings,
+                userNames = snap.userItems.names,
+                source = "tab_scroll",
+            )
+            repo.saveWidgetSwitch(nextConfigs, accounts = null)
+            1
+        } catch (t: Throwable) {
+            Log.e(TAG, "tab_scroll failed wid=$widgetId", t)
+            -1
+        }
+    }
+
+    private fun cachedUrgency(
+        tag: String,
+        st: AppState?,
+        nick: String,
+        settings: AppSettings,
+        names: NameMap,
+        times: UpgradeTimes,
+        now: Long,
+        strings: CoreStrings,
+    ): AlertSeverity? {
+        if (st == null) return null
+        if (urgencyCache.size > 64) urgencyCache.clear()
+        val key = UrgencyCacheKey(tag, st.exportJson, st.online, st.boosts, st.links, now / 60)
+        urgencyCache[key]?.let { return it.value }
+        val tabSettings = settings.copy(
+            playerName = nick,
+            villageScope = VillageScope.MIXED,
+            liveCountdown = true,
+        )
+        val tabModel = WidgetModelBuilder.build(st, tabSettings, names, times, now, strings = strings)
+        val computed = PriorityAlerts.accountUrgency(tabModel, st.online, now)
+        urgencyCache[key] = CachedUrgency(computed)
+        return computed
+    }
+
+    private fun renderAndPushWidget(
+        app: Context,
+        widgetId: Int,
+        cfg: WidgetConfig,
+        accounts: Accounts,
+        settings: AppSettings,
+        userNames: Map<Int, String>,
+        source: String,
+    ): Long? {
+        val locCtx = LocaleController.wrap(app)
+        val strings = LocaleController.coreStrings(locCtx)
+        val names = Names.get(locCtx).withUser(userNames)
+        val times = Times.get(app)
+        val nowMs = System.currentTimeMillis()
+        val now = nowMs / 1000
+        val pool = cfg.resolvedTags(accounts)
+        val activeTag = cfg.resolvedActiveTag(accounts)
+        val state = activeTag?.let(accounts.byTag::get) ?: accounts.unsynced
+        val effectiveSettings = settings.copy(
+            playerName = if (activeTag != null) accounts.displayLabel(activeTag, settings.displayName(strings), strings)
+            else settings.displayName(strings),
+            villageScope = VillageScope.MIXED,
+            liveCountdown = true,
+        )
+        val model = WidgetModelBuilder.build(state, effectiveSettings, names, times, now, strings = strings)
+        val nextRedrawMs = WidgetSchedule.nextUpdateMs(model, nowMs, true, settings.countdownStyle)
+        val window = cfg.visibleTabWindow(pool)
+        val tabs = window.tags.map { tag ->
+            val st = accounts.byTag[tag]
+            val nick = accounts.displayLabel(tag, settings.displayName(strings), strings)
+            val thShort = st?.export?.townHallLevel?.let { "${strings.thShort(it)} · " } ?: ""
+            val urgency = if (tag == activeTag) {
+                PriorityAlerts.accountUrgency(model, st?.online, now)
+            } else {
+                cachedUrgency(tag, st, nick, settings, names, times, now, strings)
+            }
+            WidgetAccountTab(
+                tag = tag,
+                nickname = nick,
+                shortSub = "$thShort$tag",
+                active = tag == activeTag,
+                hasUrgent = urgency == AlertSeverity.CRITICAL ||
+                    urgency == AlertSeverity.WARNING ||
+                    urgency == AlertSeverity.READY,
+                urgencyCrit = urgency == AlertSeverity.CRITICAL,
+            )
+        }
+        val listEntries = WidgetListEntries.build(model, cfg, activeTag, state, now, strings)
+        val rv = WidgetRenderer(locCtx).renderSingleWithSwitcher(
+            model = model,
+            config = cfg,
+            availableCount = pool.size,
+            accountTabs = tabs,
+            needsPaging = window.needsPaging,
+            online = state.online,
+            listEntries = listEntries,
+            countdownStyle = settings.countdownStyle,
+            nowMs = nowMs,
+            activeAccountTag = activeTag,
+        )
+        val manager = AppWidgetManager.getInstance(app)
+        manager.updateAppWidget(widgetId, rv)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            manager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_list)
+        }
+        Log.i(
+            TAG,
+            "updated wid=$widgetId source=$source activeTag=$activeTag player=${model.playerName} entries=${listEntries.size} sdk=${Build.VERSION.SDK_INT}",
+        )
+        return nextRedrawMs
+    }
 
     /**
      * Everything that follows a change or an alarm: re-renders every placed widget (first, so a tap
@@ -269,12 +432,13 @@ object WidgetUpdater {
         val app = context.applicationContext
         val repo = StateRepository(app)
         return try {
-            val accounts = repo.currentAccounts()
-            val configs = repo.currentWidgetConfigs()
-            val settings = repo.currentSettings()
+            val snap = repo.currentWidgetSnapshot()
+            val accounts = snap.accounts
+            val configs = snap.configs
+            val settings = snap.settings
             val locCtx = LocaleController.wrap(app)
             val strings = LocaleController.coreStrings(locCtx)
-            val names = Names.load(locCtx)
+            val names = Names.get(locCtx).withUser(snap.userItems.names)
             val times = Times.get(app)
             val nowMs = System.currentTimeMillis()
             val now = nowMs / 1000
@@ -308,19 +472,11 @@ object WidgetUpdater {
                             val st = accounts.byTag[tag]
                             val nick = accounts.displayLabel(tag, settings.displayName(strings), strings)
                             val thShort = st?.export?.townHallLevel?.let { "${strings.thShort(it)} · " } ?: ""
-                            val tabModel = if (tag == activeTag) {
-                                model
-                            } else if (st != null) {
-                                val tabSettings = settings.copy(
-                                    playerName = nick,
-                                    villageScope = VillageScope.MIXED,
-                                    liveCountdown = true,
-                                )
-                                WidgetModelBuilder.build(st, tabSettings, names, times, now, strings = strings)
+                            val urgency = if (tag == activeTag) {
+                                PriorityAlerts.accountUrgency(model, st?.online, now)
                             } else {
-                                null
+                                cachedUrgency(tag, st, nick, settings, names, times, now, strings)
                             }
-                            val urgency = PriorityAlerts.accountUrgency(tabModel, st?.online, now)
                             WidgetAccountTab(
                                 tag = tag,
                                 nickname = nick,
