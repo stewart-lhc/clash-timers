@@ -30,8 +30,8 @@ android {
         minSdk = 26
         targetSdk = 37
         // Bump both for every release; a lower versionCode can't install over a higher one.
-        versionCode = 15
-        versionName = "1.7.0-custom"
+        versionCode = 16
+        versionName = "1.7.1-custom"
         // Shown in crash reports (crash/CrashReporter.kt). R8 is off in every build (see release below).
         manifestPlaceholders["r8"] = "off"
 
@@ -115,6 +115,63 @@ abstract class ArchiveReleaseTask : DefaultTask() {
         src.copyTo(latestApkOut.get().asFile, overwrite = true)
         logger.lifecycle("APK -> ${apkOut.get().asFile}")
         logger.lifecycle("Latest APK -> ${latestApkOut.get().asFile}")
+    }
+}
+
+/**
+ * Copies widget-used icons from `app/src/main/assets/icons/` into generated
+ * `res/drawable-nodpi/wicon_<name>.<ext>` resources so RemoteViews can use
+ * `setImageViewResource(...)` instead of Binder bitmaps (avoiding HyperOS 4's
+ * 8-slot `SharedDecodedBitmaps` cap and Android 17 `views_bitmap_memory` leak).
+ */
+abstract class GenerateWidgetIconDrawablesTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconsDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputResDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val outRoot = outputResDir.get().asFile
+        val drawableDir = File(outRoot, "drawable-nodpi")
+        if (drawableDir.exists()) {
+            drawableDir.deleteRecursively()
+        }
+        drawableDir.mkdirs()
+
+        val allowedNamed = setOf("apprentice", "lab_assistant", "goblin")
+        val digitsOnly = Regex("^[0-9]+$")
+        val validExt = setOf("webp", "png")
+
+        val files = iconsDir.get().asFile.listFiles()?.sortedBy { it.name }.orEmpty()
+        var copied = 0
+        for (file in files) {
+            if (!file.isFile) continue
+            val ext = file.extension.lowercase()
+            if (ext !in validExt) continue
+            val base = file.nameWithoutExtension.lowercase()
+            if (!digitsOnly.matches(base) && base !in allowedNamed) continue
+            val target = File(drawableDir, "wicon_${base}.$ext")
+            file.copyTo(target, overwrite = true)
+            copied++
+        }
+        logger.lifecycle("Generated $copied widget icon drawables -> $drawableDir")
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val taskName = "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}WidgetIconDrawables"
+        val genTask = tasks.register<GenerateWidgetIconDrawablesTask>(taskName) {
+            iconsDir.set(layout.projectDirectory.dir("src/main/assets/icons"))
+            outputResDir.set(layout.buildDirectory.dir("generated/res/widgetIcons/${variant.name}"))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(
+            genTask,
+            GenerateWidgetIconDrawablesTask::outputResDir,
+        )
     }
 }
 

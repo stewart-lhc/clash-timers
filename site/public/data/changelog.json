@@ -3,11 +3,46 @@
   "repoUrl": "https://github.com/stewart-lhc/clash-timers",
   "releases": [
     {
+      "tag": "v1.7.1-custom",
+      "version": "1.7.1-custom",
+      "versionCode": 16,
+      "date": "2026-12-26",
+      "latest": true,
+      "apkName": "CCBuddy-1.7.1-custom.apk",
+      "sizeBytes": 14652903,
+      "sha256": "EFA07F693318F528624E0E1ACA792CA1C35C190112A07F5F0248FCD3871AD173",
+      "releaseUrl": "https://github.com/stewart-lhc/clash-timers/releases/tag/v1.7.1-custom",
+      "title": {
+        "zh": "修复 Android 17 / HyperOS 4 小部件账号切换卡死、内存泄漏与图标空白",
+        "en": "Fix Android 17 / HyperOS 4 Widget Switching Freeze, Memory Leak & Blank Icons"
+      },
+      "summary": {
+        "zh": "将 API 31+ 小部件列表迁移至 RemoteViews.RemoteCollectionItems 与稳定 ID，彻底消除 Android 17 位图内存泄漏与双推竞态；同时在构建期将 297 个小部件图标生成为 drawable-nodpi 资源并改用 setImageViewResource，根治 HyperOS 4 共享位图池仅 8 槽位导致的图标空白问题。",
+        "en": "Migrated API 31+ widget lists to RemoteViews.RemoteCollectionItems with stable FNV-1a IDs to eliminate Android 17 bitmap memory leaks and double-push races; generated 297 widget icons as drawable-nodpi resources loaded via setImageViewResource to fix HyperOS 4 blank row icons caused by the 8-slot SharedDecodedBitmaps cap."
+      },
+      "items": {
+        "zh": [
+          "修复 Android 17 小部件切换卡死与崩溃：API 31+ 改用 RemoteViews.RemoteCollectionItems 直推并启用 64 位 FNV-1a 稳定 ID，不再调用已废弃的 setRemoteAdapter(Intent) 与 notifyAppWidgetViewDataChanged，消除每次刷新 +133 KB 位图泄漏（实测 views_bitmap_memory 降至 0）与双推竞态。",
+          "根治 HyperOS 4 小部件图标空白：构建期自动从 assets/icons/ 生成 297 个 wicon_*.webp drawable-nodpi 资源（仓库无重复文件），行图标、哥布林图标与帮手角标优先走 setImageViewResource 加载（保留用户自定义图标覆盖），绕开 HyperOS 4 SharedDecodedBitmaps 8 槽位上限。",
+          "优化小部件时钟与点击稳定性：行时钟直接复用矢量资源 ic_clock；去除多余空 fill-in Intent；将账号标签页触控高度增至 34dp 并显式声明 clickable；点击处理补齐 Intent extra 兜底、原子化配置更新与详细日志。",
+          "修复后台在线同步闹钟无限顺延：WIDGET_TICK / switch / tab_scroll 刷新时仅在闹钟缺失时创建 ONLINE_SYNC，避免不断推迟 30 分钟同步周期。",
+          "补充单元测试覆盖 WidgetListEntries 双村/COMPACT_TOP3/空态、稳定 ID 跨账号不冲突及切换标签页 requestCode 唯一性，并在小米 13 Ultra（Android 17 / HyperOS 4）真机上连续交替切换 8 次及双账号高分辨率截屏核验通过。"
+        ],
+        "en": [
+          "Fix Android 17 widget account-switching freeze & crash: Switched API 31+ widgets to RemoteViews.RemoteCollectionItems with deterministic 64-bit FNV-1a stable IDs, skipping deprecated setRemoteAdapter(Intent) and notifyAppWidgetViewDataChanged to eliminate the +133 KB/refresh bitmap leak (views_bitmap_memory now stays at 0) and double-push races.",
+          "Fix HyperOS 4 blank widget icons: Added a Gradle build-time task generating 297 wicon_*.webp drawable-nodpi resources from assets/icons/ (zero repo duplication) and loaded row icons, Goblin icon, and helper badges via setImageViewResource (preserving user custom icon overrides), bypassing HyperOS 4's 8-slot SharedDecodedBitmaps cap.",
+          "Improve clock icon & tap reliability: Used vector drawable ic_clock directly for running rows, dropped redundant empty fill-in intents, enlarged account tab hit targets to 34dp with explicit clickable attributes, and hardened tap handling with Intent extra fallbacks, atomic config writes, and diagnostic logging.",
+          "Fix sliding ONLINE_SYNC alarm: Preserved existing ONLINE_SYNC alarms during widget/switch/tab_scroll refreshes instead of perpetually deferring the 30-minute window.",
+          "Added unit tests for WidgetListEntries (dual-village, COMPACT_TOP3, empty), disjoint cross-account stable IDs, and unique switch-account request codes; verified live on Xiaomi 13 Ultra (Android 17 / HyperOS 4) across 8 alternating switches and high-res screenshots for both accounts."
+        ]
+      }
+    },
+    {
       "tag": "v1.7.0-custom",
       "version": "1.7.0-custom",
       "versionCode": 15,
       "date": "2026-12-25",
-      "latest": true,
+      "latest": false,
       "apkName": "CCBuddy-1.7.0-custom.apk",
       "sizeBytes": 13341476,
       "sha256": "FBA42742A8AF3A8D624919537C399791CDFBFF0CB34A562EEE647273BB2F10AF",

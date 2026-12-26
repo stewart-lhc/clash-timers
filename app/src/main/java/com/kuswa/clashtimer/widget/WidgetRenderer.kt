@@ -17,6 +17,7 @@ import android.util.LruCache
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
+import androidx.annotation.RequiresApi
 import com.kuswa.clashtimer.MainActivity
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AlertSeverity
@@ -31,6 +32,7 @@ import com.kuswa.clashtimer.core.PriorityAlert
 import com.kuswa.clashtimer.core.PriorityAlerts
 import com.kuswa.clashtimer.core.RowButton
 import com.kuswa.clashtimer.core.RowKind
+import com.kuswa.clashtimer.core.TimeCalibration
 import com.kuswa.clashtimer.core.WidgetActions
 import com.kuswa.clashtimer.core.WidgetConfig
 import com.kuswa.clashtimer.core.WidgetModel
@@ -77,6 +79,10 @@ class WidgetRenderer(private val context: Context) {
         accountTabs: List<WidgetAccountTab> = emptyList(),
         needsPaging: Boolean = false,
         online: OnlineAccountSnapshot? = null,
+        listEntries: List<WidgetListEntry> = emptyList(),
+        countdownStyle: CountdownStyle = CountdownStyle.TIME_LEFT,
+        nowMs: Long = System.currentTimeMillis(),
+        activeAccountTag: String? = model.accountTag,
     ): RemoteViews {
         val wid = config.widgetId
         val strings = model.strings
@@ -140,10 +146,63 @@ class WidgetRenderer(private val context: Context) {
         rv.setTextViewText(R.id.foot_line1, model.footerLeft.firstOrNull()?.text ?: "")
         rv.setTextViewText(R.id.foot_right, model.footerRight)
 
-        @Suppress("DEPRECATION")
-        rv.setRemoteAdapter(R.id.widget_list, ClashWidgetListService.serviceIntent(context, wid))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            rv.setRemoteAdapter(
+                R.id.widget_list,
+                buildCollectionItems(
+                    entries = listEntries,
+                    widgetId = wid,
+                    activeAccountTag = activeAccountTag,
+                    countdownStyle = countdownStyle,
+                    nowMs = nowMs,
+                ),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            rv.setRemoteAdapter(R.id.widget_list, ClashWidgetListService.serviceIntent(context, wid))
+        }
         rv.setPendingIntentTemplate(R.id.widget_list, tapTemplateIntent(wid))
         return rv
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun buildCollectionItems(
+        entries: List<WidgetListEntry>,
+        widgetId: Int,
+        activeAccountTag: String?,
+        countdownStyle: CountdownStyle,
+        nowMs: Long,
+    ): RemoteViews.RemoteCollectionItems {
+        val builder = RemoteViews.RemoteCollectionItems.Builder()
+            .setHasStableIds(true)
+            .setViewTypeCount(3)
+        val elapsed = SystemClock.elapsedRealtime()
+        entries.forEachIndexed { position, entry ->
+            val view = when (entry) {
+                is WidgetListEntry.Section -> RemoteViews(pkg, R.layout.widget_list_section).apply {
+                    setTextViewText(R.id.section_title, entry.title)
+                }
+                is WidgetListEntry.Item -> renderRow(
+                    model = entry.row,
+                    compact = true,
+                    live = true,
+                    style = countdownStyle,
+                    nowMs = TimeCalibration.effectiveNowMs(nowMs, entry.timeOffsetSec),
+                    elapsed = elapsed,
+                    widgetId = widgetId,
+                    useFillInIntent = true,
+                    attachEmptyFillIn = false,
+                    accountTag = entry.accountTag,
+                )
+                is WidgetListEntry.AlertBanner -> renderAlertBannerRow(
+                    alert = entry.alert,
+                    widgetId = widgetId,
+                    useFillInIntent = true,
+                )
+            }
+            builder.addItem(WidgetListEntries.stableItemId(activeAccountTag, entry, position), view)
+        }
+        return builder.build()
     }
 
     private fun renderPriorityStrip(
@@ -289,6 +348,7 @@ class WidgetRenderer(private val context: Context) {
         widgetId: Int = 0,
         useFillInIntent: Boolean = false,
         accountTag: String? = null,
+        attachEmptyFillIn: Boolean = true,
     ): RemoteViews {
         // The model already marks a row done Finish.GRACE_SEC early. This also covers a model built a
         // moment before this render, so a chronometer is never started at or past its finish.
@@ -300,10 +360,31 @@ class WidgetRenderer(private val context: Context) {
         val v =RemoteViews(pkg, if (compact) R.layout.widget_row_compact else R.layout.widget_row)
         val iconPx = ((if (compact) 20 else 24) * density).roundToInt()
 
-        val icon = row.iconIds.firstNotNullOfOrNull { icons.bitmap(it.toString(), iconPx) }
-        if (icon != null) {
-            v.setImageViewBitmap(R.id.row_icon, icon)
-        } else {
+        var iconBound = false
+        for (id in row.iconIds) {
+            val key = id.toString()
+            if (icons.userIcon(key) != null) {
+                val userBmp = icons.bitmap(key, iconPx)
+                if (userBmp != null) {
+                    v.setImageViewBitmap(R.id.row_icon, userBmp)
+                    iconBound = true
+                    break
+                }
+            }
+            val resId = icons.drawableResId(key)
+            if (resId != 0) {
+                v.setImageViewResource(R.id.row_icon, resId)
+                iconBound = true
+                break
+            }
+            val bmp = icons.bitmap(key, iconPx)
+            if (bmp != null) {
+                v.setImageViewBitmap(R.id.row_icon, bmp)
+                iconBound = true
+                break
+            }
+        }
+        if (!iconBound) {
             // No icon file (e.g. a new TH19 item): a generic category icon, not initials (plan 1.1 §4).
             v.setImageViewResource(R.id.row_icon, fallbackDrawable(row.fallbackIcon))
         }
@@ -313,12 +394,18 @@ class WidgetRenderer(private val context: Context) {
         if (row.goblin) {
             v.setViewVisibility(R.id.row_goblin, View.VISIBLE)
             v.setTextViewText(R.id.row_goblin_text, row.strings.goblinTag)
-            val goblinBmp = icons.bitmap("goblin", (11 * density).roundToInt())
-            if (goblinBmp != null) {
-                v.setImageViewBitmap(R.id.row_goblin_icon, goblinBmp)
+            val goblinResId = icons.drawableResId("goblin")
+            if (goblinResId != 0) {
+                v.setImageViewResource(R.id.row_goblin_icon, goblinResId)
                 v.setViewVisibility(R.id.row_goblin_icon, View.VISIBLE)
             } else {
-                v.setViewVisibility(R.id.row_goblin_icon, View.GONE)
+                val goblinBmp = icons.bitmap("goblin", (11 * density).roundToInt())
+                if (goblinBmp != null) {
+                    v.setImageViewBitmap(R.id.row_goblin_icon, goblinBmp)
+                    v.setViewVisibility(R.id.row_goblin_icon, View.VISIBLE)
+                } else {
+                    v.setViewVisibility(R.id.row_goblin_icon, View.GONE)
+                }
             }
         } else {
             v.setViewVisibility(R.id.row_goblin, View.GONE)
@@ -355,12 +442,7 @@ class WidgetRenderer(private val context: Context) {
                     v.setViewVisibility(R.id.row_waste_badge, View.GONE)
                 }
                 v.setViewVisibility(R.id.row_clock, View.VISIBLE)
-                val clockBmp = icons.bitmap("clock", (12 * density).roundToInt())
-                if (clockBmp != null) {
-                    v.setImageViewBitmap(R.id.row_clock, clockBmp)
-                } else {
-                    v.setImageViewResource(R.id.row_clock, R.drawable.ic_clock)
-                }
+                v.setImageViewResource(R.id.row_clock, R.drawable.ic_clock)
                 // Ticking seconds only for "Time left"; finish times are static text (no seconds).
                 val ticking = live && style == CountdownStyle.TIME_LEFT
                 val segment = if (ticking) row.finishAt?.let { Countdown.segment(it, nowMs) } else null
@@ -396,7 +478,7 @@ class WidgetRenderer(private val context: Context) {
             } else {
                 v.setOnClickPendingIntent(R.id.row_btn, tapIntent(WidgetActions.HELPER, row.jobKey, widgetId, accountTag))
             }
-        } else if (useFillInIntent) {
+        } else if (useFillInIntent && attachEmptyFillIn) {
             v.setOnClickFillInIntent(R.id.row_btn, Intent())
         }
         v.setViewVisibility(
@@ -426,17 +508,25 @@ class WidgetRenderer(private val context: Context) {
                 v.setViewVisibility(R.id.row_btn, View.VISIBLE)
                 v.setInt(R.id.row_btn, "setBackgroundResource", R.drawable.btn_helper)
                 val name = if (row.button == RowButton.APPRENTICE) "apprentice" else "lab_assistant"
-                val badge = icons.bitmap(name, ((if (compact) 19 else 22) * density).roundToInt())
-                if (badge != null) {
-                    v.setImageViewBitmap(R.id.row_btn_icon, badge)
+                val hasUser = icons.userIcon(name) != null
+                val resId = if (hasUser) 0 else icons.drawableResId(name)
+                if (resId != 0) {
+                    v.setImageViewResource(R.id.row_btn_icon, resId)
                     v.setViewVisibility(R.id.row_btn_icon, View.VISIBLE)
                     v.setViewVisibility(R.id.row_btn_text, View.GONE)
                 } else {
-                    v.setViewVisibility(R.id.row_btn_icon, View.GONE)
-                    v.setViewVisibility(R.id.row_btn_text, View.VISIBLE)
-                    v.setTextViewText(R.id.row_btn_text, "H")
-                    v.setTextColor(R.id.row_btn_text, COLOR_SYNC_TEXT)
-                    v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
+                    val badge = icons.bitmap(name, ((if (compact) 19 else 22) * density).roundToInt())
+                    if (badge != null) {
+                        v.setImageViewBitmap(R.id.row_btn_icon, badge)
+                        v.setViewVisibility(R.id.row_btn_icon, View.VISIBLE)
+                        v.setViewVisibility(R.id.row_btn_text, View.GONE)
+                    } else {
+                        v.setViewVisibility(R.id.row_btn_icon, View.GONE)
+                        v.setViewVisibility(R.id.row_btn_text, View.VISIBLE)
+                        v.setTextViewText(R.id.row_btn_text, "H")
+                        v.setTextColor(R.id.row_btn_text, COLOR_SYNC_TEXT)
+                        v.setTextViewTextSize(R.id.row_btn_text, android.util.TypedValue.COMPLEX_UNIT_DIP, 10f)
+                    }
                 }
             }
         }
@@ -482,8 +572,19 @@ class WidgetRenderer(private val context: Context) {
         val intent = Intent(context, ClashWidgetReceiver::class.java)
             .setAction(ClashWidgetReceiver.ACTION_TAP)
             .setData(uri)
+            .putExtra(ClashWidgetReceiver.EXTRA_TAP_ACTION, action)
+            .putExtra(ClashWidgetReceiver.EXTRA_TAP_ARG, arg)
+            .apply {
+                if (widgetId != 0) putExtra(ClashWidgetReceiver.EXTRA_TAP_WIDGET_ID, widgetId)
+                if (!accountTag.isNullOrBlank()) putExtra(ClashWidgetReceiver.EXTRA_TAP_TAG, accountTag)
+            }
+        val codeArg = if (action == WidgetActions.SWITCH_ACCOUNT && !accountTag.isNullOrBlank()) {
+            "$arg/$accountTag"
+        } else {
+            arg
+        }
         return PendingIntent.getBroadcast(
-            context, TapCodes.requestCode(action, arg, widgetId), intent,
+            context, TapCodes.requestCode(action, codeArg, widgetId), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
@@ -568,6 +669,7 @@ class WidgetIcons private constructor(private val context: Context) {
     }
 
     private val cache = LruCache<String, Bitmap>(320)
+    private val resIdCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     /** Icons the player picked on the "Unknown items" screen: `files/user_icons/<id>.webp`. */
     private val userDir: File get() = File(context.filesDir, USER_DIR)
@@ -575,6 +677,21 @@ class WidgetIcons private constructor(private val context: Context) {
     fun hasBundled(name: String): Boolean = EXTENSIONS.any { "$name.$it" in available }
 
     fun userIcon(name: String): File? = File(userDir, "$name.webp").takeIf { it.isFile }
+
+    @android.annotation.SuppressLint("DiscouragedApi")
+    fun drawableResId(name: String): Int {
+        val normalized = name.lowercase(Locale.ROOT)
+        if (!VALID_RES_KEY.matches(normalized)) return 0
+        resIdCache[normalized]?.let { return it }
+        val resName = "wicon_$normalized"
+        val res = context.resources
+        var id = res.getIdentifier(resName, "drawable", context.packageName)
+        if (id == 0 && context.packageName != "com.kuswa.clashtimer") {
+            id = res.getIdentifier(resName, "drawable", "com.kuswa.clashtimer")
+        }
+        resIdCache[normalized] = id
+        return id
+    }
 
     /**
      * The player's icon for [name] if there is one (it beats the bundled one), else
@@ -634,6 +751,7 @@ class WidgetIcons private constructor(private val context: Context) {
 
     companion object {
         private val EXTENSIONS = listOf("webp", "png")
+        private val VALID_RES_KEY = Regex("^[a-z0-9_]+$")
         private const val USER_DIR = "user_icons"
         const val USER_ICON_PX = 64
 

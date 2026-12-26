@@ -277,9 +277,10 @@
                 android:id="@+id/account_tab_prev"
                 style="@style/WidgetSmallSans"
                 android:layout_width="22dp"
-                android:layout_height="28dp"
+                android:layout_height="34dp"
                 android:layout_marginEnd="3dp"
                 android:background="@drawable/widget_tab_arrow"
+                android:clickable="true"
                 android:text="‹"
                 android:textColor="#FFD24A"
                 android:textSize="14dp"
@@ -293,13 +294,14 @@
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_tab_inactive"
+                android:clickable="true"
                 android:gravity="center"
-                android:minHeight="28dp"
+                android:minHeight="34dp"
                 android:orientation="vertical"
                 android:paddingStart="4dp"
-                android:paddingTop="2dp"
+                android:paddingTop="3dp"
                 android:paddingEnd="4dp"
-                android:paddingBottom="2dp"
+                android:paddingBottom="3dp"
                 android:visibility="gone">
 
                 <TextView
@@ -307,7 +309,9 @@
                     style="@style/WidgetSmallSans"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="false"
                     android:ellipsize="end"
+                    android:focusable="false"
                     android:textColor="#FFF7E6"
                     android:textSize="10.5dp"
                     android:textStyle="bold" />
@@ -317,7 +321,9 @@
                     style="@style/WidgetSmallSans"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="false"
                     android:ellipsize="end"
+                    android:focusable="false"
                     android:textColor="#C4AF92"
                     android:textSize="8dp" />
             </LinearLayout>
@@ -329,13 +335,14 @@
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_tab_inactive"
+                android:clickable="true"
                 android:gravity="center"
-                android:minHeight="28dp"
+                android:minHeight="34dp"
                 android:orientation="vertical"
                 android:paddingStart="4dp"
-                android:paddingTop="2dp"
+                android:paddingTop="3dp"
                 android:paddingEnd="4dp"
-                android:paddingBottom="2dp"
+                android:paddingBottom="3dp"
                 android:visibility="gone">
 
                 <TextView
@@ -343,7 +350,9 @@
                     style="@style/WidgetSmallSans"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="false"
                     android:ellipsize="end"
+                    android:focusable="false"
                     android:textColor="#FFF7E6"
                     android:textSize="10.5dp"
                     android:textStyle="bold" />
@@ -353,7 +362,9 @@
                     style="@style/WidgetSmallSans"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="false"
                     android:ellipsize="end"
+                    android:focusable="false"
                     android:textColor="#C4AF92"
                     android:textSize="8dp" />
             </LinearLayout>
@@ -365,13 +376,14 @@
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_tab_inactive"
+                android:clickable="true"
                 android:gravity="center"
-                android:minHeight="28dp"
+                android:minHeight="34dp"
                 android:orientation="vertical"
                 android:paddingStart="4dp"
-                android:paddingTop="2dp"
+                android:paddingTop="3dp"
                 android:paddingEnd="4dp"
-                android:paddingBottom="2dp"
+                android:paddingBottom="3dp"
                 android:visibility="gone">
 
                 <TextView
@@ -379,7 +391,9 @@
                     style="@style/WidgetSmallSans"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="false"
                     android:ellipsize="end"
+                    android:focusable="false"
                     android:textColor="#FFF7E6"
                     android:textSize="10.5dp"
                     android:textStyle="bold" />
@@ -389,7 +403,9 @@
                     style="@style/WidgetSmallSans"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="false"
                     android:ellipsize="end"
+                    android:focusable="false"
                     android:textColor="#C4AF92"
                     android:textSize="8dp" />
             </LinearLayout>
@@ -400,13 +416,14 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@drawable/widget_tab_inactive"
+                android:clickable="true"
                 android:gravity="center"
-                android:minHeight="28dp"
+                android:minHeight="34dp"
                 android:orientation="vertical"
                 android:paddingStart="4dp"
-                android:paddingTop="2dp"
+                android:paddingTop="3dp"
                 android:paddingEnd="4dp"
-                android:paddingBottom="2dp"
+                android:paddingBottom="3dp"
                 android:visibility="gone">
 
                 <TextView
@@ -414,7 +431,9 @@
                     style="@style/WidgetSmallSans"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="false"
                     android:ellipsize="end"
+                    android:focusable="false"
                     android:textColor="#FFF7E6"
                     android:textSize="10.5dp"
                     android:textStyle="bold" />
@@ -424,7 +443,9 @@
                     style="@style/WidgetSmallSans"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="false"
                     android:ellipsize="end"
+                    android:focusable="false"
                     android:textColor="#C4AF92"
                     android:textSize="8dp" />
             </LinearLayout>
@@ -433,9 +454,10 @@
                 android:id="@+id/account_tab_next"
                 style="@style/WidgetSmallSans"
                 android:layout_width="22dp"
-                android:layout_height="28dp"
+                android:layout_height="34dp"
                 android:layout_marginStart="3dp"
                 android:background="@drawable/widget_tab_arrow"
+                android:clickable="true"
                 android:text="›"
                 android:textColor="#FFD24A"
                 android:textSize="14dp"

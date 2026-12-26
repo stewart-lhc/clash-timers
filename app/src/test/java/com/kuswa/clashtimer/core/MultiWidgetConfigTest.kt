@@ -1,6 +1,8 @@
 package com.kuswa.clashtimer.core
 
 import com.kuswa.clashtimer.widget.TapCodes
+import com.kuswa.clashtimer.widget.WidgetListEntries
+import com.kuswa.clashtimer.widget.WidgetListEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -192,6 +194,67 @@ class MultiWidgetConfigTest {
         assertNotEquals(c0, c1)
         assertNotEquals(c1, c2)
         assertTrue(c1 >= 1_000 && c2 >= 1_000)
+    }
+
+    @Test
+    fun widgetListEntriesBuildAndStableIdsDisjointAcrossAccounts() {
+        val t0 = 1_700_000_000L
+        val json = """
+            {
+              "tag": "#LIST1",
+              "timestamp": $t0,
+              "buildings": [
+                {"data": 1000001, "lvl": 16},
+                {"data": 1000015, "lvl": 1, "cnt": 5},
+                {"data": 1000002, "lvl": 10, "timer": 40000},
+                {"data": 1000003, "lvl": 10, "timer": 10000}
+              ],
+              "buildings2": [
+                {"data": 1000034, "lvl": 9},
+                {"data": 1000039, "lvl": 8, "timer": 25000}
+              ],
+              "units": [{"data": 4000000, "lvl": 5, "timer": 20000}],
+              "units2": [{"data": 4000031, "lvl": 12, "timer": 15000}],
+              "pets": [{"data": 73000000, "lvl": 4, "timer": 5000}]
+            }
+        """.trimIndent()
+        val state = SyncLogic.apply(AppState(), json).state
+        val settings = AppSettings(villageScope = VillageScope.MIXED, liveCountdown = true)
+        val model = WidgetModelBuilder.build(state, settings, NameMap(emptyMap()), UpgradeTimes.EMPTY, t0, strings = EnglishCoreStrings)
+
+        // Empty model produces no entries
+        val emptyModel = WidgetModelBuilder.build(AppState(), settings, NameMap(emptyMap()), UpgradeTimes.EMPTY, t0, strings = EnglishCoreStrings)
+        assertTrue(WidgetListEntries.build(emptyModel, WidgetConfig(56), "#EMPTY", AppState(), t0, EnglishCoreStrings).isEmpty())
+
+        // Dual-village scrollable entries
+        val fullEntries = WidgetListEntries.build(model, WidgetConfig(56), "#AAA", state, t0, EnglishCoreStrings)
+        val sectionKeys = fullEntries.filterIsInstance<WidgetListEntry.Section>().map { it.idKey }
+        assertTrue(sectionKeys.contains("sec:builders"))
+        assertTrue(sectionKeys.contains("sec:lab"))
+        assertTrue(sectionKeys.contains("sec:pets"))
+        assertTrue(sectionKeys.contains("sec:bb_builders"))
+        assertTrue(sectionKeys.contains("sec:star_lab"))
+
+        // COMPACT_TOP3 entries
+        val compactEntries = WidgetListEntries.build(
+            model,
+            WidgetConfig(56, themeStyle = WidgetThemeStyle.COMPACT_TOP3),
+            "#AAA",
+            state,
+            t0,
+            EnglishCoreStrings,
+        )
+        assertEquals("sec:top3", compactEntries.filterIsInstance<WidgetListEntry.Section>().first().idKey)
+
+        // Deterministic, valid, and disjoint across accounts
+        val idsA1 = fullEntries.mapIndexed { i, e -> WidgetListEntries.stableItemId("#AAA", e, i) }
+        val idsA2 = fullEntries.mapIndexed { i, e -> WidgetListEntries.stableItemId("#AAA", e, i) }
+        val idsB = fullEntries.mapIndexed { i, e -> WidgetListEntries.stableItemId("#BBB", e, i) }
+        assertEquals(idsA1, idsA2)
+        assertEquals(idsA1.size, idsA1.toSet().size)
+        assertTrue(idsA1.none { it == Long.MIN_VALUE || it == -1L })
+        assertTrue(idsB.none { it == Long.MIN_VALUE || it == -1L })
+        assertTrue(idsA1.intersect(idsB.toSet()).isEmpty())
     }
 
     @Test

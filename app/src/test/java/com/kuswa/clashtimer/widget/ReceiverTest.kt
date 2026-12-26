@@ -46,4 +46,13 @@ class ReceiverTest {
         assertTrue(codes.all { it >= 1000 }) // clear of the alarms (1, 2) and the Sync intent (0)
         assertEquals(codes, taps.map { (a, b) -> TapCodes.requestCode(a, b) }) // stable between renders
     }
+
+    @Test fun `switch account request codes stay unique across slots and tags`() {
+        val c0A = TapCodes.requestCode(WidgetActions.SWITCH_ACCOUNT, "slot0/#R0PYUPCUG", 56)
+        val c1B = TapCodes.requestCode(WidgetActions.SWITCH_ACCOUNT, "slot1/#R8VU2PVR2", 56)
+        val c0B = TapCodes.requestCode(WidgetActions.SWITCH_ACCOUNT, "slot0/#R8VU2PVR2", 56)
+        val c0AOtherWid = TapCodes.requestCode(WidgetActions.SWITCH_ACCOUNT, "slot0/#R0PYUPCUG", 57)
+        assertEquals(4, setOf(c0A, c1B, c0B, c0AOtherWid).size)
+        assertTrue(setOf(c0A, c1B, c0B, c0AOtherWid).all { it >= 1000 })
+    }
 }

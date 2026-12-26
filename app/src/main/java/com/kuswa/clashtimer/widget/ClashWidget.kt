@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import com.kuswa.clashtimer.MainActivity
 import com.kuswa.clashtimer.R
 import com.kuswa.clashtimer.core.AccountNotices
@@ -79,11 +80,11 @@ class ClashWidgetReceiver : AppWidgetProvider() {
         }
     }
 
-    /** A widget button: `clashtimer://tap/<action>/<arg>?wid=<id>`. Saved, logged, then redrawn at once. */
+    /** A widget button: `clashtimer://tap/<action>/<arg>?wid=<id>&tag=<tag>` (with extra fallbacks). */
     private fun tap(context: Context, intent: Intent) {
         val segments = intent.data?.pathSegments.orEmpty()
-        val action = segments.getOrNull(0) ?: return
-        val arg = segments.getOrNull(1) ?: return
+        val action = segments.getOrNull(0) ?: intent.getStringExtra(EXTRA_TAP_ACTION) ?: return
+        val arg = segments.getOrNull(1) ?: intent.getStringExtra(EXTRA_TAP_ARG) ?: return
         if (action == ACTION_OPEN_TAB) {
             val launch = Intent(context, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_START_TAB, arg)
@@ -92,25 +93,49 @@ class ClashWidgetReceiver : AppWidgetProvider() {
             return
         }
         val wid = intent.data?.getQueryParameter("wid")?.toIntOrNull()
-        val rowTag = intent.data?.getQueryParameter("tag")
+            ?: intent.getIntExtra(EXTRA_TAP_WIDGET_ID, 0).takeIf { it != 0 }
+        val rawTag = intent.data?.getQueryParameter("tag") ?: intent.getStringExtra(EXTRA_TAP_TAG)
+        val rowTag = rawTag?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        Log.i(TAG, "tap action=$action arg=$arg wid=$wid tag=$rowTag")
         runAsync(context) {
             val app = context.applicationContext
             val repo = StateRepository(app)
             if (action == WidgetActions.SWITCH_ACCOUNT) {
-                if (rowTag != null) {
-                    val accounts = repo.currentAccounts()
-                    if (wid != null) {
-                        val cfg = repo.currentWidgetConfigs().configFor(wid)
+                if (rowTag == null) {
+                    Log.w(TAG, "switch_account ignored: missing tag (wid=$wid arg=$arg)")
+                    return@runAsync
+                }
+                val accounts = repo.currentAccounts()
+                if (wid != null) {
+                    var updatedCfgIsAll = false
+                    var matched = false
+                    repo.updateWidgetConfigs { current ->
+                        val cfg = current.configFor(wid)
                         val pool = cfg.resolvedTags(accounts)
-                        repo.updateWidgetConfigs { it.withConfig(cfg.withActiveAccount(rowTag, pool)) }
-                        if (cfg.isAllAccounts && rowTag in accounts.byTag) {
-                            repo.updateAccounts { it.copy(current = rowTag) to Unit }
+                        if (rowTag in pool || rowTag in accounts.byTag) {
+                            matched = true
+                            val next = cfg.withActiveAccount(rowTag, pool)
+                            updatedCfgIsAll = next.isAllAccounts
+                            current.withConfig(next)
+                        } else {
+                            current
                         }
-                        WidgetUpdater.updateWidget(app, wid, "switch")
-                    } else if (rowTag in accounts.byTag) {
-                        repo.updateAccounts { it.copy(current = rowTag) to Unit }
-                        WidgetUpdater.updateAll(app, "switch")
                     }
+                    if (!matched) {
+                        Log.w(TAG, "switch_account unknown tag=$rowTag for wid=$wid (known=${accounts.byTag.keys})")
+                        return@runAsync
+                    }
+                    if (updatedCfgIsAll && rowTag in accounts.byTag) {
+                        repo.updateAccounts { it.copy(current = rowTag) to Unit }
+                    }
+                    Log.i(TAG, "switch_account wid=$wid -> $rowTag")
+                    WidgetUpdater.updateWidget(app, wid, "switch")
+                } else if (rowTag in accounts.byTag) {
+                    repo.updateAccounts { it.copy(current = rowTag) to Unit }
+                    Log.i(TAG, "switch_account all -> $rowTag")
+                    WidgetUpdater.updateAll(app, "switch")
+                } else {
+                    Log.w(TAG, "switch_account unknown tag=$rowTag (known=${accounts.byTag.keys})")
                 }
                 return@runAsync
             }
@@ -118,9 +143,11 @@ class ClashWidgetReceiver : AppWidgetProvider() {
                 if (wid != null) {
                     val delta = if (arg == "prev") -1 else 1
                     val accounts = repo.currentAccounts()
-                    val cfg = repo.currentWidgetConfigs().configFor(wid)
-                    val pool = cfg.resolvedTags(accounts)
-                    repo.updateWidgetConfigs { it.withConfig(cfg.shiftTabWindow(pool, delta)) }
+                    repo.updateWidgetConfigs { current ->
+                        val cfg = current.configFor(wid)
+                        val pool = cfg.resolvedTags(accounts)
+                        current.withConfig(cfg.shiftTabWindow(pool, delta))
+                    }
                     WidgetUpdater.updateWidget(app, wid, "tab_scroll")
                 }
                 return@runAsync
@@ -188,11 +215,16 @@ class ClashWidgetReceiver : AppWidgetProvider() {
     }
 
     companion object {
+        private const val TAG = "ClashWidget"
         const val ACTION_TICK = "com.kuswa.clashtimer.WIDGET_TICK"
         const val ACTION_FINISH = "com.kuswa.clashtimer.JOB_FINISH"
         const val ACTION_ONLINE_SYNC = "com.kuswa.clashtimer.ONLINE_SYNC"
         const val ACTION_TAP = "com.kuswa.clashtimer.WIDGET_TAP"
         const val ACTION_OPEN_TAB = "open_tab"
+        const val EXTRA_TAP_ACTION = "tap_action"
+        const val EXTRA_TAP_ARG = "tap_arg"
+        const val EXTRA_TAP_WIDGET_ID = "tap_wid"
+        const val EXTRA_TAP_TAG = "tap_tag"
         /** Some ROMs send this instead of BOOT_COMPLETED after a fast reboot. */
         const val ACTION_QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON"
         /** Well under Android's ~10 s broadcast limit. */
@@ -202,6 +234,7 @@ class ClashWidgetReceiver : AppWidgetProvider() {
 }
 
 object WidgetUpdater {
+    private const val TAG = "ClashWidget"
 
     fun widgetIds(context: Context): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, ClashWidgetReceiver::class.java))
@@ -299,25 +332,35 @@ object WidgetUpdater {
                                 urgencyCrit = urgency == AlertSeverity.CRITICAL,
                             )
                         }
-                        manager.updateAppWidget(
-                            id,
-                            renderer.renderSingleWithSwitcher(
-                                model = model,
-                                config = cfg,
-                                availableCount = pool.size,
-                                accountTabs = tabs,
-                                needsPaging = window.needsPaging,
-                                online = state.online,
-                            ),
+                        val listEntries = WidgetListEntries.build(model, cfg, activeTag, state, now, strings)
+                        val rv = renderer.renderSingleWithSwitcher(
+                            model = model,
+                            config = cfg,
+                            availableCount = pool.size,
+                            accountTabs = tabs,
+                            needsPaging = window.needsPaging,
+                            online = state.online,
+                            listEntries = listEntries,
+                            countdownStyle = settings.countdownStyle,
+                            nowMs = nowMs,
+                            activeAccountTag = activeTag,
                         )
-                        @Suppress("DEPRECATION")
-                        manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
+                        manager.updateAppWidget(id, rv)
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                            @Suppress("DEPRECATION")
+                            manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
+                        }
+                        Log.i(
+                            TAG,
+                            "updated wid=$id source=$source activeTag=$activeTag player=${model.playerName} entries=${listEntries.size} sdk=${Build.VERSION.SDK_INT}",
+                        )
                     }
                 }
                 WidgetAlarm.scheduleRedraw(app, nextRedrawCandidates.minOrNull())
                 WidgetAlarm.scheduleOnlineRefresh(
                     app,
                     if (settings.online.enabled) settings.online.refreshIntervalMin else null,
+                    onlyIfMissing = source in setOf("widget", "switch", "tab_scroll"),
                 )
             }
 
@@ -348,6 +391,7 @@ object WidgetUpdater {
             )
             allIds.size
         } catch (t: Throwable) {
+            Log.e(TAG, "Widget refresh failed (source=$source)", t)
             repo.log(source, false, "Widget refresh failed: ${t.javaClass.simpleName}: ${t.message}")
             -1
         }
@@ -403,10 +447,22 @@ object WidgetAlarm {
         }
     }
 
-    fun scheduleOnlineRefresh(context: Context, intervalMin: Int?) {
+    fun scheduleOnlineRefresh(context: Context, intervalMin: Int?, onlyIfMissing: Boolean = false) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
+        if (intervalMin == null) {
+            val pi = intent(context, ClashWidgetReceiver.ACTION_ONLINE_SYNC, 3)
+            return am.cancel(pi)
+        }
+        if (onlyIfMissing) {
+            val existing = PendingIntent.getBroadcast(
+                context,
+                3,
+                Intent(context, ClashWidgetReceiver::class.java).setAction(ClashWidgetReceiver.ACTION_ONLINE_SYNC),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )
+            if (existing != null) return
+        }
         val pi = intent(context, ClashWidgetReceiver.ACTION_ONLINE_SYNC, 3)
-        if (intervalMin == null) return am.cancel(pi)
         val delayMs = intervalMin.coerceAtLeast(5) * 60_000L
         val at = System.currentTimeMillis() + delayMs
         am.setWindow(AlarmManager.RTC, at, 5 * 60_000L, pi)
